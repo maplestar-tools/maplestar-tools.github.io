@@ -592,7 +592,7 @@ function showToast(msg) {
 // 💰 動態價格計算
 // ==========================================================================
 function updateDynamicPrices() {
-    const r = parseFloat(document.getElementById('moneyToMileage')?.value) || 700;
+    const r = parseFloat(document.getElementById('moneyToMileage')?.value) || 300; // 預設 300（原 700）
     const toWan = m => ((m / r) * 100).toFixed(1); // 基準：100萬楓幣 = r 里程
     const el = id => document.getElementById(id);
     if (el('priceFancy'))    el('priceFancy').innerText    = toWan(3900);
@@ -600,22 +600,22 @@ function updateDynamicPrices() {
     if (el('priceSnow'))     el('priceSnow').innerText     = toWan(3500 / 11);
     // 瞬移石：單買單用，里程200
     if (el('priceTeleport')) el('priceTeleport').innerText = toWan(200);
-    // 護身符：一次買13個，一次用1個，里程3000（換算成單個價格）
-    if (el('priceCharm'))    el('priceCharm').innerText    = toWan(3000 / 13);
-    // 原地復活術：一次買13個，一次用1個，里程4300（換算成單個價格）
-    if (el('priceRevive'))   el('priceRevive').innerText   = toWan(4300 / 13);
+    // 護身符：單買單用，里程250（2026-12 改版前為一次買13個、里程3000）
+    if (el('priceCharm'))    el('priceCharm').innerText    = toWan(250);
+    // 原地復活術：單買單用，里程340（2026-12 改版前為一次買13個、里程4300）
+    if (el('priceRevive'))   el('priceRevive').innerText   = toWan(340);
 }
 
 function getPrices() {
-    const r = parseFloat(document.getElementById('moneyToMileage')?.value) || 700;
+    const r = parseFloat(document.getElementById('moneyToMileage')?.value) || 300; // 預設 300（原 700）
     const toWan = m => (m / r) * 100; // 基準：100萬楓幣 = r 里程
     return {
         fancy:          toWan(3900),
         platinum:       toWan(7100),
         snow:           toWan(3500 / 11),
         teleport:       toWan(200),
-        charm:          toWan(3000 / 13),
-        revive:         toWan(4300 / 13),
+        charm:          toWan(250),  // 護身符單個里程（原 3000 / 13）
+        revive:         toWan(340),  // 原地復活術單個里程（原 4300 / 13）
         cubeFancy:      parseFloat(document.getElementById('cubeFancyPrice')?.value)      || 0,
         cubeSuspicious: parseFloat(document.getElementById('cubeSuspiciousPrice')?.value) || 0
     };
