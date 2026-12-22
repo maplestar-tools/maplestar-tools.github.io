@@ -2675,6 +2675,7 @@ function eqOpenForm() {
         eqEl('n-' + k).placeholder = eqHas(k) ? `上次 ${eqEl(k).value}` : '';
     });
     ['W','SB','X','Y'].forEach(k => { eqEl('n-' + k).value = eqEl(k).value; });
+    if (!eqHas('n-X')) eqEl('n-X').value = 15; // 楓葉祝福 % 沒填過時預設 15
     eqEl('n-twoSub').checked = eqNum('S2') > 0;
     eqEl('form-msg').textContent = '';
 }
