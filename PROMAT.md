@@ -8,6 +8,8 @@
 - `main.js`：所有功能邏輯，用「// ==== 區塊註解」分區
 - `style.css`：樣式
 - `timer-worker.js`：經驗計算的計時器，在獨立執行緒跑
+- `prototype/`：裝備計算改版的樣板與規格，還沒套用到正式頁面
+- `CLAUDE.md`：Claude 開新對話時自動讀取，記錄進行中的工作
 
 ## 資料存放
 - `shared_data/*`：全隊共用（`team_data` 隊員、王、掉落物、管理員、額外花費項目；`shared_history` 結算紀錄；`exp_records` 經驗紀錄；`party_plans` 分隊出團；`ratio_items` 比值品項）
