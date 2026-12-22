@@ -459,8 +459,14 @@
                 <details id="eq-cal">
                     <summary>🎯 校正 <span id="eq-cal-who"></span></summary>
                     <div>
-                        <p class="eq-hint">脫掉一件裝備，可以縮小 % 的範圍。不要脫武器，也不要選會影響套裝效果的裝備。更新角色後，這裡會清空。</p>
-                        <h5>那件裝備的能力（沒有的留空）</h5>
+                        <!-- 已加入的校正紀錄（JSON 字串），每個角色分開記 -->
+                        <input type="hidden" id="eq-cals">
+                        <p class="eq-hint">脫掉一件裝備，抄下變化，就能縮小 % 的範圍。一次只脫一件，校正下一件前先把上一件穿回去。不要脫武器，也不要選會影響套裝效果的裝備。更新角色後，這裡會清空。</p>
+                        <h5>怎麼挑裝備</h5>
+                        <p class="eq-hint">想校正哪種 %，就挑那種屬性加很多的裝備，加越多越準。最好只有固定值很多，或只有 % 很多；兩種都很多時效果會互相抵銷，反而不準。</p>
+                        <p class="eq-hint eq-warn" id="eq-cal-tip"></p>
+                        <div id="eq-cal-list"></div>
+                        <h5><span id="eq-cal-no"></span>脫掉的裝備能力（沒有的留空）</h5>
                         <div class="eq-row">
                             <div><label for="eq-cx">主屬</label><input type="number" id="eq-cx" class="cloud-input"></div>
                             <div><label for="eq-cp">主屬 %</label><input type="number" id="eq-cp" class="cloud-input"></div>
@@ -477,6 +483,10 @@
                             <div><label for="eq-cP">脫掉後表攻</label><input type="number" id="eq-cP" class="cloud-input"></div>
                         </div>
                         <p class="eq-hint eq-warn" id="eq-cal-msg"></p>
+                        <div class="eq-btns">
+                            <button id="eq-btn-cal-add" class="calc-btn btn-blue">＋ 再校正一件</button>
+                            <button id="eq-btn-cal-clear" class="calc-btn btn-gray">全部清空</button>
+                        </div>
                     </div>
                 </details>
             </section>

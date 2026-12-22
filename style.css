@@ -198,12 +198,16 @@ h1 {
 .eq-tag { font-size: 11px; padding: 3px 8px; border-radius: 99px; white-space: nowrap; }
 .eq-tag.ok { background: #1f3a20; color: #7fd67e; }
 .eq-tag.maybe { background: #3d2f14; color: #ffbf69; }
+.eq-tag.mute { background: #333; color: #aaa; }
 .eq-tag.bad { background: #431f1f; color: #ff9a9a; }
 
 /* 校正 */
 .eq details { border: 1px solid #3a3a3a; border-radius: 8px; margin-top: 14px; }
 .eq summary { cursor: pointer; padding: 11px 12px; font-size: 14px; color: #64b5f6; }
 .eq details > div { padding: 0 12px 14px; }
+
+.eq-cal-item { display: flex; align-items: center; justify-content: space-between; gap: 10px; background: #262626; border-radius: 8px; padding: 8px 12px; margin-top: 8px; font-size: 13px; color: #bbb; }
+.eq-cal-item button { flex: none; background: none; border: 1px solid #555; border-radius: 6px; color: #ccc; font: inherit; font-size: 12px; padding: 4px 10px; cursor: pointer; }
 
 /* 打王／打小怪與選王 */
 .eq-seg { display: inline-flex; align-self: flex-start; background: #2a2a2a; border-radius: 8px; padding: 3px; margin: 12px 0; }

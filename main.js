@@ -2467,6 +2467,9 @@ const EQ_CHAR = ['W','B','SB','X','Y','P','M','S','S2','Moff','Soff','P1'];
 // 更新角色時要重抄、會先清空的欄位，依步驟排列（前一步填完才能填下一步）
 const EQ_STEPS = [['B'],['P','M','S','S2'],['Moff','Soff'],['P1']];
 const EQ_CAL = ['cx','cp','cs','csp','call','ca','cap','cm','cS','cP'];
+const EQ_CAL_AFTER = ['cm','cS','cP']; // 脫掉後的面板，至少要填一格才算一次校正
+const EQ_CAL_LIMIT = 5; // 最多校正幾件
+const EQ_CAL_NAMES = { cx: '主屬', cp: '主屬 %', cs: '副屬', csp: '副屬 %', call: '全屬性 %', ca: '攻擊力', cap: '攻擊力 %' };
 // 能力價值：[代號, 名稱, 增加 1 單位的能力差異, 預設數量]
 const EQ_ROWS = [
     ['atk',  '攻擊力',      { A: 1 },         10],
@@ -2486,7 +2489,7 @@ const EQ_CMP = [['A','攻擊力'],['Ap','攻擊力 %'],['M','主屬'],['Mp','主
 const EQ_COLS = { N: '目前穿的', A: '裝備 A', B: '裝備 B' };
 const EQ_CMP_IDS = Object.keys(EQ_COLS).flatMap(c => EQ_CMP.map(r => `${c}-${r[0]}`));
 // 每個角色分開記的欄位（更新角色填到一半的內容不存）
-const EQ_CHAR_IDS = [...EQ_CHAR, ...EQ_CAL, 'D','BD','cr','cmin','cmax','ied', ...EQ_CMP_IDS];
+const EQ_CHAR_IDS = [...EQ_CHAR, 'cals', ...EQ_CAL, 'D','BD','cr','cmin','cmax','ied', ...EQ_CMP_IDS];
 // 跟著個人設定存檔的欄位：全部角色（chars）加上所有角色共用的設定
 const EQ_SAVE_IDS = ['chars','cur','mode','def','curse', ...EQ_ROWS.map(r => `amt-${r[0]}`)].map(id => 'eq-' + id);
 const EQ_CHAR_LIMIT = 10;
@@ -2497,6 +2500,7 @@ const eqHas = id => eqEl(id).value.trim() !== '';
 let eqEditing = false; // 是否正在填「更新角色」
 let eqChars   = [{ name: '角色 1', v: {} }]; // 全部角色，v 只放有填的欄位
 let eqCur     = 0;     // 目前角色的順序
+let eqCalAuto = true;  // 換角色或更新角色後，由程式決定校正區塊要不要展開（之後由使用者自己開關）
 let eqNaming  = '';    // 名稱輸入列的用途：'add' 新增、'rename' 改名、'' 沒開
 
 // ===== 計算核心（公式只集中在這裡） =====
@@ -2507,30 +2511,29 @@ const eqPanelAtk  = (A, a, c, st) => A * (100 + a) / 100 * c * st / 100;
 const EQ_ATK_TOL  = 0.00003; // 表攻容許誤差 0.003%：實測面板偶爾比公式高 1～2，原因不明
 const eqFloor     = v => Math.floor(v + 1e-9);
 
-// 列出所有符合面板數字的屬性 %；cal = 校正條件（脫掉的裝備能力與脫掉後的面板）
-function eqSolveStat(B, X, on, off, cal) {
+// 列出所有符合面板數字的屬性 %；cals = 每次校正的條件（x 固定值、p 加的 %、m 脫掉後的面板）
+function eqSolveStat(B, X, on, off, cals) {
     const list = [];
     for (let p = 0; p <= 400; p++) {
         const e0 = Math.floor(off * 100 / (100 + p)) - B;
         for (let E = Math.max(0, e0 - 1); E <= e0 + 2; E++) {
             if (eqFloor(eqPanelStat(B, 0, E, p)) !== off || eqFloor(eqPanelStat(B, X, E, p)) !== on) continue;
-            const w = eqPanelStat(B, X, E - cal.x, p - cal.p); // 脫掉校正裝備後的屬性
-            if (p < cal.p || (cal.m !== null && eqFloor(w) !== cal.m)) continue;
+            const w = cals.map(k => eqPanelStat(B, X, E - k.x, p - k.p)); // 脫掉各件校正裝備後的屬性
+            if (cals.some((k, i) => p < k.p || (k.m !== null && eqFloor(w[i]) !== k.m))) continue;
             list.push({ p, v: eqPanelStat(B, X, E, p), w });
         }
     }
     return list;
 }
 
-// 由角色數值 c 反推主屬 %、副屬 %、攻擊力 %，回傳所有可能的組合
-function eqSolve(c, useCal) {
-    const after = id => (useCal && eqHas(id) ? eqNum(id) : null);
-    const cv    = id => (useCal ? eqNum(id) : 0);
-    const mains = eqSolveStat(c.B,  c.X, c.M, c.Moff, { x: cv('cx'), p: cv('cp')  + cv('call'), m: after('cm') });
-    const subs  = eqSolveStat(c.SB, c.X, c.S, c.Soff, { x: cv('cs'), p: cv('csp') + cv('call'), m: after('cS') });
+// 由角色數值 c 反推主屬 %、副屬 %、攻擊力 %，回傳所有可能的組合；cals 是校正紀錄，每一件都要符合
+function eqSolve(c, cals) {
+    const n = (k, id) => parseFloat(k[id]) || 0, after = (k, id) => (k[id] === undefined ? null : n(k, id));
+    const mains = eqSolveStat(c.B,  c.X, c.M, c.Moff, cals.map(k => ({ x: n(k, 'cx'), p: n(k, 'cp')  + n(k, 'call'), m: after(k, 'cm') })));
+    const subs  = eqSolveStat(c.SB, c.X, c.S, c.Soff, cals.map(k => ({ x: n(k, 'cs'), p: n(k, 'csp') + n(k, 'call'), m: after(k, 'cS') })));
     const s2 = c.S2 ? c.S2 + 0.5 : 0; // 第二副屬只有面板整數，取中間值
     const sign = c.P1 < c.P ? -1 : 1; // 表攻變低 = 關掉技能；變高 = 喝藥水
-    const calP = after('cP'), out = [];
+    const out = [];
     for (const m of mains) for (const s of subs) {
         const st = 4 * m.v + s.v + s2, tol = (s2 ? 0.5 : 0) / st + EQ_ATK_TOL;
         const near = (A, a, stat, v) => Math.abs(eqPanelAtk(A, a, c.W, stat) - v) <= 0.5 + v * tol + 1e-6;
@@ -2538,7 +2541,7 @@ function eqSolve(c, useCal) {
             const e = Math.round(c.P / eqPanelAtk(1, a, c.W, st));
             for (const A of [e - 1, e, e + 1]) {
                 if (!near(A, a, st, c.P) || !near(A + sign * c.Y, a, st, c.P1)) continue;
-                if (calP !== null && (a < cv('cap') || !near(A - cv('ca'), a - cv('cap'), 4 * m.w + s.w + s2, calP))) continue;
+                if (cals.some((k, i) => k.cP !== undefined && (a < n(k, 'cap') || !near(A - n(k, 'ca'), a - n(k, 'cap'), 4 * m.w[i] + s.w[i] + s2, n(k, 'cP'))))) continue;
                 out.push({ p: m.p, ps: s.p, a, A, M: m.v, S: s.v, S2: s2, st });
             }
         }
@@ -2602,6 +2605,7 @@ function eqShowChar(i) {
     EQ_CHAR_IDS.forEach(id => { eqEl(id).value = eqChars[eqCur].v[id] ?? ''; });
     eqEditing = false;
     eqNaming = '';
+    eqCalAuto = true;
     renderEquip();
 }
 
@@ -2696,7 +2700,7 @@ function eqUpdateSteps() {
 function eqCommitForm() {
     const msg = eqEl('form-msg');
     if (!eqUpdateSteps() || ['W','SB','X','Y'].some(k => !eqHas('n-' + k))) { msg.textContent = '還有欄位沒填，全部填完才能完成。'; return; }
-    const c = eqReadChar('n-'), { mains, subs, out } = eqSolve(c, false);
+    const c = eqReadChar('n-'), { mains, subs, out } = eqSolve(c, []);
     if (!out.length) {
         msg.textContent = !mains.length ? '主屬對不上，請檢查基礎主屬（升級配點後要改）、楓葉祝福 %，以及開關楓葉祝福的主屬。'
             : !subs.length ? '副屬對不上，請檢查基礎副屬、楓葉祝福 %，以及開關楓葉祝福的副屬。'
@@ -2704,8 +2708,9 @@ function eqCommitForm() {
         return;
     }
     EQ_CHAR.forEach(k => { eqEl(k).value = c[k]; });
-    EQ_CAL.forEach(k => { eqEl(k).value = ''; }); // 舊的校正數字對應舊面板，不能沿用
+    ['cals', ...EQ_CAL].forEach(k => { eqEl(k).value = ''; }); // 舊的校正數字對應舊面板，不能沿用
     eqEditing = false;
+    eqCalAuto = true;
     renderEquip();
     triggerAutoSave();
 }
@@ -2717,47 +2722,84 @@ function eqRange(list, fmt) {
     return a === b ? a : `${a}～${b}`;
 }
 
-// 角色數值與三種 %，回傳目前可能的組合
+// 已加入的校正紀錄
+function eqSavedCals() {
+    try { const list = JSON.parse(eqEl('cals').value || '[]'); return Array.isArray(list) ? list : []; }
+    catch (e) { return []; }
+}
+// 正在填的這件校正；脫掉後的面板都沒填就回傳 null
+function eqDraftCal() {
+    if (!EQ_CAL_AFTER.some(eqHas)) return null;
+    return Object.fromEntries(EQ_CAL.filter(eqHas).map(id => [id, eqNum(id)]));
+}
+
+// 角色數值與三種 %，回傳目前可能的組合 out，以及正在填的那件校正狀態 cal（none 還沒填、ok 符合、bad 對不上）
 function renderEquipChar() {
     const has = eqHasChar();
     if (!has && !eqEditing) eqOpenForm();
     eqEl('view').style.display = eqEditing ? 'none' : '';
     eqEl('form').style.display = eqEditing ? '' : 'none';
     eqEl('btn-cancel').style.display = has ? '' : 'none';
-    eqEl('cal').style.display = has && !eqEditing ? '' : 'none';
     if (eqEditing) eqUpdateSteps();
-    if (!has) return [];
+    if (!has) return { out: [], cal: 'none' };
 
     const c = eqReadChar('');
-    const useCal = ['cm','cS','cP'].some(eqHas);
-    let out = eqSolve(c, useCal).out;
-    eqEl('cal-msg').textContent = useCal && !out.length ? '校正的數字對不上，請檢查那件裝備的能力和脫掉後的面板。目前先不使用校正。' : '';
-    if (useCal && !out.length) out = eqSolve(c, false).out;
+    // 先試「已加入的紀錄 + 正在填的這件」，對不上就不用正在填的這件
+    const saved = eqSavedCals(), draft = eqDraftCal();
+    let out = eqSolve(c, draft ? [...saved, draft] : saved).out;
+    const cal = !draft ? 'none' : out.length ? 'ok' : 'bad';
+    if (cal === 'bad') out = eqSolve(c, saved).out;
 
     eqEl('now').innerHTML = [['基礎主屬', c.B], ['最大表攻', c.P], ['主屬', c.M], ['副屬', c.S]]
         .map(([n, v]) => `<div>${n}<b>${v}</b></div>`).join('');
     eqEl('pct').innerHTML = [['主屬 %','p'],['副屬 %','ps'],['攻擊力 %','a']].map(([n, k]) => {
         const u = [...new Set(out.map(o => o[k]))].sort((x, y) => x - y);
         const [text, cls, tag] = !u.length ? ['—','bad','對不上，請更新角色'] : u.length === 1 ? [u[0] + '%','ok','已確定'] : [`${u[0]}～${u.at(-1)}%`,'maybe',`${u.length} 種可能`];
+        if (k === 'ps' && eqSubWide(out)) return `<div>${n}<b>${text}</b><span class="eq-tag mute">範圍大，影響小</span></div>`;
         return `<div>${n}<b>${text}</b><span class="eq-tag ${cls}">${tag}</span></div>`;
     }).join('');
-    return out;
+    return { out, cal };
 }
 
-// 哪些 % 的不確定會影響結果（副屬 % 影響很小，20 副屬的價值差不到 0.3% 就不提醒）
-function eqUnsure(out) {
-    const names = [['主屬 %','p'],['攻擊力 %','a']].filter(([, k]) => new Set(out.map(o => o[k])).size > 1).map(x => x[0]);
-    const sub = out.map(o => eqRatio(o, { S: 20 })[0]);
-    if (out.length && Math.max(...sub) - Math.min(...sub) > 0.003) names.push('副屬 %');
-    return names;
+// 副屬 % 的範圍是否超過 10%（對能力價值影響很小，所以校正只列為選填）
+const eqSubWide = out => out.length > 0 && Math.max(...out.map(o => o.ps)) - Math.min(...out.map(o => o.ps)) > 10;
+
+// 校正區塊：主屬／攻擊力 % 不確定時建議校正並展開；只有副屬 % 範圍大時列為選填；都夠準就隱藏
+function renderEquipCal(out, cal, unsure) {
+    const box = eqEl('cal'), saved = eqSavedCals(), wide = eqSubWide(out), names = unsure.join('、');
+    const filled = saved.length > 0 || EQ_CAL.some(eqHas), count = saved.length + (cal === 'ok' ? 1 : 0);
+    const show = eqHasChar() && !eqEditing && (filled || unsure.length > 0 || wide);
+    box.style.display = show ? '' : 'none';
+    eqEl('btn-cal-clear').style.display = filled ? '' : 'none';
+    eqEl('btn-cal-add').style.display = cal === 'ok' && count < EQ_CAL_LIMIT ? '' : 'none';
+    eqEl('cal-who').textContent = cal === 'bad' ? '（這件對不上，目前沒有使用）'
+        : count ? `（已校正 ${count} 件${unsure.length ? `，但 ${names} 還沒確定` : ''}）`
+        : unsure.length ? `（建議校正，${names} 還沒確定）`
+        : wide ? '（選填，副屬 % 會更準）' : '';
+    eqEl('cal-msg').textContent = cal === 'bad' ? '這件的數字對不上，請檢查裝備能力、脫掉後的面板，以及上一件有沒有穿回去。目前先不使用這件。' : '';
+    // 依還不準的 % 提示該挑哪種裝備
+    eqEl('cal-tip').textContent = [
+        unsure.includes('主屬 %') ? '主屬 % 還沒確定：挑主屬很多，或主屬 % 很多的裝備。' : '',
+        unsure.includes('攻擊力 %') ? '攻擊力 % 還沒確定：挑攻擊力很多，或攻擊力 % 很多的裝備。' : '',
+        wide ? '副屬 % 範圍大：挑副屬很多（40 以上最好）、副屬 % 和全屬性 % 很少的裝備。' : '',
+    ].filter(Boolean).join('');
+    eqEl('cal-list').innerHTML = saved.map((k, i) => {
+        const text = Object.entries(EQ_CAL_NAMES).filter(([id]) => parseFloat(k[id])).map(([id, n]) => `${n.replace(' %', '')} ${parseFloat(k[id])}${n.includes('%') ? '%' : ''}`).join('、');
+        return `<div class="eq-cal-item"><span>第 ${i + 1} 件：${text || '沒填能力'}</span><button data-cal="${i}">刪除</button></div>`;
+    }).join('');
+    eqEl('cal-no').textContent = saved.length ? `第 ${saved.length + 1} 件：` : '';
+    if (show && eqCalAuto) { box.open = unsure.length > 0; eqCalAuto = false; }
 }
+
+// 主屬 %、攻擊力 % 有哪些還不能確定
+const eqUnsure = out => [['主屬 %','p'],['攻擊力 %','a']].filter(([, k]) => new Set(out.map(o => o[k])).size > 1).map(x => x[0]);
 
 function renderEquip() {
     eqSyncChar();
     renderEquipCharBar();
-    let out = renderEquipChar();
+    let { out, cal } = renderEquipChar();
     const unsure = eqUnsure(out);
-    eqEl('cal-who').textContent = unsure.length ? `（${unsure.join('、')} 還沒確定，建議做一次）` : '（目前不需要）';
+    renderEquipCal(out, cal, unsure);
 
     // 打王／打小怪、防禦
     const boss = eqEl('mode').value === 'boss', def = eqNum('def');
@@ -2840,7 +2882,7 @@ function renderEquipCompare(out, signed) {
     eqEl('win').textContent = !['A','B'].some(c => EQ_CMP.some(r => eqHas(`${c}-${r[0]}`))) ? '填入裝備 A、B 的能力，就會顯示哪件較好'
         : lo > 1e-6 ? `🏆 裝備 A 較好，比 B 多 ${eqRange(rel, eqPct)}`
         : hi < -1e-6 ? `🏆 裝備 B 較好，比 A 多 ${eqRange(rel.map(x => 1 / (1 + x) - 1), eqPct)}`
-        : hi - lo < 2e-6 ? 'A、B 的傷害一樣' : '範圍內無法確定哪件較好，請先做一次校正';
+        : hi - lo < 2e-6 ? 'A、B 的傷害一樣' : eqEl('cal').style.display !== 'none' && !eqHas('cals') && !EQ_CAL.some(eqHas) ? '範圍內無法確定哪件較好，請先做一次校正' : '兩件太接近，無法確定哪件較好';
 }
 
 // 建立表格並綁定事件（要在還原個人設定之前執行，欄位才存在）
@@ -2873,6 +2915,21 @@ function initEquip() {
     eqEl('name-ok').addEventListener('click', eqSaveName);
     eqEl('name').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.isComposing) eqSaveName(); }); // 選字中的 Enter 不算
     eqEl('name-cancel').addEventListener('click', () => { eqNaming = ''; renderEquipCharBar(); });
+    // 校正：換成新的紀錄 list；clear 同時清空正在填的這件
+    const setCals = (list, clear) => {
+        eqEl('cals').value = list.length ? JSON.stringify(list) : '';
+        if (clear) EQ_CAL.forEach(id => { eqEl(id).value = ''; });
+        renderEquip();
+        triggerAutoSave();
+    };
+    eqEl('btn-cal-add').addEventListener('click', () => { setCals([...eqSavedCals(), eqDraftCal()], true); eqEl('cx').focus(); });
+    eqEl('btn-cal-clear').addEventListener('click', () => {
+        if (confirm('要清空全部校正嗎？清空後 % 的範圍可能會變大。')) setCals([], true);
+    });
+    eqEl('cal-list').addEventListener('click', e => {
+        const i = e.target.dataset.cal;
+        if (i !== undefined) setCals(eqSavedCals().filter((_, n) => n !== Number(i)), false);
+    });
     // 清空裝備比較的三欄，不影響角色數值
     eqEl('btn-clear').addEventListener('click', () => {
         EQ_CMP_IDS.forEach(id => { eqEl(id).value = ''; });
