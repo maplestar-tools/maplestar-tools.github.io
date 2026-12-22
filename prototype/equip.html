@@ -10,7 +10,6 @@
 .eq-step { display:flex; gap:12px; padding:12px 0; border-bottom:1px solid #333; } .eq-step > b { flex:none; width:24px; height:24px; line-height:24px; text-align:center; border-radius:50%; background:#1565c0; color:#fff; font-size:13px; } .eq-step > div { flex:1; min-width:0; } .eq-step p { margin:2px 0 8px; font-size:14px; line-height:1.5; text-align:left; } .eq-step p.eq-hint { font-size:12px; margin:0; }
 .eq-boss { display:flex; flex-wrap:wrap; align-items:center; gap:10px 16px; margin-bottom:10px; } .eq-boss select { flex:1 1 180px; min-width:0; margin:0; padding:8px 10px; } .eq-boss .eq-check { margin:0; } .eq-boss .eq-hint { flex-basis:100%; color:#ffbf69; font-size:13px; }
 #tb .cloud-input { width:68px; box-sizing:border-box; margin:0; padding:6px 8px; text-align:right; } .eq #tb td { padding:5px 6px; } .bar i { display:block; height:4px; border-radius:2px; background:#4a5a68; margin:4px 0 0 auto; } .bar i.best { background:#ff9f43; }
-.eq-link { background:none; border:0; color:#64b5f6; font:inherit; text-decoration:underline; cursor:pointer; padding:4px 8px; }
 /* 樣板專用樣式，正式實作時搬到 style.css */
 .eq { width:100%; max-width:1200px; display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1.15fr); gap:20px; align-items:start; }
 .eq .calc-card { width:100%; max-width:none; box-sizing:border-box; margin:0; }
@@ -44,11 +43,11 @@
 .eq-conv { display:flex; align-items:center; gap:10px; margin:14px 0 12px; color:#bbb; font-size:14px; } .eq-conv input { width:80px; } .eq-conv select { flex:1; min-width:0; } .eq-conv .cloud-input { box-sizing:border-box; margin:0; padding:9px 10px; font-size:15px; }
 .eq-eqs { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; } .eq-eqs div { background:#262626; border-radius:8px; padding:9px 12px; font-size:13px; color:#bbb; display:flex; justify-content:space-between; gap:8px; align-items:baseline; } .eq-eqs b { color:#fff; font-size:15px; font-variant-numeric:tabular-nums; white-space:nowrap; }
 .eq-cmp { margin-top:12px; table-layout:fixed; } .eq-cmp td { padding:4px 6px; border:0; } .eq-cmp th:first-child { width:26%; } .eq-cmp th { font-size:13px; color:#ccc; text-align:center; }
-.eq-cmp .cloud-input { width:100%; box-sizing:border-box; margin:0; padding:8px 10px; text-align:right; } .eq-cmp tfoot td { padding:10px 6px; text-align:center; border-top:1px solid #3a3a3a; } .eq-cmp tfoot td:first-child { text-align:left; } .eq-cmp .big td { font-size:18px; font-weight:700; border:0; padding-top:2px; }
+.eq-cmp .cloud-input { width:100%; box-sizing:border-box; margin:0; padding:8px 10px; text-align:right; } .eq-cmp tfoot td { padding:10px 6px; text-align:center; border-top:1px solid #3a3a3a; } .eq-cmp tfoot td:first-child { text-align:left; } .eq-cmp .big td { font-size:18px; font-weight:700; padding-top:12px; }
 .up { color:#7fd67e; } .down { color:#ff8a8a; }
-.eq-out { display:flex; align-items:center; gap:12px; margin-top:10px; flex-wrap:wrap; background:#262626; border-radius:10px; padding:14px 18px; } .eq-out strong { flex:1; min-width:200px; font-size:17px; color:#fff; } .eq-out .calc-btn { width:auto; margin:0; padding:10px 18px; }
+.eq-out { display:flex; align-items:center; gap:12px; margin-top:10px; flex-wrap:wrap; background:#262626; border-radius:10px; padding:14px 18px; } .eq-out strong { flex:1; min-width:200px; font-size:17px; color:#fff; }
 .eq-check { display:flex; align-items:center; gap:8px; font-size:13px; color:#bbb; margin-top:10px; }
-@media (max-width:800px) { .eq { grid-template-columns:minmax(0,1fr); } .eq-out strong { flex:1 0 100%; } .eq-out .calc-btn { flex:1; } }
+@media (max-width:800px) { .eq { grid-template-columns:minmax(0,1fr); } }
 @media (max-width:420px) { #tb .cloud-input { width:52px; } .eq #tb td, .eq-col th { padding-left:3px; padding-right:3px; font-size:13px; } .eq-cmp .big td { font-size:14px; } .eq-row { grid-template-columns:repeat(2,minmax(0,1fr)); } .eq .calc-card { padding:16px; } }
 </style>
 </head>
@@ -107,11 +106,10 @@
   </div>
   <section class="calc-card eq-full">
     <h4 class="title-green">🔄 裝備比較</h4>
-    <p class="eq-hint">直接照裝備上的數值填。沒有要換下的裝備，「目前穿的」就留空。套裝效果有變動時，要把差別一起算進去。</p>
+    <p class="eq-hint">直接照裝備上的數值填。沒有要換下的裝備，「目前穿的」就留空。套裝效果有變動時，要把差別一起算進去。下方的預估表攻、預估主屬，是換上後遊戲面板應該顯示的數字。</p>
     <table class="eq-cmp"><thead><tr><th></th><th>目前穿的</th><th>裝備 A</th><th>裝備 B</th></tr></thead><tbody id="cmp"></tbody>
-      <tfoot><tr><td>表攻</td><td class="none">—</td><td id="aA"></td><td id="aB"></td></tr><tr class="big"><td>總輸出</td><td class="none">—</td><td id="tA"></td><td id="tB"></td></tr></tfoot></table>
-    <div class="eq-out"><strong id="win"></strong><button class="calc-btn btn-green" data-ap="A">我換上 A 了</button><button class="calc-btn btn-green" data-ap="B">我換上 B 了</button></div>
-    <p class="eq-hint" id="apmsg" style="margin-top:10px">在遊戲裡真的換上之後再按，會自動更新上面的角色資料，不用重新測量。只是比較就不用按。</p>
+      <tfoot><tr class="big"><td>總輸出</td><td class="none">—</td><td id="tA"></td><td id="tB"></td></tr><tr><td>預估表攻</td><td id="pN"></td><td id="pA"></td><td id="pB"></td></tr><tr><td>預估主屬</td><td id="mN"></td><td id="mA"></td><td id="mB"></td></tr></tfoot></table>
+    <div class="eq-out"><strong id="win"></strong></div>
   </section>
 </div>
 <script>
@@ -194,7 +192,7 @@ function render() {
   $('mult').textContent=def>0?(mult>0?`防禦擋掉後，你實際打出 ${mult.toFixed(1)}% 的傷害。`:'無視防禦不足，打不出正常傷害。'):'沒填防禦，不計算無視防禦的影響。';
   if (!out.length||blocked) {
     $('tb').innerHTML=`<tr><td colspan="4" class="none">${blocked?'無視防禦不足，打不出正常傷害':'面板數字對不上，請檢查左邊的測量結果'}</td></tr>`;
-    $('note').textContent=''; $('eqs').innerHTML=''; ['aA','aB','tA','tB','win'].forEach(i=>$(i).textContent='—'); return; }
+    $('note').textContent=''; $('eqs').innerHTML=''; ['tA','tB','pN','pA','pB','mN','mA','mB','win'].forEach(i=>$(i).textContent='—'); return; }
   const list=ROWS.filter(r=>mode==='boss'?(r[0]!=='ied'||num('def')>0):!['bd','ied'].includes(r[0]));
   const val=list.map(([k,n,d])=>{const q=AMT[k]||0,dq=k==='ied'?{IR:1-q/100}:Object.fromEntries(Object.entries(d).map(([x,y])=>[x,y*q]));return [k,n,out.map(o=>ratio(o,dq))];});
   const top=Math.max(...val.map(x=>Math.max(...x[2].map(y=>y[1]-1))));
@@ -211,7 +209,12 @@ function render() {
   $('eqs').innerHTML=cl.filter(r=>r[0]!==ck).map(([k,n,d])=>`<div>${unit(n)}<b>${rng(out.map(o=>num('cn')*(ratio(o,kd)[1]-1)/(ratio(o,d)[1]-1)),x=>x.toFixed(2))}</b></div>`).join('');
   // 裝備比較：先脫掉目前穿的，再穿上 A 或 B
   const res={}, sg=x=>(x>=0?'+':'')+(x*100).toFixed(2)+'%';
-  for (const c of 'AB') { res[c]=out.map(o=>ratio(o,diffOf(c))); [['a',0],['t',1]].forEach(([i,j])=>{const x=res[c].map(y=>y[j]-1),el=$(i+c);el.textContent=rng(x,sg);el.className=Math.min(...x)>=5e-5?'up':Math.max(...x)<=-5e-5?'down':'';}); }
+  for (const c of 'AB') { res[c]=out.map(o=>ratio(o,diffOf(c))); [['t',1]].forEach(([i,j])=>{const x=res[c].map(y=>y[j]-1),el=$(i+c);el.textContent=rng(x,sg);el.className=Math.min(...x)>=5e-5?'up':Math.max(...x)<=-5e-5?'down':'';}); }
+  // 換上後遊戲面板應該顯示的數字，可直接和遊戲對照來驗證公式
+  $('pN').textContent=num('P'); $('mN').textContent=num('M');
+  for (const c of 'AB') { const d=diffOf(c);
+    $('p'+c).textContent=rng(out.map((o,i)=>num('P')*res[c][i][0]),Math.round);
+    $('m'+c).textContent=rng(out.map(o=>(o.M/(100+o.p)*100+d.M)*(100+o.p+d.Mp)/100),flr); }
   const rel=res.A.map((x,i)=>x[1]/res.B[i][1]-1), lo=Math.min(...rel), hi=Math.max(...rel);
   $('win').textContent=lo>1e-6?`🏆 裝備 A 較好，比 B 多 ${rng(rel,pc)}`:hi<-1e-6?`🏆 裝備 B 較好，比 A 多 ${rng(rel.map(x=>1/(1+x)-1),pc)}`:hi-lo<2e-6?'A、B 的傷害一樣':'範圍內無法確定哪件較好，請先做一次校正';
 }
@@ -221,22 +224,6 @@ $('boss').innerHTML=BOSS.map(([n,d])=>`<option value="${d}" ${d===70?'selected':
 $('boss').onchange=()=>{$('def').value=$('boss').value;render();};
 document.addEventListener('input',e=>{const k=e.target.dataset?.amt;if(k)AMT[k]=parseFloat(e.target.value)||0;if(e.target.id==='boss')return;if(e.target.id==='def')$('boss').value=BOSS.some(b=>String(b[1])===e.target.value)?e.target.value:'';render();});
 $('mode').onclick=e=>{if(e.target.dataset.v){mode=e.target.dataset.v;render();}};
-// 換上裝備：更新角色資料，並把新裝備變成「目前穿的」
-let undo=null;
-const snap=()=>[...document.querySelectorAll('input[id][type=number]')].map(e=>[e.id,e.value]);
-document.querySelectorAll('[data-ap]').forEach(b=>b.onclick=()=>{
-  const c=b.dataset.ap,{out}=solve();
-  if (!out.length||new Set(out.map(o=>o.p)).size>1||new Set(out.map(o=>o.a)).size>1) { $('apmsg').textContent='% 還沒確定，請先校正，或直接填自己的 %。'; return; }
-  undo=snap(); const o=out[Math.floor(out.length/2)],d=diffOf(c),q=(v,p)=>v/(100+p)*100,set=(i,v)=>$(i).value=+(+v).toFixed(2);
-  const p=o.p+d.Mp,ps=o.ps+d.Sp;
-  set('P',Math.round(num('P')*ratio(o,d)[0])); set('M',Math.floor((q(o.M,o.p)+d.M)*(100+p)/100+1e-9)); set('S',Math.floor((q(o.S,o.ps)+d.S)*(100+ps)/100+1e-9));
-  set('mp',p); set('sp',ps); set('ap',o.a+d.Ap);
-  for (const k of ['D','BD','cr','cmin','cmax']) set(k,num(k)+d[k]);
-  set('ied',(1-(1-num('ied')/100)*d.IR)*100);
-  CMP.forEach(([k])=>{$('N-'+k).value=$(c+'-'+k).value;$('A-'+k).value=$('B-'+k).value='';});
-  render(); $('apmsg').innerHTML=`已換上裝備 ${c}，角色資料已更新。<button id="undo" class="eq-link">復原</button>`;
-  $('undo').onclick=()=>{undo.forEach(([i,v])=>{if($(i))$(i).value=v;});render();$('apmsg').textContent='已復原。';};
-});
 // 範例角色：主屬 % 有多種可能，用來展示範圍與校正
 const DEMO={one:{"P": 163431, "M": 2299, "S": 474, "Moff": 2200, "Soff": 455, "P1": 168334, "W": 1.3, "X": 10, "B": 450, "SB": 150, "Y": 30},many:{"W": 1.3, "B": 465, "SB": 99, "X": 10, "M": 1489, "S": 613, "Moff": 1422, "Soff": 598, "P": 80652, "P1": 83472, "Y": 30}};
 const load=k=>{for(const i in DEMO[k])$(i).value=DEMO[k][i];['cx','cp','cm','mp','sp','ap'].forEach(i=>$(i).value='');$('d-cal').open=k==='many';if(k==='many'){$('calx').textContent='範例可填：57、0、1407';}else $('calx').textContent='';render();};
