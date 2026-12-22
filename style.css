@@ -756,3 +756,32 @@ h1 {
     .ratio-grid.is-admin { grid-template-columns: 1fr; }
     .ratio-cell { flex-wrap: wrap; }
 }
+/* ==========================================================================
+   🖱️ 15. 分隊出團：從當天隊員點選加入
+   ========================================================================== */
+.party-pick-list { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 8px; }
+.party-pick-list:empty { display: none; }
+.party-pick-label { font-size: 12px; color: #888; }
+.party-pick {
+    background: #2d2d2d;
+    color: #64b5f6;
+    border: 1px solid #444;
+    border-radius: 14px;
+    padding: 4px 12px;
+    font-size: 12px;
+    cursor: pointer;
+}
+.party-pick:hover { background: #3a3a3a; border-color: #64b5f6; }
+
+/* ==========================================================================
+   🖼️ 16. 分紅複製圖片（物品結算、合併付款）
+   ========================================================================== */
+.settle-img-title { font-size: 18px; font-weight: bold; color: #fff; margin-bottom: 14px; }
+.settle-img-box { background: #252525; border-radius: 10px; padding: 15px; margin-bottom: 14px; color: #e0e0e0; }
+.settle-img-box:last-child { margin-bottom: 0; }
+.settle-img-label { font-size: 13px; font-weight: bold; color: #aaa; margin-bottom: 8px; }
+.settle-img-record { font-size: 13px; color: #ccc; padding: 3px 0 3px 8px; }
+.settle-img-total { display: flex; justify-content: space-between; font-weight: bold; font-size: 15px; border-top: 1px solid #444; margin-top: 10px; padding-top: 10px; }
+.settle-img-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.settle-img-table th { padding: 6px 4px; text-align: right; color: #888; font-size: 12px; border-bottom: 1px solid #444; }
+.settle-img-table th:first-child { text-align: left; }

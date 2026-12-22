@@ -324,6 +324,9 @@ function bindEvents() {
     document.getElementById('btn-toggle-shared-history').addEventListener('click', (e) => toggleSection(e.currentTarget, 'shared-history-content'));
     document.getElementById('btn-merge-payments').addEventListener('click', mergePayments);
     document.getElementById('btn-settle-clear').addEventListener('click', settleAndClear);
+    // 分紅複製圖片
+    document.getElementById('btn-copy-settlement-image').addEventListener('click', copySettlementImage);
+    document.getElementById('btn-copy-merged-image').addEventListener('click', copyMergedPaymentImage);
     document.getElementById('history-select').addEventListener('change', loadHistoryRecord);
 
     // 裝備計算
@@ -2045,6 +2048,46 @@ function mergePayments() {
     document.getElementById('merged-payment-result').style.display = 'block';
     document.getElementById('btn-settle-clear').disabled = false;
     showToast('✅ 合併計算完成');
+}
+
+// ==========================================================================
+// 🖼️ 分紅複製圖片
+// ==========================================================================
+// 物品結算圖片：收支明細 + 每人分紅明細（不含付款指示），直接取用畫面上已算好的內容
+async function copySettlementImage() {
+    if (!lastSettlementResult) { showToast('⚠️ 請先執行結算！'); return; }
+    const html = id => document.getElementById(id).innerHTML;
+    const date = document.getElementById('settlement-date')?.value || getTodayStr();
+    // 舊紀錄的王如果已從名單刪除，改用紀錄裡的名稱
+    const boss = selectedBosses.join('、') || settlementHistory[currentHistoryIndex]?.boss || '未知';
+    await copyHtmlAsImage(`
+        <div class="settle-img-title">💰 ${escapeHtml(date)}　${escapeHtml(boss)}</div>
+        <div class="settle-img-box">
+            <div class="settle-img-label">📊 收支明細</div>
+            ${html('detail-drops')}${html('detail-snow')}${html('detail-extra')}
+            <div class="settle-img-total"><span>可分配淨額</span><span style="color:#64b5f6;">${html('detail-total')}</span></div>
+        </div>
+        <div class="settle-img-box">
+            <div class="settle-img-label">👤 每人分紅明細</div>
+            <table class="settle-img-table">
+                <thead><tr><th>隊員</th><th>實際收入</th><th>應得金額</th><th>差額</th></tr></thead>
+                <tbody>${html('settlement-member-body')}</tbody>
+            </table>
+        </div>`, document.getElementById('btn-copy-settlement-image'), 560);
+}
+
+// 合併付款圖片：合併了哪幾筆 + 付款指示
+async function copyMergedPaymentImage() {
+    if (!lastMergedDiff) { showToast('⚠️ 請先執行合併付款指示！'); return; }
+    const records = [...lastMergedDiff.records].sort((a, b) => String(a.date).localeCompare(String(b.date)));
+    await copyHtmlAsImage(`
+        <div class="settle-img-title">💸 合併付款指示</div>
+        <div class="settle-img-box">
+            <div class="settle-img-label">📋 合併的紀錄（${records.length} 筆）</div>
+            ${records.map(r => `<div class="settle-img-record">${escapeHtml(r.date)}　${escapeHtml(r.boss)}</div>`).join('')}
+        </div>
+        <div class="settle-img-box">${document.getElementById('merged-payment-detail').innerHTML}</div>`,
+        document.getElementById('btn-copy-merged-image'), 560);
 }
 
 // 已結清：刪除勾選的共用紀錄
@@ -3786,6 +3829,56 @@ function addBossTeamMember(planId, bossId, teamId) {
     savePartyPlansNow();
 }
 
+// 從當天隊員點選加入隊伍（名稱、職業一起帶入）
+function pickBossTeamMember(planId, bossId, teamId, dayMemberId) {
+    if (!isAdmin) return;
+    const plan = partyPlans.find(p => p.id === planId);
+    const boss = plan?.bosses.find(b => b.id === bossId);
+    const team = boss?.teams.find(t => t.id === teamId);
+    const src  = plan?.dayMembers.find(m => m.id === dayMemberId);
+    if (!team || !src) return;
+    (team.members ||= []).push({ id: generateId(), name: src.name, job: src.job || '', active: true });
+    renderPartyPlans();
+    savePartyPlansNow();
+}
+
+// 這個項目裡還沒分到任何一隊的當天隊員（只算有勾選參加、有填名稱的）
+// 逐一配對而不是只看名稱，同一人登記兩個角色時才不會選了一個就全部消失
+function getUnassignedDayMembers(plan, boss) {
+    const norm = v => (v || '').trim();
+    const left = (plan.dayMembers || []).filter(m => m.active !== false && norm(m.name));
+    const rest = (boss.teams || []).flatMap(t => t.members || []).filter(tm => {
+        const i = left.findIndex(m => norm(m.name) === norm(tm.name) && norm(m.job) === norm(tm.job));
+        if (i !== -1) left.splice(i, 1);
+        return i === -1;
+    });
+    // 職業不同的再用名稱配對一次（例如隊伍裡改過職業）
+    rest.forEach(tm => {
+        const i = left.findIndex(m => norm(m.name) === norm(tm.name));
+        if (i !== -1) left.splice(i, 1);
+    });
+    return left;
+}
+
+// 隊伍下方的點選按鈕
+function partyPickHtml(plan, boss, team) {
+    if (!isAdmin || !(plan.dayMembers || []).some(m => m.active !== false && (m.name || '').trim())) return '';
+    const left = getUnassignedDayMembers(plan, boss);
+    if (left.length === 0) return '<span class="party-pick-label">當天隊員都已分隊</span>';
+    return '<span class="party-pick-label">點選加入：</span>' + left.map(m => `
+        <button class="party-pick" data-plan-id="${escapeHtml(plan.id)}" data-boss-id="${escapeHtml(boss.id)}" data-team-id="${escapeHtml(team.id)}" data-member-id="${escapeHtml(m.id)}">${escapeHtml(m.name)}${m.job ? '・' + escapeHtml(m.job) : ''}</button>`).join('');
+}
+
+// 打字修改名稱/職業或勾選時，只更新點選按鈕，不重繪卡片（避免游標跳掉）
+function refreshPartyPicks() {
+    document.querySelectorAll('#party-plan-list .party-pick-list').forEach(el => {
+        const plan = partyPlans.find(p => p.id === el.dataset.planId);
+        const boss = plan?.bosses.find(b => b.id === el.dataset.bossId);
+        const team = boss?.teams.find(t => t.id === el.dataset.teamId);
+        if (team) el.innerHTML = partyPickHtml(plan, boss, team);
+    });
+}
+
 function deleteBossTeamMember(planId, bossId, teamId, memberId) {
     if (!isAdmin) return;
     const plan = partyPlans.find(p => p.id === planId);
@@ -3896,6 +3989,7 @@ function bossSegmentHtml(plan, boss) {
                     </div>
                     ${partyMemberHeaderRowHtml()}
                     <div class="party-member-grid">${membersHtml}</div>
+                    <div class="party-pick-list" data-plan-id="${escapeHtml(plan.id)}" data-boss-id="${escapeHtml(boss.id)}" data-team-id="${escapeHtml(team.id)}">${partyPickHtml(plan, boss, team)}</div>
                     <button class="calc-btn btn-green party-add-team-member" data-plan-id="${escapeHtml(plan.id)}" data-boss-id="${escapeHtml(boss.id)}" data-team-id="${escapeHtml(team.id)}" style="width:auto;padding:5px 12px;margin:8px 0 0;font-size:12px;">+ 新增隊員</button>
                 </div>`;
         }).join('');
@@ -3983,6 +4077,7 @@ function onPartyPlanListInput(e) {
     if (t.classList.contains('party-team-member-job'))  updateBossTeamMemberField(t.dataset.planId, t.dataset.bossId, t.dataset.teamId, t.dataset.memberId, 'job', t.value);
     if (t.classList.contains('party-daymember-active'))     updateDayMemberActive(t.dataset.planId, t.dataset.memberId, t.checked);
     if (t.classList.contains('party-team-member-active'))   updateBossTeamMemberActive(t.dataset.planId, t.dataset.bossId, t.dataset.teamId, t.dataset.memberId, t.checked);
+    refreshPartyPicks();
 }
 
 // 事件代理：click（新增/刪除按鈕）
@@ -3999,6 +4094,7 @@ function onPartyPlanListClick(e) {
     if (t.classList.contains('party-add-team'))         addBossTeam(t.dataset.planId, t.dataset.bossId);
     if (t.classList.contains('party-del-team'))         deleteBossTeam(t.dataset.planId, t.dataset.bossId, t.dataset.teamId);
     if (t.classList.contains('party-add-team-member'))  addBossTeamMember(t.dataset.planId, t.dataset.bossId, t.dataset.teamId);
+    if (t.classList.contains('party-pick'))             pickBossTeamMember(t.dataset.planId, t.dataset.bossId, t.dataset.teamId, t.dataset.memberId);
     if (t.classList.contains('party-del-team-member'))  deleteBossTeamMember(t.dataset.planId, t.dataset.bossId, t.dataset.teamId, t.dataset.memberId);
 }
 
@@ -4124,37 +4220,43 @@ function buildPartyImageHtml() {
     return `<div class="party-img-summary-box">${summaryRows}</div><div class="party-img-cards">${cardsHtml}</div>`;
 }
 
-// 把總覽清單 + 所有出團卡片，用乾淨的公告排版合成一張圖片，複製到剪貼簿
-async function copyPartyPlanImage() {
-    if (partyPlans.length === 0) { showToast('⚠️ 尚無出團紀錄可複製！'); return; }
+// 把 HTML 排版成圖片複製到剪貼簿（分隊出團、物品結算、合併付款共用）
+// width：圖片寬度（px），不同內容用不同寬度避免太空
+let copyingImage = false; // 共用同一個渲染容器，一次只能產生一張
+async function copyHtmlAsImage(html, btn, width = 860) {
+    if (copyingImage) return;
     if (typeof html2canvas === 'undefined') { showToast('❌ 圖片功能載入失敗，請重新整理頁面'); return; }
+    const renderEl = document.getElementById('party-plan-image-render');
+    if (!renderEl) { showToast('❌ 圖片產生失敗：找不到渲染容器'); return; }
 
-    const btn = document.getElementById('btn-copy-party-image');
+    copyingImage = true;
     const originalText = btn ? btn.innerText : '';
     if (btn) { btn.disabled = true; btn.innerText = '產生中...'; }
-
-    const renderEl = document.getElementById('party-plan-image-render');
-    if (!renderEl) { showToast('❌ 圖片產生失敗：找不到渲染容器'); if (btn) { btn.disabled = false; btn.innerText = originalText; } return; }
-    renderEl.innerHTML = buildPartyImageHtml();
+    renderEl.style.width = `${width}px`;
+    renderEl.innerHTML   = html;
 
     try {
         const canvas = await html2canvas(renderEl, { backgroundColor: '#121212', scale: 2 });
-        canvas.toBlob(async (blob) => {
-            try {
-                await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
-                showToast('✅ 圖片已複製到剪貼簿！');
-            } catch(e) {
-                showToast('⚠️ 複製失敗，你的瀏覽器可能不支援此功能');
-            } finally {
-                if (btn) { btn.disabled = false; btn.innerText = originalText; }
-                renderEl.innerHTML = '';
-            }
-        }, 'image/png');
+        const blob   = await new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
+        try {
+            await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
+            showToast('✅ 圖片已複製到剪貼簿！');
+        } catch(e) {
+            showToast('⚠️ 複製失敗，你的瀏覽器可能不支援此功能');
+        }
     } catch(e) {
         showToast('❌ 圖片產生失敗：' + e.message);
+    } finally {
         if (btn) { btn.disabled = false; btn.innerText = originalText; }
         renderEl.innerHTML = '';
+        copyingImage = false;
     }
+}
+
+// 把總覽清單 + 所有出團卡片，用乾淨的公告排版合成一張圖片，複製到剪貼簿
+async function copyPartyPlanImage() {
+    if (partyPlans.length === 0) { showToast('⚠️ 尚無出團紀錄可複製！'); return; }
+    await copyHtmlAsImage(buildPartyImageHtml(), document.getElementById('btn-copy-party-image'));
 }
 
 // ==========================================================================
