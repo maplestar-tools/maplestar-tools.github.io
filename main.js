@@ -665,7 +665,8 @@ async function saveMembersToCloud() {
         const memberList = members
             .filter(m => m.name.trim() !== '')
             .map(m => ({ id: m.id, name: m.name }));
-        await setDoc(doc(db, "shared_data", "team_data"), { members: memberList, bossList, bossItemMap, adminKeycodes }, { merge: false });
+        // merge: false 會覆蓋整份文件，extraCostItems 也要一起帶，否則額外花費項目清單會被清掉
+        await setDoc(doc(db, "shared_data", "team_data"), { members: memberList, bossList, bossItemMap, adminKeycodes, extraCostItems }, { merge: false });
         await saveAllToCloud(false);
         alert("✅ 共用名單已同步至雲端！");
     } catch (e) { alert("同步失敗：" + e.message); }
