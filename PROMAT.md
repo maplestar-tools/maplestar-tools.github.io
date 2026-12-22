@@ -1,13 +1,24 @@
-以下是我的楓之谷工具箱，使用 Firebase Firestore。
-程式碼在這裡：
-- main.js: https://raw.githubusercontent.com/maplestar-tools/maplestar-tools.github.io/refs/heads/main/main.js
-- index.html: https://raw.githubusercontent.com/maplestar-tools/maplestar-tools.github.io/refs/heads/main/index.html
-- style.css: https://raw.githubusercontent.com/maplestar-tools/maplestar-tools.github.io/refs/heads/main/style.css
+# 楓星工具箱 — 協作說明
 
-規則：
-1. 改動前先討論，確認方向後再給內容
-2. 改動格式：📍找到「// 區塊註解」/ ✏️動作 / 📋內容
-3. 範圍大時直接給整份檔案
-4. 有疑問先問，不要自己假設
-5. 保留舊註解，新增處加繁體中文註解
-6. 開始前先告訴我這次改動會影響哪些檔案
+楓之谷工具網頁，純 HTML / CSS / JavaScript，沒有打包步驟，資料存在 Firebase Firestore。
+線上版：https://maplestar-tools.github.io/
+
+## 檔案
+- `index.html`：頁面結構（首頁、團隊分紅、裝備計算、經驗計算、分隊出團、比值計算、管理員設定視窗）
+- `main.js`：所有功能邏輯，用「// ==== 區塊註解」分區
+- `style.css`：樣式
+- `timer-worker.js`：經驗計算的計時器，在獨立執行緒跑
+
+## 資料存放
+- `shared_data/*`：全隊共用（`team_data` 隊員、王、掉落物、管理員、額外花費項目；`shared_history` 結算紀錄；`exp_records` 經驗紀錄；`party_plans` 分隊出團；`ratio_items` 比值品項）
+- `player_data/{代碼}`、`player_history/{代碼}`：個人設定與個人結算紀錄
+- localStorage：個人設定、歷史紀錄、自動載入、截圖框選座標
+- 用 `merge: false` 寫入會覆蓋整份文件，新增欄位時要確認每個寫入同一份文件的地方都有帶到
+
+## 規則
+1. 改動前先討論，說明會影響哪些檔案，確認方向後再改
+2. 有疑問先問，不要自己假設
+3. 直接修改檔案，改完用文字說明改了哪裡
+4. 保留舊註解，新增處加繁體中文註解
+5. 測試時不要寫入正式的 Firestore 資料
+6. 先推到分支，確認後再合併到 `main`
