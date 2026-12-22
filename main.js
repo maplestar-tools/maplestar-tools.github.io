@@ -2,7 +2,7 @@
 // 🔥 Firebase 初始化
 // ==========================================================================
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.0.0/firebase-app.js";
-import { getFirestore, doc, setDoc, getDoc } from "https://www.gstatic.com/firebasejs/10.0.0/firebase-firestore.js";
+import { getFirestore, doc, setDoc, getDoc, runTransaction } from "https://www.gstatic.com/firebasejs/10.0.0/firebase-firestore.js";
 
 const firebaseConfig = {
     apiKey: "AIzaSyD1dONez4mPFyoQpIgxN0aSGCKYiUvbyxU",
@@ -15,6 +15,112 @@ const firebaseConfig = {
 
 const app = initializeApp(firebaseConfig);
 const db  = getFirestore(app);
+
+// ==========================================================================
+// 🤝 多人共用資料合併（避免多人同時使用時互相覆蓋）
+// ==========================================================================
+// 做法：記住「上次從雲端拿到的版本」(base)，儲存時用 transaction 讀取雲端最新版，
+// 只把自己這邊的變更（目前畫面 vs base）套用上去，再寫回雲端。
+
+const cloneData = v => (v === undefined ? undefined : structuredClone(v));
+const isPlainObject = v => v !== null && typeof v === 'object' && !Array.isArray(v);
+
+// 深層比較（不管物件 key 的順序，因為 Firestore 回傳的 key 順序可能不同）
+function isSameData(a, b) {
+    if (Object.is(a, b)) return true;
+    if (Array.isArray(a) && Array.isArray(b)) return a.length === b.length && a.every((v, i) => isSameData(v, b[i]));
+    if (isPlainObject(a) && isPlainObject(b)) {
+        const ka = Object.keys(a), kb = Object.keys(b);
+        return ka.length === kb.length && ka.every(k => Object.hasOwn(b, k) && isSameData(a[k], b[k]));
+    }
+    return false;
+}
+
+// 陣列元素的識別：物件用 id，其他（例如王名稱字串）用內容本身
+const itemKey = v => (isPlainObject(v) && v.id !== undefined ? 'id:' + v.id : 'v:' + JSON.stringify(v));
+
+// 三方合併：base = 上次雲端版本，local = 自己的版本，remote = 雲端最新版本
+// 兩邊改不同地方時都保留；改到同一個欄位時以 local（後儲存的人）為準
+function mergeData(base, local, remote) {
+    if (isSameData(local, base))   return cloneData(remote);
+    if (isSameData(remote, base))  return cloneData(local);
+    if (Array.isArray(local) && Array.isArray(remote)) return mergeArray(Array.isArray(base) ? base : [], local, remote);
+    if (isPlainObject(local) && isPlainObject(remote)) {
+        const b = isPlainObject(base) ? base : {};
+        const out = {};
+        new Set([...Object.keys(remote), ...Object.keys(local)]).forEach(k => {
+            const v = mergeData(b[k], local[k], remote[k]);
+            if (v !== undefined) out[k] = v;
+        });
+        return out;
+    }
+    return cloneData(local);
+}
+
+function mergeArray(base, local, remote) {
+    const toMap = arr => new Map(arr.map(v => [itemKey(v), v]));
+    const b = toMap(base), l = toMap(local), r = toMap(remote);
+    // base 有、但其中一邊沒有 = 被那一邊刪除；base 沒有 = 新增的
+    const keep = k => (b.has(k) ? l.has(k) && r.has(k) : true);
+    // 自己有調整過順序就以自己的順序為主，否則以雲端順序為主
+    const common  = arr => arr.map(itemKey).filter(k => b.has(k) && l.has(k));
+    const reorder = !isSameData(common(base), common(local));
+    const [main, other] = reorder ? [local, remote] : [remote, local];
+    const keys = [...new Set(main.map(itemKey))].filter(keep);
+    // 把另一邊新增的項目插到它原本前一項的後面（前面沒有項目就放最前面）
+    let prev = null;
+    [...new Set(other.map(itemKey))].forEach(k => {
+        if (keep(k) && !keys.includes(k)) keys.splice(prev === null ? 0 : keys.indexOf(prev) + 1, 0, k);
+        if (keys.includes(k)) prev = k;
+    });
+    return keys.map(k => {
+        if (!l.has(k)) return cloneData(r.get(k));
+        if (!r.has(k)) return cloneData(l.get(k));
+        return mergeData(b.get(k), l.get(k), r.get(k));
+    });
+}
+
+// 建立一份共用文件的讀寫器
+// getLocal：回傳目前畫面上的資料；setLocal(data)：把合併後的資料套回畫面；normalize：整理雲端舊格式
+function createSharedStore(docId, { getLocal, setLocal, normalize = d => d }) {
+    const ref = doc(db, 'shared_data', docId);
+    let base  = {};                  // 上次從雲端拿到的版本（還沒載入成功時是空的，此時只會「新增」，不會刪到雲端資料）
+    let queue = Promise.resolve();   // 同一份文件的儲存依序執行
+
+    async function load() {
+        const snap = await getDoc(ref);
+        const data = snap.exists() ? normalize(snap.data(), {}) : {};
+        base = {};
+        Object.keys(getLocal()).forEach(k => { if (data[k] !== undefined) base[k] = cloneData(data[k]); });
+        setLocal(cloneData(base));
+    }
+
+    async function saveOnce() {
+        const local  = cloneData(getLocal());
+        const merged = await runTransaction(db, async (tx) => {
+            const snap   = await tx.get(ref);
+            const raw    = snap.exists() ? snap.data() : {};
+            const remote = normalize(raw, base);
+            const out    = {};
+            Object.keys(local).forEach(k => { out[k] = mergeData(base[k], local[k], remote[k]); });
+            tx.set(ref, { ...raw, ...out });
+            return out;
+        });
+        base = cloneData(merged);
+        // 等待期間畫面可能又有新的變更，一起保留
+        const cur = getLocal(), next = {};
+        Object.keys(local).forEach(k => { next[k] = mergeData(local[k], cur[k], merged[k]); });
+        if (!isSameData(next, cur)) setLocal(next);
+    }
+
+    function save() {
+        const job = queue.then(saveOnce);
+        queue = job.catch(() => {});
+        return job;
+    }
+
+    return { load, save, getBase: () => cloneData(base) };
+}
 
 // ==========================================================================
 // 🔐 管理員權限
@@ -50,6 +156,7 @@ function checkIsAdmin() {
 // ==========================================================================
 let saveTimer            = null;
 let lastSavedData        = null;
+let loadedKeycode        = null;   // 已成功載入雲端設定的代碼；沒載入過的代碼不自動存檔，避免蓋掉雲端
 let members              = [];     // [{ id, name, checked, ratio }]
 let bossList             = [];     // 王名稱陣列
 let bossItemMap          = {};     // { 王名稱: [物品名稱, ...] }
@@ -306,6 +413,8 @@ function bindEvents() {
     const partyList = document.getElementById('party-plan-list');
     partyList.addEventListener('input', onPartyPlanListInput);
     partyList.addEventListener('click', onPartyPlanListClick);
+    // 離開輸入框後，補上打字期間先延後的重繪（稍等一下，避免按鈕點到一半被重繪）
+    partyList.addEventListener('focusout', () => setTimeout(() => { if (partyNeedsRender) refreshPartyPlans(); }, 300));
     partyList.addEventListener('dragstart', (e) => {
         if (e.target.closest('.party-boss')) onPartyBossDragStart(e);
         else if (e.target.closest('.party-card')) onPartyCardDragStart(e);
@@ -409,9 +518,12 @@ function triggerAutoSave() {
     const cur = getFormValues();
     localStorage.setItem('maple_tool_data', JSON.stringify(cur));
     const kc = document.getElementById('userKeyCode')?.value.trim();
-    if (kc) {
+    clearTimeout(saveTimer);
+    if (kc && kc !== loadedKeycode) {
+        // 這個代碼還沒載入過：不自動存檔，否則會用目前畫面蓋掉雲端設定
+        updateSyncUI('pending', '尚未載入設定');
+    } else if (kc) {
         updateSyncUI('pending');
-        clearTimeout(saveTimer);
         saveTimer = setTimeout(() => {
             if (JSON.stringify(cur) !== JSON.stringify(lastSavedData)) saveAllToCloud(false);
             else updateSyncUI('synced');
@@ -422,11 +534,16 @@ function triggerAutoSave() {
 async function saveAllToCloud(isManual = false) {
     const kc = document.getElementById('userKeyCode')?.value.trim();
     if (!kc) { if (isManual) alert("請先輸入代碼！"); return; }
+    if (kc !== loadedKeycode) {
+        if (isManual) alert("請先到首頁按「📥 載入設定」，再進行同步，避免覆蓋雲端上的設定！");
+        return;
+    }
     updateSyncUI('pending', isManual ? '同步中...' : '自動同步...');
     try {
         const data = getFormValues();
         data.lastUpdated = new Date().toISOString();
-        data.memberSettings = buildMemberSettings();
+        // 隊員名單沒載入成功時不要存，否則會清掉雲端的勾選與比例
+        if (members.length > 0) data.memberSettings = buildMemberSettings();
         await setDoc(doc(db, "player_data", kc), data, { merge: true });
         lastSavedData = JSON.parse(JSON.stringify(data));
         localStorage.setItem('maple_tool_data', JSON.stringify(data));
@@ -455,16 +572,32 @@ async function loadFromCloud(silent = false) {
     const kc = document.getElementById('userKeyCode')?.value.trim();
     if (!kc) { if (!silent) alert('請先輸入代碼！'); return; }
     try {
-        const snap = await getDoc(doc(db, "player_data", kc));
+        // 設定與歷史紀錄都讀取成功才套用，避免只載入一半
+        const [snap, histSnap] = await Promise.all([
+            getDoc(doc(db, "player_data", kc)),
+            getDoc(doc(db, "player_history", kc)),
+        ]);
+        // 讀取期間代碼被改掉就不套用
+        if (document.getElementById('userKeyCode')?.value.trim() !== kc) return;
 
         if (!snap.exists()) {
             const newData = getFormValues();
             newData.lastUpdated    = new Date().toISOString();
             newData.memberSettings = buildMemberSettings();
             await setDoc(doc(db, "player_data", kc), newData, { merge: false });
-            if (settlementHistory.length > 0) {
-                await setDoc(doc(db, "player_history", kc), { history: settlementHistory }, { merge: false });
+            // 雲端可能已有歷史紀錄（例如之前沒載入就儲存過結算），合併而不是覆蓋
+            const localHistory = settlementHistory;
+            settlementHistory = histSnap.exists() ? (histSnap.data().history || []) : [];
+            if (localHistory.length > 0) {
+                settlementHistory = await updatePlayerHistory(kc, list => {
+                    const extra = localHistory.filter(r => !list.some(x => isSameRecord(x, r)));
+                    return sortHistory([...list, ...extra]).slice(0, 100);
+                });
             }
+            currentHistoryIndex = -1;
+            localStorage.setItem('maple_settlement_history', JSON.stringify(settlementHistory));
+            renderHistorySelect();
+            loadedKeycode = kc;
             lastSavedData = JSON.parse(JSON.stringify(newData));
             localStorage.setItem('maple_tool_data', JSON.stringify(newData));
             updateSyncUI('synced');
@@ -496,7 +629,8 @@ async function loadFromCloud(silent = false) {
         updateDynamicPrices();
         calculateFinalAtk();
 
-        const histSnap = await getDoc(doc(db, "player_history", kc));
+        loadedKeycode = kc;
+        currentHistoryIndex = -1;
         settlementHistory = histSnap.exists() ? (histSnap.data().history || []) : [];
         localStorage.setItem('maple_settlement_history', JSON.stringify(settlementHistory));
         renderHistorySelect();
@@ -624,37 +758,62 @@ function getPrices() {
 // ==========================================================================
 // 👥 隊員管理
 // ==========================================================================
+// 整理隊員資料：舊資料可能只有名稱字串（沒有 id），已知名稱沿用原本的 id，否則產生新的
+function normalizeTeamData(d, base) {
+    const known = base.members || [];
+    const list  = (d.members || d.memberNames || []).map(m => {
+        const name = (typeof m === 'object' ? m.name : m) || '';
+        const id   = (typeof m === 'object' ? m.id : null) || known.find(k => k.name === name)?.id || generateId();
+        return { id, name };
+    });
+    return { ...d, members: list };
+}
+
+// 隊員、王、掉落物、管理員、額外花費項目都在同一份文件
+const teamStore = createSharedStore('team_data', {
+    normalize: normalizeTeamData,
+    getLocal: () => ({
+        members: members.filter(m => m.name.trim() !== '').map(m => ({ id: m.id, name: m.name })),
+        bossList, bossItemMap, adminKeycodes, extraCostItems,
+    }),
+    setLocal: (d) => {
+        const localData = localStorage.getItem('maple_tool_data');
+        const memberSettings = localData ? (JSON.parse(localData).memberSettings || {}) : {};
+        const old    = members;
+        const blanks = old.filter(m => m.name.trim() === ''); // 還沒填名稱的新隊員列保留在最後
+        members = (d.members || []).map(({ id, name }) => {
+            const cur = old.find(m => m.id === id) || memberSettings[id];
+            return { id, name, checked: cur?.checked ?? false, ratio: cur?.ratio ?? 1 };
+        }).concat(blanks);
+        bossList       = d.bossList       || [];
+        bossItemMap    = d.bossItemMap    || {};
+        adminKeycodes  = d.adminKeycodes  || [];
+        extraCostItems = d.extraCostItems || [];
+        renderTeamData();
+    },
+});
+
+// 共用名單變動後，重新整理所有會用到的畫面
+function renderTeamData() {
+    renderMembers();
+    renderBossSelect();
+    renderAllDropItemSelects();
+    document.querySelectorAll('.extra-item').forEach(sel => { sel.innerHTML = buildExtraItemOptions(sel.value); });
+    renderModalAdminList();
+    renderModalMemberList();
+    renderModalBossList();
+    renderModalBossFilter();
+    renderModalItemList();
+    renderModalExtraItemList();
+}
+
 async function loadSharedData() {
     try {
-        const snap = await getDoc(doc(db, "shared_data", "team_data"));
-        if (snap.exists()) {
-            const d = snap.data();
-            const rawMembers = d.members || d.memberNames || [];
-            bossList        = d.bossList        || [];
-            bossItemMap     = d.bossItemMap     || {};
-            adminKeycodes   = d.adminKeycodes   || [];
-            extraCostItems  = d.extraCostItems  || [];
-            const localData = localStorage.getItem('maple_tool_data');
-            const memberSettings = localData ? (JSON.parse(localData).memberSettings || {}) : {};
-            members = rawMembers.map(m => {
-                const id   = (typeof m === 'object' ? m.id : null) || generateId();
-                const name = (typeof m === 'object' ? m.name : m) || '';
-                return {
-                    id,
-                    name,
-                    checked: memberSettings[id]?.checked ?? false,
-                    ratio:   memberSettings[id]?.ratio   ?? 1
-                };
-            });
-        }
+        await teamStore.load();
     } catch (e) {
         console.error("共用資料讀取失敗：", e);
-        bossList    = [];
-        bossItemMap = {};
-    } finally {
-        renderMembers();
-        renderBossSelect();
-        renderAllDropItemSelects();
+        showToast('⚠️ 共用名單載入失敗，請重新整理頁面');
+        renderTeamData();
     }
 }
 
@@ -662,11 +821,7 @@ async function saveMembersToCloud() {
     const kc = document.getElementById('userKeyCode').value.trim();
     if (!kc) { alert("🔒 尚未登入代碼，無法同步！"); return; }
     try {
-        const memberList = members
-            .filter(m => m.name.trim() !== '')
-            .map(m => ({ id: m.id, name: m.name }));
-        // merge: false 會覆蓋整份文件，extraCostItems 也要一起帶，否則額外花費項目清單會被清掉
-        await setDoc(doc(db, "shared_data", "team_data"), { members: memberList, bossList, bossItemMap, adminKeycodes, extraCostItems }, { merge: false });
+        await teamStore.save();
         await saveAllToCloud(false);
         alert("✅ 共用名單已同步至雲端！");
     } catch (e) { alert("同步失敗：" + e.message); }
@@ -821,7 +976,7 @@ async function handleAddNewBoss() {
     const trimmed = name.trim();
     if (bossList.includes(trimmed)) { alert(`「${trimmed}」已存在！`); return; }
     bossList.push(trimmed);
-    await saveSharedLists();
+    if (!(await saveSharedLists())) return;
     renderBossSelect();
     // 自動勾選新增的王
     onBossCheckChange(trimmed, true);
@@ -872,7 +1027,7 @@ async function handleAddNew(type, selectEl) {
         if (!bossItemMap[boss]) bossItemMap[boss] = [];
         if (!bossItemMap[boss].includes(trimmed)) bossItemMap[boss].push(trimmed);
     });
-    await saveSharedLists();
+    if (!(await saveSharedLists())) return;
     renderAllDropItemSelects();
     selectEl.value = trimmed;
     const idx = parseInt(selectEl.dataset.index);
@@ -880,12 +1035,24 @@ async function handleAddNew(type, selectEl) {
     updateDropButtons();
 }
 
+// 儲存共用名單，成功回傳 true；失敗時還原成上次雲端的內容並提示，回傳 false
 async function saveSharedLists() {
     const kc = document.getElementById('userKeyCode')?.value.trim();
-    if (!kc) return;
-    const memberList = members.filter(m => m.name.trim() !== '').map(m => ({ id: m.id, name: m.name }));
-    try { await setDoc(doc(db, "shared_data", "team_data"), { members: memberList, bossList, bossItemMap, adminKeycodes, extraCostItems }, { merge: false }); }
-    catch (e) { console.error("名單儲存失敗：", e); }
+    try {
+        if (!kc) throw new Error('請先輸入代碼');
+        await teamStore.save();
+        return true;
+    } catch (e) {
+        console.error("名單儲存失敗：", e);
+        const base = teamStore.getBase();
+        bossList       = base.bossList       || [];
+        bossItemMap    = base.bossItemMap    || {};
+        adminKeycodes  = base.adminKeycodes  || [];
+        extraCostItems = base.extraCostItems || [];
+        renderTeamData();
+        alert('❌ 儲存失敗，變更未生效：' + e.message);
+        return false;
+    }
 }
 
 // ==========================================================================
@@ -1119,7 +1286,7 @@ async function handleAddNewExtraItem(selectEl, rowIdx) {
     const trimmed = name.trim();
     if (!extraCostItems.includes(trimmed)) {
         extraCostItems.push(trimmed);
-        await saveSharedLists();
+        if (!(await saveSharedLists())) { selectEl.value = ''; return; }
     }
     // 更新所有 extra-item 下拉
     document.querySelectorAll('.extra-item').forEach(sel => {
@@ -1427,6 +1594,60 @@ function renderSettlementResult(result, active, dropsSnapshot, snowsSnapshot, ex
 // ==========================================================================
 // 📜 歷史紀錄
 // ==========================================================================
+// 判斷是不是同一筆歷史紀錄（舊紀錄沒有 sharedId，改用內容比對）
+function isSameRecord(a, b) {
+    if (!a || !b) return false;
+    return (a.sharedId || b.sharedId) ? a.sharedId === b.sharedId : isSameData(a, b);
+}
+
+// 依日期由新到舊排序
+function sortHistory(list) {
+    return list.sort((a, b) => new Date(b.date) - new Date(a.date));
+}
+
+// 新增一筆到歷史紀錄（最多保留 100 筆，超過時刪除最舊的）
+function insertHistory(list, record) {
+    const next = [record, ...list];
+    if (next.length > 100) next.pop();
+    return sortHistory(next);
+}
+
+// 用 transaction 修改個人雲端歷史：以雲端最新版為基礎，避免兩台電腦互相覆蓋
+async function updatePlayerHistory(kc, change) {
+    const ref = doc(db, "player_history", kc);
+    return runTransaction(db, async (tx) => {
+        const snap = await tx.get(ref);
+        const next = change(snap.exists() ? (snap.data().history || []) : []);
+        tx.set(ref, { history: next });
+        return next;
+    });
+}
+
+// 把一次變更存到個人雲端歷史，依序執行；全部存完後把雲端版本同步回畫面
+let historyQueue   = Promise.resolve();
+let historyPending = 0;
+function syncPlayerHistory(kc, change) {
+    historyPending++;
+    historyQueue = historyQueue.then(async () => {
+        try {
+            const cloudList = await updatePlayerHistory(kc, change);
+            // 沒載入過這個代碼時，不動畫面上的本機紀錄
+            if (historyPending > 1 || kc !== loadedKeycode) return;
+            const current = settlementHistory[currentHistoryIndex];
+            settlementHistory   = cloudList;
+            currentHistoryIndex = current ? cloudList.findIndex(r => isSameRecord(r, current)) : -1;
+            localStorage.setItem('maple_settlement_history', JSON.stringify(settlementHistory));
+            renderHistorySelect();
+            document.getElementById('history-select').value = currentHistoryIndex >= 0 ? String(currentHistoryIndex) : '';
+        } catch (e) {
+            console.error("歷史雲端儲存失敗：", e);
+            showToast('❌ 歷史紀錄雲端儲存失敗：' + e.message);
+        } finally {
+            historyPending--;
+        }
+    });
+}
+
 function saveSettlementRecord() {
     if (!lastSettlementResult) { alert("請先執行結算！"); return; }
     const kc = document.getElementById('userKeyCode')?.value.trim();
@@ -1443,8 +1664,13 @@ function saveSettlementRecord() {
 
     if (currentHistoryIndex >= 0) {
         // 更新現有紀錄：保留原本的 sharedId
-        record.sharedId = settlementHistory[currentHistoryIndex]?.sharedId || null;
+        const oldRecord = settlementHistory[currentHistoryIndex];
+        record.sharedId = oldRecord?.sharedId || null;
         settlementHistory[currentHistoryIndex] = record;
+        if (kc) syncPlayerHistory(kc, list => {
+            const i = list.findIndex(r => isSameRecord(r, oldRecord));
+            return i === -1 ? insertHistory(list, record) : list.map((r, j) => (j === i ? record : r));
+        });
 
         // 同步更新共用雲端對應的那筆
         if (kc && record.sharedId) {
@@ -1457,12 +1683,12 @@ function saveSettlementRecord() {
         }
     } else {
         // 新增紀錄：產生新的 sharedId 並存入共用雲端
-        const sharedId = `${kc}_${Date.now()}`;
+        const sharedId = `${kc}_${Date.now()}_${generateId()}`; // 加亂數避免同時儲存時撞號
         record.sharedId = sharedId;
-        settlementHistory.unshift(record);
-        if (settlementHistory.length > 100) settlementHistory.pop();
-        settlementHistory.sort((a, b) => new Date(b.date) - new Date(a.date));
-        currentHistoryIndex = 0;
+        settlementHistory   = insertHistory(settlementHistory, record);
+        // 排序後不一定在第一筆（例如補登較舊的日期），要找到實際位置，否則之後會刪到別筆
+        currentHistoryIndex = settlementHistory.indexOf(record);
+        if (kc) syncPlayerHistory(kc, list => insertHistory(list, record));
 
         if (kc) {
             const sharedRecord = {
@@ -1478,10 +1704,6 @@ function saveSettlementRecord() {
     }
 
     localStorage.setItem('maple_settlement_history', JSON.stringify(settlementHistory));
-    if (kc) {
-        setDoc(doc(db, "player_history", kc), { history: settlementHistory }, { merge: false })
-            .catch(e => console.error("歷史雲端儲存失敗：", e));
-    }
     renderHistorySelect();
     const sel = document.getElementById('history-select');
     if (sel) {
@@ -1501,33 +1723,41 @@ let sharedHistory        = [];   // 從共用雲端載入的結算紀錄
 let selectedSharedIds    = [];   // 目前勾選的紀錄 id 陣列
 let lastMergedDiff       = null; // 最後一次合併計算的差額結果（用於已結清）
 
+// 用 transaction 修改共用紀錄：永遠以雲端最新版為基礎，避免蓋掉別人剛存的紀錄
+// change(records) 回傳新的陣列；回傳 null 表示不用改
+async function changeSharedHistory(change) {
+    const ref = doc(db, 'shared_data', 'shared_history');
+    return runTransaction(db, async (tx) => {
+        const snap    = await tx.get(ref);
+        const records = snap.exists() ? (snap.data().records || []) : [];
+        const next    = change(records);
+        if (next) tx.set(ref, { records: next });
+        return next || records;
+    });
+}
+
 // 儲存一筆紀錄到共用雲端
 async function saveToSharedHistory(record) {
     try {
-        const snap = await getDoc(doc(db, 'shared_data', 'shared_history'));
-        const existing = snap.exists() ? (snap.data().records || []) : [];
-        existing.unshift(record);
-        await setDoc(doc(db, 'shared_data', 'shared_history'), { records: existing }, { merge: false });
+        await changeSharedHistory(records => [record, ...records]);
         // 如果管理員區塊已經顯示，重新載入
         if (isAdmin) loadSharedHistory();
     } catch(e) {
         console.error('共用紀錄儲存失敗：', e);
+        showToast('❌ 共用紀錄儲存失敗：' + e.message);
     }
 }
 
 // 更新共用雲端對應的那筆紀錄
 async function updateSharedHistory(sharedId, updates) {
     try {
-        const snap = await getDoc(doc(db, 'shared_data', 'shared_history'));
-        if (!snap.exists()) return;
-        const records = snap.data().records || [];
-        const idx = records.findIndex(r => r.id === sharedId);
-        if (idx === -1) return;
-        records[idx] = { ...records[idx], ...updates };
-        await setDoc(doc(db, 'shared_data', 'shared_history'), { records }, { merge: false });
+        await changeSharedHistory(records => (records.some(r => r.id === sharedId)
+            ? records.map(r => (r.id === sharedId ? { ...r, ...updates } : r))
+            : null));
         if (isAdmin) loadSharedHistory();
     } catch(e) {
         console.error('共用紀錄更新失敗：', e);
+        showToast('❌ 共用紀錄更新失敗：' + e.message);
     }
 }
 
@@ -1535,13 +1765,13 @@ async function updateSharedHistory(sharedId, updates) {
 async function deleteFromSharedHistory(sharedId) {
     if (!sharedId) return;
     try {
-        const snap = await getDoc(doc(db, 'shared_data', 'shared_history'));
-        if (!snap.exists()) return;
-        const records = snap.data().records.filter(r => r.id !== sharedId);
-        await setDoc(doc(db, 'shared_data', 'shared_history'), { records }, { merge: false });
+        await changeSharedHistory(records => (records.some(r => r.id === sharedId)
+            ? records.filter(r => r.id !== sharedId)
+            : null));
         if (isAdmin) loadSharedHistory();
     } catch(e) {
         console.error('共用紀錄刪除失敗：', e);
+        showToast('❌ 共用紀錄刪除失敗：' + e.message);
     }
 }
 
@@ -1625,7 +1855,8 @@ function mergePayments() {
     const members = Object.keys(totalDiff).map(id => ({ id, name: memberMap[id] || id }));
     const payments = calcPayments(totalDiff, members, prices);
 
-    lastMergedDiff = { totalDiff, memberMap, payments };
+    // 記住這次計算用的紀錄內容，結清時確認雲端上沒有被別人改過
+    lastMergedDiff = { totalDiff, memberMap, payments, records: cloneData(selected) };
 
     // 渲染合併結果
     const detailEl = document.getElementById('merged-payment-detail');
@@ -1657,11 +1888,25 @@ function mergePayments() {
 // 已結清：刪除勾選的共用紀錄
 async function settleAndClear() {
     if (!lastMergedDiff) { showToast('⚠️ 請先執行合併付款指示！'); return; }
-    if (!confirm(`確定要刪除這 ${selectedSharedIds.length} 筆紀錄嗎？（個人紀錄不受影響）`)) return;
+    const settled = lastMergedDiff.records;
+    if (!confirm(`確定要刪除這 ${settled.length} 筆紀錄嗎？（個人紀錄不受影響）`)) return;
 
-    sharedHistory = sharedHistory.filter(r => !selectedSharedIds.includes(r.id));
+    let changed = false; // 計算後有紀錄被別人修改或結清
     try {
-        await setDoc(doc(db, 'shared_data', 'shared_history'), { records: sharedHistory }, { merge: false });
+        // 只刪除這次結清的紀錄，別人剛存的新紀錄會保留
+        sharedHistory = await changeSharedHistory(records => {
+            changed = settled.some(s => !isSameData(records.find(r => r.id === s.id), s));
+            return changed ? null : records.filter(r => !settled.some(s => s.id === r.id));
+        });
+        if (changed) {
+            selectedSharedIds = selectedSharedIds.filter(id => sharedHistory.some(r => r.id === id));
+            lastMergedDiff    = null;
+            document.getElementById('btn-settle-clear').disabled        = true;
+            document.getElementById('merged-payment-result').style.display = 'none';
+            renderSharedHistoryList();
+            alert('⚠️ 勾選的紀錄已被其他人修改或結清，清單已更新，請重新合併計算！');
+            return;
+        }
         selectedSharedIds = [];
         lastMergedDiff    = null;
         document.getElementById('btn-settle-clear').disabled        = true;
@@ -1674,15 +1919,18 @@ async function settleAndClear() {
 }
 
 function deleteHistoryRecord() {
+    if (currentHistoryIndex < 0) return; // 沒有選到紀錄就不刪，避免誤刪第一筆
     if (!confirm("確定要刪除此筆紀錄嗎？")) return;
-    const idx = currentHistoryIndex >= 0 ? currentHistoryIndex : 0;
+    const idx = currentHistoryIndex;
     const deletedRecord = settlementHistory[idx];
     settlementHistory.splice(idx, 1);
     localStorage.setItem('maple_settlement_history', JSON.stringify(settlementHistory));
     const kc = document.getElementById('userKeyCode')?.value.trim();
     if (kc) {
-        setDoc(doc(db, "player_history", kc), { history: settlementHistory }, { merge: false })
-            .catch(e => console.error("歷史雲端刪除失敗：", e));
+        syncPlayerHistory(kc, list => {
+            const i = list.findIndex(r => isSameRecord(r, deletedRecord));
+            return i === -1 ? list : list.filter((r, j) => j !== i);
+        });
         // 同時刪除共用雲端對應的那筆
         if (deletedRecord?.sharedId) deleteFromSharedHistory(deletedRecord.sharedId);
     }
@@ -1735,13 +1983,13 @@ function loadHistoryRecord() {
 
     if (record.date) document.getElementById('settlement-date').value = record.date;
 
-    dropRows = record.drops || [];
+    dropRows = cloneData(record.drops || []); // 複製一份，避免在表格上修改時直接改到原紀錄
     rerenderDropTable();
 
-    snowRows = record.snows || [];
+    snowRows = cloneData(record.snows || []);
     rerenderSnowTable();
 
-    extraCostRows = record.extraCosts || [];
+    extraCostRows = cloneData(record.extraCosts || []);
     rerenderExtraCostTable();
 
     lastSettlementResult = record.result;
@@ -1796,7 +2044,7 @@ function renderModalAdminList() {
             const kc  = adminKeycodes[idx];
             if (!confirm(`確定要移除管理員「${kc}」嗎？`)) return;
             adminKeycodes.splice(idx, 1);
-            await saveSharedLists();
+            if (!(await saveSharedLists())) return;
             renderModalAdminList();
             showToast(`🗑 已移除管理員「${kc}」`);
         });
@@ -1809,7 +2057,7 @@ async function addAdminKeycode() {
     if (!kc) { alert('請輸入 keycode！'); return; }
     if (adminKeycodes.includes(kc)) { alert('此 keycode 已是管理員！'); return; }
     adminKeycodes.push(kc);
-    await saveSharedLists();
+    if (!(await saveSharedLists())) return;
     input.value = '';
     renderModalAdminList();
     showToast(`✅ 已新增管理員「${kc}」`);
@@ -1833,9 +2081,10 @@ function renderModalMemberList() {
             const target   = members.find(m => m.id === targetId);
             if (!target) return;
             if (!confirm(`確定要刪除隊員「${target.name}」嗎？`)) return;
+            const prevMembers = members;
             members = members.filter(m => m.id !== targetId);
             renderMembers();
-            await saveSharedLists();
+            if (!(await saveSharedLists())) { members = prevMembers; renderMembers(); renderModalMemberList(); return; }
             renderModalMemberList();
             showToast(`🗑 已刪除隊員「${target.name}」`);
         });
@@ -1867,7 +2116,7 @@ function renderModalBossList() {
             if (dragIdx === null || dragIdx === dropIdx) return;
             const moved = bossList.splice(dragIdx, 1)[0];
             bossList.splice(dropIdx, 0, moved);
-            await saveSharedLists();
+            if (!(await saveSharedLists())) return;
             renderModalBossList();
             renderBossSelect();
             showToast('✅ 排序已儲存');
@@ -1891,7 +2140,7 @@ function renderModalBossList() {
                 bossItemMap[trimmed] = bossItemMap[oldName];
                 delete bossItemMap[oldName];
             }
-            await saveSharedLists();
+            if (!(await saveSharedLists())) return;
             renderBossSelect();
             renderModalBossList();
             renderModalBossFilter();
@@ -1908,7 +2157,7 @@ function renderModalBossList() {
             if (!confirm(`確定要刪除「${bossName}」及其所有掉落物嗎？`)) return;
             bossList.splice(idx, 1);
             delete bossItemMap[bossName];
-            await saveSharedLists();
+            if (!(await saveSharedLists())) return;
             renderBossSelect();
             renderModalBossList();
             renderModalBossFilter();
@@ -1953,7 +2202,7 @@ function renderModalItemList() {
             if (dragIdx === null || dragIdx === dropIdx) return;
             const moved = bossItemMap[boss].splice(dragIdx, 1)[0];
             bossItemMap[boss].splice(dropIdx, 0, moved);
-            await saveSharedLists();
+            if (!(await saveSharedLists())) return;
             renderModalItemList();
             renderAllDropItemSelects();
             showToast('✅ 排序已儲存');
@@ -1967,7 +2216,7 @@ function renderModalItemList() {
             const idx = parseInt(btn.dataset.index);
             if (!confirm(`確定要刪除「${bossItemMap[b][idx]}」嗎？`)) return;
             bossItemMap[b].splice(idx, 1);
-            await saveSharedLists();
+            if (!(await saveSharedLists())) return;
             renderAllDropItemSelects();
             renderModalItemList();
             showToast("🗑 已刪除物品");
@@ -2000,7 +2249,7 @@ function renderModalExtraItemList() {
             if (dragIdx === null || dragIdx === dropIdx) return;
             const moved = extraCostItems.splice(dragIdx, 1)[0];
             extraCostItems.splice(dropIdx, 0, moved);
-            await saveSharedLists();
+            if (!(await saveSharedLists())) return;
             renderModalExtraItemList();
             showToast('✅ 排序已儲存');
         });
@@ -2013,7 +2262,7 @@ function renderModalExtraItemList() {
             const name = extraCostItems[idx];
             if (!confirm(`確定要刪除項目「${name}」嗎？`)) return;
             extraCostItems.splice(idx, 1);
-            await saveSharedLists();
+            if (!(await saveSharedLists())) return;
             renderModalExtraItemList();
             showToast(`🗑 已刪除「${name}」`);
         });
@@ -2889,6 +3138,11 @@ let expRecords      = [];   // 從雲端載入的所有紀錄
 let expRecordSortKey = 'date'; // 目前排序欄位
 let expRecordSortAsc = false;  // true = 升序，false = 降序
 
+const expStore = createSharedStore('exp_records', {
+    getLocal: () => ({ records: expRecords }),
+    setLocal: (d) => { expRecords = d.records || []; renderExpRecords(); },
+});
+
 // 初始化：載入效率紀錄並綁定事件
 async function initExpRecords() {
     await loadExpRecords();
@@ -2910,13 +3164,12 @@ async function initExpRecords() {
 // 從共用雲端載入效率紀錄
 async function loadExpRecords() {
     try {
-        const snap = await getDoc(doc(db, 'shared_data', 'exp_records'));
-        expRecords = snap.exists() ? (snap.data().records || []) : [];
+        await expStore.load();
     } catch(e) {
         console.error('效率紀錄載入失敗：', e);
-        expRecords = [];
+        showToast('⚠️ 效率紀錄載入失敗，請重新整理頁面');
+        renderExpRecords();
     }
-    renderExpRecords();
 }
 
 // 儲存一筆效率紀錄到共用雲端
@@ -2944,7 +3197,7 @@ async function saveExpRecord() {
     const mesoPer10Val = (captureWithMeso && mesoPer10Raw && mesoPer10Raw !== '—') ? parseInt(mesoPer10Raw) : null;
 
     const record = {
-        id:        `${kc}_${Date.now()}`,  // 唯一 id，包含 keycode 用於判斷刪除權限
+        id:        `${kc}_${Date.now()}_${generateId()}`,  // 唯一 id，加亂數避免同時儲存時撞號
         keycode:   kc,
         date:      new Date().toISOString().split('T')[0],
         level:     parseInt(level),
@@ -2957,13 +3210,13 @@ async function saveExpRecord() {
 
     expRecords.unshift(record);
     try {
-        await setDoc(doc(db, 'shared_data', 'exp_records'), { records: expRecords }, { merge: false });
+        await expStore.save();
         renderExpRecords();
         showToast('💾 紀錄已儲存！');
         // 只清空地圖欄位，等級和職業保留
         document.getElementById('record-map').value = '';
     } catch(e) {
-        expRecords.shift();
+        expRecords = expRecords.filter(r => r.id !== record.id);
         showToast('❌ 儲存失敗：' + e.message);
     }
 }
@@ -2975,7 +3228,7 @@ async function deleteExpRecord(id) {
     if (idx === -1) return;
     const removed = expRecords.splice(idx, 1)[0];
     try {
-        await setDoc(doc(db, 'shared_data', 'exp_records'), { records: expRecords }, { merge: false });
+        await expStore.save();
         renderExpRecords();
         showToast('🗑 紀錄已刪除');
     } catch(e) {
@@ -3050,23 +3303,36 @@ function renderExpRecords() {
 // ==========================================================================
 let partyPlans = [];
 let partySaveTimer = null;
+let partyNeedsRender = false; // 有別人的更新，但自己正在打字，等離開輸入框再重繪
+
+const partyStore = createSharedStore('party_plans', {
+    getLocal: () => ({ plans: partyPlans }),
+    setLocal: (d) => { partyPlans = d.plans || []; refreshPartyPlans(); },
+});
+
+// 收到合併後的資料時重繪；正在卡片裡打字就先等等，避免游標跳掉
+function refreshPartyPlans() {
+    const typing = document.activeElement?.matches?.('#party-plan-list input');
+    partyNeedsRender = !!typing;
+    if (typing) renderPartySummary();
+    else renderPartyPlans();
+}
 
 // 從共用雲端載入出團分隊表
 async function loadPartyPlans() {
     try {
-        const snap = await getDoc(doc(db, 'shared_data', 'party_plans'));
-        partyPlans = snap.exists() ? (snap.data().plans || []) : [];
+        await partyStore.load();
     } catch(e) {
         console.error('分隊出團載入失敗：', e);
-        partyPlans = [];
+        showToast('⚠️ 分隊出團載入失敗，請重新整理頁面');
+        renderPartyPlans();
     }
-    renderPartyPlans();
 }
 
 // 立即儲存到共用雲端
 async function savePartyPlansNow() {
     try {
-        await setDoc(doc(db, 'shared_data', 'party_plans'), { plans: partyPlans }, { merge: false });
+        await partyStore.save();
     } catch(e) {
         console.error('分隊出團儲存失敗：', e);
         showToast('❌ 儲存失敗：' + e.message);
@@ -3666,22 +3932,26 @@ let ratioDragId    = null; // 目前拖曳中的品項 id
 const RATIO_NAME_MAX  = 12;
 const RATIO_COINS_MAX = 999;
 
+const ratioStore = createSharedStore('ratio_items', {
+    getLocal: () => ({ coinItems: ratioCoinItems }),
+    setLocal: (d) => { ratioCoinItems = d.coinItems || []; renderRatioCoins(); },
+});
+
 // 從共用雲端載入品項清單
 async function loadRatioItems() {
     try {
-        const snap = await getDoc(doc(db, 'shared_data', 'ratio_items'));
-        ratioCoinItems = snap.exists() ? (snap.data().coinItems || []) : [];
+        await ratioStore.load();
     } catch(e) {
         console.error('比值計算品項載入失敗：', e);
-        ratioCoinItems = [];
+        showToast('⚠️ 比值計算品項載入失敗，請重新整理頁面');
+        renderRatioCoins();
     }
-    renderRatioCoins();
 }
 
-// 儲存品項清單到共用雲端（merge，之後新增其他分類欄位不會互相覆蓋）
+// 儲存品項清單到共用雲端（只改 coinItems，之後新增其他分類欄位不會互相覆蓋）
 async function saveRatioItems() {
     try {
-        await setDoc(doc(db, 'shared_data', 'ratio_items'), { coinItems: ratioCoinItems }, { merge: true });
+        await ratioStore.save();
     } catch(e) {
         console.error('比值計算品項儲存失敗：', e);
         showToast('❌ 儲存失敗：' + e.message);

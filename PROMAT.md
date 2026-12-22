@@ -13,7 +13,8 @@
 - `shared_data/*`：全隊共用（`team_data` 隊員、王、掉落物、管理員、額外花費項目；`shared_history` 結算紀錄；`exp_records` 經驗紀錄；`party_plans` 分隊出團；`ratio_items` 比值品項）
 - `player_data/{代碼}`、`player_history/{代碼}`：個人設定與個人結算紀錄
 - localStorage：個人設定、歷史紀錄、自動載入、截圖框選座標
-- 用 `merge: false` 寫入會覆蓋整份文件，新增欄位時要確認每個寫入同一份文件的地方都有帶到
+- 可能多人同時使用：共用文件不要直接用 `setDoc` 寫入，要用 `createSharedStore`（合併各自的變更）或 `runTransaction`，否則會蓋掉別人的資料
+- 個人代碼要先成功載入（`loadedKeycode`）才會自動存檔
 
 ## 規則
 1. 改動前先討論，說明會影響哪些檔案，確認方向後再改
