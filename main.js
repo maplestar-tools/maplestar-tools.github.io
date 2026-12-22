@@ -22,6 +22,7 @@ const db  = getFirestore(app);
 // 做法：記住「上次從雲端拿到的版本」(base)，儲存時用 transaction 讀取雲端最新版，
 // 只把自己這邊的變更（目前畫面 vs base）套用上去，再寫回雲端。
 
+const TX_OPTIONS = { maxAttempts: 10 }; // 多人同時存檔撞在一起時的重試次數（預設 5 次）
 const cloneData = v => (v === undefined ? undefined : structuredClone(v));
 const isPlainObject = v => v !== null && typeof v === 'object' && !Array.isArray(v);
 
@@ -105,7 +106,7 @@ function createSharedStore(docId, { getLocal, setLocal, normalize = d => d }) {
             Object.keys(local).forEach(k => { out[k] = mergeData(base[k], local[k], remote[k]); });
             tx.set(ref, { ...raw, ...out });
             return out;
-        });
+        }, TX_OPTIONS);
         base = cloneData(merged);
         // 等待期間畫面可能又有新的變更，一起保留
         const cur = getLocal(), next = {};
@@ -131,6 +132,17 @@ let isAdmin = false;
 // 產生 6 位亂數字串，作為隊員唯一碼
 function generateId() {
     return Math.random().toString(36).substring(2, 8);
+}
+
+// 把使用者輸入的文字放進 HTML 前一律先轉換，避免特殊字元破版或被當成程式碼執行
+function escapeHtml(str) {
+    return String(str ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+}
+
+// 取得使用者當地的今天日期 YYYY-MM-DD（toISOString 是 UTC，台灣早上 8 點前會變成前一天）
+function getTodayStr() {
+    const d = new Date();
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 
 // 檢查目前登入的 keycode 是否為管理員，並控制管理員按鈕顯示
@@ -195,7 +207,7 @@ window.addEventListener('DOMContentLoaded', async () => {
 
     // 預設結算日期為今天
     const dateEl = document.getElementById('settlement-date');
-    if (dateEl) dateEl.value = new Date().toISOString().split('T')[0];
+    if (dateEl) dateEl.value = getTodayStr();
 
     updateDynamicPrices();
     await loadSharedData();
@@ -347,7 +359,7 @@ function bindEvents() {
 
     document.getElementById('btn-start-timer').addEventListener('click', startExpTimer);
     document.getElementById('btn-stop-timer').addEventListener('click',  () => stopExpTimer(false)); // 手動停止
-    document.getElementById('btn-calc-exp').addEventListener('click',    calculateExpResult);
+    document.getElementById('btn-calc-exp').addEventListener('click',    () => calculateExpResult()); // 不直接傳函式，否則 click 事件會被當成 silent 參數而不跳提示
     document.getElementById('btn-ocr').addEventListener('click', parseScreenshots);
     document.getElementById('btn-recapture-end').addEventListener('click', recaptureEnd);
 
@@ -881,9 +893,9 @@ function renderMembers() {
         cell.className = 'member-cell';
         cell.innerHTML = `
             <input type="checkbox" class="mem-check" data-index="${i}" ${m.checked ? 'checked' : ''}>
-            <input type="hidden" class="mem-id" data-index="${i}" value="${m.id}">
-            <input type="text" value="${m.name}" class="cloud-input mem-name" data-index="${i}" placeholder="名稱...">
-            <input type="number" value="${m.ratio}" class="cloud-input mem-ratio" data-index="${i}">
+            <input type="hidden" class="mem-id" data-index="${i}" value="${escapeHtml(m.id)}">
+            <input type="text" value="${escapeHtml(m.name)}" class="cloud-input mem-name" data-index="${i}" placeholder="名稱...">
+            <input type="number" value="${escapeHtml(m.ratio)}" class="cloud-input mem-ratio" data-index="${i}">
         `;
         grid.appendChild(cell);
     });
@@ -949,7 +961,7 @@ function onBossCheckChange(bossName, checked) {
         } else {
             // 還原選擇
             selectedBosses = prevSelected;
-            const cb = document.querySelector(`#boss-checkbox-list input[data-boss="${bossName}"]`);
+            const cb = document.querySelector(`#boss-checkbox-list input[data-boss="${CSS.escape(bossName)}"]`);
             if (cb) cb.checked = !checked;
             return;
         }
@@ -984,8 +996,8 @@ function renderBossSelect() {
 
     list.innerHTML = bossList.map(boss => `
         <label style="display:flex;align-items:center;gap:8px;padding:8px 12px;cursor:pointer;font-size:13px;color:#e0e0e0;" onmouseover="this.style.background='#333'" onmouseout="this.style.background=''">
-            <input type="checkbox" data-boss="${boss}" ${selectedBosses.includes(boss) ? 'checked' : ''} style="width:14px;height:14px;cursor:pointer;">
-            ${boss}
+            <input type="checkbox" data-boss="${escapeHtml(boss)}" ${selectedBosses.includes(boss) ? 'checked' : ''} style="width:14px;height:14px;cursor:pointer;">
+            ${escapeHtml(boss)}
         </label>
     `).join('');
 
@@ -1008,7 +1020,7 @@ async function handleAddNewBoss() {
     renderBossSelect();
     // 自動勾選新增的王
     onBossCheckChange(trimmed, true);
-    const cb = document.querySelector(`#boss-checkbox-list input[data-boss="${trimmed}"]`);
+    const cb = document.querySelector(`#boss-checkbox-list input[data-boss="${CSS.escape(trimmed)}"]`);
     if (cb) cb.checked = true;
     updateDropButtons();
 }
@@ -1032,7 +1044,7 @@ function buildItemOptions(selected = '') {
     const kc    = document.getElementById('userKeyCode')?.value.trim();
     const items = getCurrentBossItems();
     let html = '<option value="">— 選擇物品 —</option>';
-    items.forEach(item => { html += `<option value="${item}" ${selected === item ? 'selected' : ''}>${item}</option>`; });
+    items.forEach(item => { html += `<option value="${escapeHtml(item)}" ${selected === item ? 'selected' : ''}>${escapeHtml(item)}</option>`; });
     if (kc) html += `<option value="__add_new__">＋ 新增物品...</option>`;
     return html;
 }
@@ -1130,7 +1142,7 @@ function appendDropRow(i) {
         </td>
         <td style="padding:6px 4px;vertical-align:middle;">
             <input type="number" class="cloud-input drop-price" data-index="${i}"
-                value="${row.price || ''}" placeholder="0" style="font-size:13px;padding:6px 8px;">
+                value="${escapeHtml(row.price || '')}" placeholder="0" style="font-size:13px;padding:6px 8px;">
         </td>
         <td style="padding:6px 4px;vertical-align:middle;">
             <select class="cloud-input drop-fee ${isSell ? '' : 'field-disabled'}" data-index="${i}" style="font-size:13px;padding:6px 8px;" ${isSell ? '' : 'disabled'}>
@@ -1190,7 +1202,7 @@ function refreshSellerOptions() {
 function buildSellerOptions(selectedId = '') {
     const active = getActiveMembers();
     let html = '<option value="">— 選擇 —</option>';
-    active.forEach(m => { html += `<option value="${m.id}" ${selectedId === m.id ? 'selected' : ''}>${m.name}</option>`; });
+    active.forEach(m => { html += `<option value="${escapeHtml(m.id)}" ${selectedId === m.id ? 'selected' : ''}>${escapeHtml(m.name)}</option>`; });
     return html;
 }
 
@@ -1232,7 +1244,7 @@ function appendSnowRow(i) {
             </select>
         </td>
         <td style="padding:6px 4px;vertical-align:middle;">
-            <input type="number" class="cloud-input snow-count" data-index="${i}" value="${row.count||''}" placeholder="0" min="0" style="font-size:13px;padding:6px 8px;">
+            <input type="number" class="cloud-input snow-count" data-index="${i}" value="${escapeHtml(row.count||'')}" placeholder="0" min="0" style="font-size:13px;padding:6px 8px;">
         </td>
         <td style="padding:6px 4px;text-align:right;vertical-align:middle;">
             <span id="snow-cost-${i}" style="color:#ff6b6b;font-weight:bold;font-size:13px;">${row.cost!=null?row.cost.toFixed(1)+'萬':'—'}</span>
@@ -1306,7 +1318,7 @@ function buildExtraItemOptions(selected = '') {
     if (extraCostItems.length > 0) {
         html += '<option disabled>──────────</option>';
         extraCostItems.forEach(item => {
-            html += `<option value="${item}" ${selected === item ? 'selected' : ''}>${item}</option>`;
+            html += `<option value="${escapeHtml(item)}" ${selected === item ? 'selected' : ''}>${escapeHtml(item)}</option>`;
         });
     }
     if (kc) html += `<option value="__add_new__">＋ 新增項目...</option>`;
@@ -1378,7 +1390,7 @@ function appendExtraCostRow(i) {
         </td>
         <td style="padding:6px 4px;vertical-align:middle;">
             <input type="number" id="extra-amount-${i}" class="cloud-input extra-amount" data-index="${i}"
-                value="${row.amount || ''}" placeholder="0" style="font-size:13px;padding:6px 8px;">
+                value="${escapeHtml(row.amount || '')}" placeholder="0" style="font-size:13px;padding:6px 8px;">
         </td>
         <td style="padding:6px 4px;text-align:center;vertical-align:middle;">
             <button class="del-btn extra-del" data-index="${i}">✕</button>
@@ -1406,7 +1418,7 @@ function refreshExtraCostUserOptions() {
 function resetSettlementUI() {
     document.getElementById('settlement-detail').style.display = 'none';
     document.getElementById('history-select').value            = '';
-    document.getElementById('settlement-date').value           = new Date().toISOString().split('T')[0];
+    document.getElementById('settlement-date').value           = getTodayStr();
     document.getElementById('btn-save-record').disabled        = true;
     document.getElementById('btn-delete-record').disabled      = true;
     currentHistoryIndex  = -1;
@@ -1560,7 +1572,7 @@ function renderSettlementResult(result, active, dropsSnapshot, snowsSnapshot, ex
                 ? `${d.item}（${sellerName}）`
                 : `${d.item}（${sellerName} 自用）`;
             const color = d.type === 'sell' ? '#64b5f6' : '#b39ddb';
-            dropsHtml += `<div class="detail-row"><span>${label}</span><span style="color:${color};">${d.net.toFixed(1)}萬</span></div>`;
+            dropsHtml += `<div class="detail-row"><span>${escapeHtml(label)}</span><span style="color:${color};">${d.net.toFixed(1)}萬</span></div>`;
         });
     }
     document.getElementById('detail-drops').innerHTML = dropsHtml;
@@ -1573,7 +1585,7 @@ function renderSettlementResult(result, active, dropsSnapshot, snowsSnapshot, ex
             const userName = s.user?.id
                 ? getMemberNameById(s.user.id, s.user.name)
                 : (s.user?.name || s.user || '');
-            snowHtml += `<div class="detail-row"><span>${userName} × ${s.count}個</span><span style="color:#ff6b6b;">-${s.cost.toFixed(1)}萬</span></div>`;
+            snowHtml += `<div class="detail-row"><span>${escapeHtml(userName)} × ${escapeHtml(s.count)}個</span><span style="color:#ff6b6b;">-${s.cost.toFixed(1)}萬</span></div>`;
         });
     }
     document.getElementById('detail-snow').innerHTML = snowHtml;
@@ -1588,7 +1600,7 @@ function renderSettlementResult(result, active, dropsSnapshot, snowsSnapshot, ex
                 ? getMemberNameById(ec.user.id, ec.user.name)
                 : (ec.user?.name || ec.user || '');
             const itemName = ec.item === '__fancy__' ? '神奇剪刀' : ec.item === '__platinum__' ? '白金神奇剪刀' : ec.item;
-            extraHtml += `<div class="detail-row"><span>${userName}（${itemName}）</span><span style="color:#ff6b6b;">-${(ec.amount||0).toFixed(1)}萬</span></div>`;
+            extraHtml += `<div class="detail-row"><span>${escapeHtml(userName)}（${escapeHtml(itemName)}）</span><span style="color:#ff6b6b;">-${(ec.amount||0).toFixed(1)}萬</span></div>`;
         });
     }
     // 額外花費明細插入 detail-snow 後面（需要在 HTML 加 detail-extra）
@@ -1609,7 +1621,7 @@ function renderSettlementResult(result, active, dropsSnapshot, snowsSnapshot, ex
         const tr = document.createElement('tr');
         tr.style.borderBottom = '1px solid #2a2a2a';
         tr.innerHTML = `
-            <td style="padding:6px 4px;">${displayName}</td>
+            <td style="padding:6px 4px;">${escapeHtml(displayName)}</td>
             <td style="padding:6px 4px;text-align:right;color:#ccc;">${income.toFixed(1)}萬</td>
             <td style="padding:6px 4px;text-align:right;color:#ccc;">${should.toFixed(1)}萬</td>
             <td style="padding:6px 4px;text-align:right;color:${color};font-weight:bold;">${sign}${d.toFixed(1)}萬</td>
@@ -1624,14 +1636,14 @@ function renderSettlementResult(result, active, dropsSnapshot, snowsSnapshot, ex
         payEl.innerHTML = payments.map(p => `
             <div class="payment-row">
                 <div style="display:flex;align-items:center;gap:8px;margin-bottom:6px;">
-                    <span style="color:#ff6b6b;font-weight:bold;">${getMemberNameById(p.fromId, p.from)}</span>
+                    <span style="color:#ff6b6b;font-weight:bold;">${escapeHtml(getMemberNameById(p.fromId, p.from))}</span>
                     <span style="color:#666;">→</span>
-                    <span style="color:#4dae4c;font-weight:bold;">${getMemberNameById(p.toId, p.to)}</span>
+                    <span style="color:#4dae4c;font-weight:bold;">${escapeHtml(getMemberNameById(p.toId, p.to))}</span>
                     <span style="margin-left:auto;color:#fff;font-weight:bold;">${p.amount.toFixed(1)}萬</span>
                 </div>
                 <div style="font-size:12px;color:#aaa;padding-left:4px;">
-                    奇幻方塊 <b style="color:#fff;">${p.fancyCount}</b> 個
-                    ＋ 可疑方塊 <b style="color:#fff;">${p.suspCount}</b> 個
+                    奇幻方塊 <b style="color:#fff;">${escapeHtml(p.fancyCount)}</b> 個
+                    ＋ 可疑方塊 <b style="color:#fff;">${escapeHtml(p.suspCount)}</b> 個
                     ＋ 餘額 <b style="color:#fff;">${p.remainder.toFixed(1)}</b> 萬楓幣
                 </div>
             </div>
@@ -1670,7 +1682,7 @@ async function updatePlayerHistory(kc, change) {
         const next = change(snap.exists() ? (snap.data().history || []) : []);
         tx.set(ref, { history: next });
         return next;
-    });
+    }, TX_OPTIONS);
 }
 
 // 把一次變更存到個人雲端歷史，依序執行；全部存完後把雲端版本同步回畫面
@@ -1703,7 +1715,7 @@ function saveSettlementRecord() {
     const kc = document.getElementById('userKeyCode')?.value.trim();
 
     const record = {
-        date:       document.getElementById('settlement-date')?.value || new Date().toISOString().split('T')[0],
+        date:       document.getElementById('settlement-date')?.value || getTodayStr(),
         boss:       selectedBosses.length > 0 ? selectedBosses.join('、') : '未知',
         result:     lastSettlementResult,
         drops:      JSON.parse(JSON.stringify(dropRows)),
@@ -1775,15 +1787,19 @@ let lastMergedDiff       = null; // 最後一次合併計算的差額結果（�
 
 // 用 transaction 修改共用紀錄：永遠以雲端最新版為基礎，避免蓋掉別人剛存的紀錄
 // change(records) 回傳新的陣列；回傳 null 表示不用改
-async function changeSharedHistory(change) {
+// 依序執行：例如剛儲存就刪除時，要等儲存完成才刪，否則會找不到紀錄而刪不掉
+let sharedHistoryQueue = Promise.resolve();
+function changeSharedHistory(change) {
     const ref = doc(db, 'shared_data', 'shared_history');
-    return runTransaction(db, async (tx) => {
+    const job = sharedHistoryQueue.then(() => runTransaction(db, async (tx) => {
         const snap    = await tx.get(ref);
         const records = snap.exists() ? (snap.data().records || []) : [];
         const next    = change(records);
         if (next) tx.set(ref, { records: next });
         return next || records;
-    });
+    }, TX_OPTIONS));
+    sharedHistoryQueue = job.catch(() => {});
+    return job;
 }
 
 // 儲存一筆紀錄到共用雲端
@@ -1846,10 +1862,10 @@ function renderSharedHistoryList() {
     }
     el.innerHTML = sharedHistory.map(r => `
         <label style="display:flex;align-items:center;gap:10px;padding:10px 14px;border-bottom:1px solid #2a2a2a;cursor:pointer;font-size:13px;color:#e0e0e0;" onmouseover="this.style.background='#252525'" onmouseout="this.style.background=''">
-            <input type="checkbox" data-id="${r.id}" style="width:15px;height:15px;cursor:pointer;" ${selectedSharedIds.includes(r.id) ? 'checked' : ''}>
-            <span style="color:#aaa;white-space:nowrap;">${r.date}</span>
-            <span style="flex:1;">${r.boss}</span>
-            <span style="color:#666;font-size:12px;white-space:nowrap;">[${r.keycode || '—'}]</span>
+            <input type="checkbox" data-id="${escapeHtml(r.id)}" style="width:15px;height:15px;cursor:pointer;" ${selectedSharedIds.includes(r.id) ? 'checked' : ''}>
+            <span style="color:#aaa;white-space:nowrap;">${escapeHtml(r.date)}</span>
+            <span style="flex:1;">${escapeHtml(r.boss)}</span>
+            <span style="color:#666;font-size:12px;white-space:nowrap;">[${escapeHtml(r.keycode || '—')}]</span>
         </label>
     `).join('');
 
@@ -1916,14 +1932,14 @@ function mergePayments() {
         detailEl.innerHTML = payments.map(p => `
             <div class="payment-row">
                 <div style="display:flex;align-items:center;gap:8px;margin-bottom:6px;">
-                    <span style="color:#ff6b6b;font-weight:bold;">${getMemberNameById(p.fromId, p.from)}</span>
+                    <span style="color:#ff6b6b;font-weight:bold;">${escapeHtml(getMemberNameById(p.fromId, p.from))}</span>
                     <span style="color:#666;">→</span>
-                    <span style="color:#4dae4c;font-weight:bold;">${getMemberNameById(p.toId, p.to)}</span>
+                    <span style="color:#4dae4c;font-weight:bold;">${escapeHtml(getMemberNameById(p.toId, p.to))}</span>
                     <span style="margin-left:auto;color:#fff;font-weight:bold;">${p.amount.toFixed(1)}萬</span>
                 </div>
                 <div style="font-size:12px;color:#aaa;padding-left:4px;">
-                    奇幻方塊 <b style="color:#fff;">${p.fancyCount}</b> 個
-                    ＋ 可疑方塊 <b style="color:#fff;">${p.suspCount}</b> 個
+                    奇幻方塊 <b style="color:#fff;">${escapeHtml(p.fancyCount)}</b> 個
+                    ＋ 可疑方塊 <b style="color:#fff;">${escapeHtml(p.suspCount)}</b> 個
                     ＋ 餘額 <b style="color:#fff;">${p.remainder.toFixed(1)}</b> 萬楓幣
                 </div>
             </div>
@@ -1997,7 +2013,7 @@ function renderHistorySelect() {
     const sel = document.getElementById('history-select');
     if (!sel) return;
     sel.innerHTML = '<option value="">— 選擇歷史紀錄 —</option>';
-    settlementHistory.forEach((r, i) => { sel.innerHTML += `<option value="${i}">${r.date} ${r.boss}</option>`; });
+    settlementHistory.forEach((r, i) => { sel.innerHTML += `<option value="${i}">${escapeHtml(r.date)} ${escapeHtml(r.boss)}</option>`; });
 }
 
 function loadHistoryRecord() {
@@ -2084,7 +2100,7 @@ function renderModalAdminList() {
     if (adminKeycodes.length === 0) { el.innerHTML = '<div style="color:#666;font-size:13px;">尚無管理員</div>'; return; }
     el.innerHTML = adminKeycodes.map((kc, i) => `
         <div class="modal-list-item">
-            <span>${kc}</span>
+            <span>${escapeHtml(kc)}</span>
             <button class="del-btn modal-del-admin" data-index="${i}" style="margin:0;">✕</button>
         </div>
     `).join('');
@@ -2120,9 +2136,9 @@ function renderModalMemberList() {
     if (validMembers.length === 0) { el.innerHTML = '<div style="color:#666;font-size:13px;">尚無隊員</div>'; return; }
     el.innerHTML = validMembers.map((m, i) => `
         <div class="modal-list-item">
-            <span>${m.name}</span>
-            <span style="font-size:11px;color:#555;margin-right:auto;padding-left:6px;">${m.id}</span>
-            <button class="del-btn modal-del-member" data-id="${m.id}" style="margin:0;">✕</button>
+            <span>${escapeHtml(m.name)}</span>
+            <span style="font-size:11px;color:#555;margin-right:auto;padding-left:6px;">${escapeHtml(m.id)}</span>
+            <button class="del-btn modal-del-member" data-id="${escapeHtml(m.id)}" style="margin:0;">✕</button>
         </div>
     `).join('');
     el.querySelectorAll('.modal-del-member').forEach(btn => {
@@ -2148,7 +2164,7 @@ function renderModalBossList() {
     el.innerHTML = bossList.map((boss, i) => `
         <div class="modal-list-item" draggable="true" data-index="${i}" style="cursor:grab;">
             <span style="color:#aaa;margin-right:8px;">☰</span>
-            <span style="flex:1;">${boss}</span>
+            <span style="flex:1;">${escapeHtml(boss)}</span>
             <button class="edit-btn modal-edit-boss" data-index="${i}" style="margin:0;margin-right:4px;">✏️</button>
             <button class="del-btn modal-del-boss" data-index="${i}" style="margin:0;">✕</button>
         </div>
@@ -2222,7 +2238,7 @@ function renderModalBossFilter() {
     if (!sel) return;
     const cur = sel.value;
     sel.innerHTML = '<option value="">— 選擇王查看物品 —</option>';
-    bossList.forEach(b => { sel.innerHTML += `<option value="${b}" ${cur === b ? 'selected' : ''}>${b}</option>`; });
+    bossList.forEach(b => { sel.innerHTML += `<option value="${escapeHtml(b)}" ${cur === b ? 'selected' : ''}>${escapeHtml(b)}</option>`; });
 }
 
 function renderModalItemList() {
@@ -2235,8 +2251,8 @@ function renderModalItemList() {
     el.innerHTML = items.map((item, i) => `
         <div class="modal-list-item" draggable="true" data-index="${i}" style="cursor:grab;">
             <span style="color:#aaa;margin-right:8px;">☰</span>
-            <span>${item}</span>
-            <button class="del-btn modal-del-item" data-boss="${boss}" data-index="${i}" style="margin:0;">✕</button>
+            <span>${escapeHtml(item)}</span>
+            <button class="del-btn modal-del-item" data-boss="${escapeHtml(boss)}" data-index="${i}" style="margin:0;">✕</button>
         </div>
     `).join('');
 
@@ -2282,7 +2298,7 @@ function renderModalExtraItemList() {
     el.innerHTML = extraCostItems.map((item, i) => `
         <div class="modal-list-item" draggable="true" data-index="${i}" style="cursor:grab;">
             <span style="color:#aaa;margin-right:8px;">☰</span>
-            <span style="flex:1;">${item}</span>
+            <span style="flex:1;">${escapeHtml(item)}</span>
             <button class="del-btn modal-del-extra-item" data-index="${i}" style="margin:0;">✕</button>
         </div>
     `).join('');
@@ -3262,7 +3278,7 @@ async function saveExpRecord() {
     const record = {
         id:        `${kc}_${Date.now()}_${generateId()}`,  // 唯一 id，加亂數避免同時儲存時撞號
         keycode:   kc,
-        date:      new Date().toISOString().split('T')[0],
+        date:      getTodayStr(),
         level:     parseInt(level),
         job,
         map,
@@ -3341,15 +3357,15 @@ function renderExpRecords() {
         const mesoStr   = r.mesoPer10 != null ? r.mesoPer10.toLocaleString() : '—';
         return `
             <tr style="border-bottom:1px solid #2a2a2a;">
-                <td style="padding:7px 6px;font-size:12px;color:#aaa;white-space:nowrap;">${r.date}</td>
-                <td style="padding:7px 6px;font-size:12px;color:#e0e0e0;text-align:center;">${r.level}</td>
-                <td style="padding:7px 6px;font-size:12px;color:#e0e0e0;">${r.job}</td>
-                <td style="padding:7px 6px;font-size:12px;color:#e0e0e0;">${r.map}</td>
-                <td style="padding:7px 6px;font-size:12px;color:#aaa;text-align:center;">${r.minutes}</td>
-                <td style="padding:7px 6px;font-size:12px;color:#64b5f6;text-align:right;white-space:nowrap;">${r.expPer10.toLocaleString()}</td>
-                <td style="padding:7px 6px;font-size:12px;color:#4dae4c;text-align:right;white-space:nowrap;">${mesoStr}</td>
+                <td style="padding:7px 6px;font-size:12px;color:#aaa;white-space:nowrap;">${escapeHtml(r.date)}</td>
+                <td style="padding:7px 6px;font-size:12px;color:#e0e0e0;text-align:center;">${escapeHtml(r.level)}</td>
+                <td style="padding:7px 6px;font-size:12px;color:#e0e0e0;">${escapeHtml(r.job)}</td>
+                <td style="padding:7px 6px;font-size:12px;color:#e0e0e0;">${escapeHtml(r.map)}</td>
+                <td style="padding:7px 6px;font-size:12px;color:#aaa;text-align:center;">${escapeHtml(r.minutes)}</td>
+                <td style="padding:7px 6px;font-size:12px;color:#64b5f6;text-align:right;white-space:nowrap;">${escapeHtml(r.expPer10.toLocaleString())}</td>
+                <td style="padding:7px 6px;font-size:12px;color:#4dae4c;text-align:right;white-space:nowrap;">${escapeHtml(mesoStr)}</td>
                 <td style="padding:7px 6px;text-align:center;">
-                    ${canDelete ? `<button class="del-btn exp-record-del" data-id="${r.id}" style="margin:0;">✕</button>` : ''}
+                    ${canDelete ? `<button class="del-btn exp-record-del" data-id="${escapeHtml(r.id)}" style="margin:0;">✕</button>` : ''}
                 </td>
             </tr>
         `;
@@ -3646,16 +3662,11 @@ function updateBossTeamMemberActive(planId, bossId, teamId, memberId, active) {
 
 // ----- 渲染 -----
 
-// HTML escape（圖片輸出/總覽都會用到，避免特殊字元破版）
-function escapePartyText(str) {
-    return String(str || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-}
-
 // 把隊員陣列轉成「名稱（職業）、名稱（職業）」的逗號串接文字
 function formatPartyMemberList(members) {
     return (members || [])
         .filter(m => m.name && m.active !== false)
-        .map(m => m.job ? `${escapePartyText(m.name)}（${escapePartyText(m.job)}）` : escapePartyText(m.name))
+        .map(m => m.job ? `${escapeHtml(m.name)}（${escapeHtml(m.job)}）` : escapeHtml(m.name))
         .join('、');
 }
 
@@ -3666,8 +3677,8 @@ function renderPartySummary() {
     if (partyPlans.length === 0) { el.innerHTML = ''; el.style.display = 'none'; return; }
     el.style.display = 'block';
     el.innerHTML = partyPlans.map(plan => {
-        const dateTimeLabel = formatPartyDateTimeLabel(plan.date, plan.time);
-        const summary        = escapePartyText(plan.summary || '');
+        const dateTimeLabel = escapeHtml(formatPartyDateTimeLabel(plan.date, plan.time));
+        const summary        = escapeHtml(plan.summary || '');
         const memberList     = formatPartyMemberList(plan.dayMembers);
         const memberLine     = memberList ? `<div class="party-summary-members">👥 當天隊員：${memberList}</div>` : '';
         return `<div class="party-summary-item"><div class="party-summary-row">📅 ${dateTimeLabel}　${summary}</div>${memberLine}</div>`;
@@ -3688,10 +3699,10 @@ function dayMemberRowHtml(planId, m) {
     const isActive = m.active !== false;
     return `
         <div class="party-member-cell ${isActive ? '' : 'party-member-inactive'}">
-            <input type="checkbox" class="party-daymember-active" data-plan-id="${planId}" data-member-id="${m.id}" ${isActive ? 'checked' : ''} title="本次參加">
-            <input type="text" class="cloud-input party-daymember-name" data-plan-id="${planId}" data-member-id="${m.id}" value="${m.name || ''}">
-            <input type="text" class="cloud-input party-daymember-job" data-plan-id="${planId}" data-member-id="${m.id}" value="${m.job || ''}">
-            <button class="del-btn party-del-daymember" data-plan-id="${planId}" data-member-id="${m.id}">✕</button>
+            <input type="checkbox" class="party-daymember-active" data-plan-id="${escapeHtml(planId)}" data-member-id="${escapeHtml(m.id)}" ${isActive ? 'checked' : ''} title="本次參加">
+            <input type="text" class="cloud-input party-daymember-name" data-plan-id="${escapeHtml(planId)}" data-member-id="${escapeHtml(m.id)}" value="${escapeHtml(m.name || '')}">
+            <input type="text" class="cloud-input party-daymember-job" data-plan-id="${escapeHtml(planId)}" data-member-id="${escapeHtml(m.id)}" value="${escapeHtml(m.job || '')}">
+            <button class="del-btn party-del-daymember" data-plan-id="${escapeHtml(planId)}" data-member-id="${escapeHtml(m.id)}">✕</button>
         </div>`;
 }
 
@@ -3699,10 +3710,10 @@ function teamMemberRowHtml(planId, bossId, teamId, m) {
     const isActive = m.active !== false;
     return `
         <div class="party-member-cell ${isActive ? '' : 'party-member-inactive'}">
-            <input type="checkbox" class="party-team-member-active" data-plan-id="${planId}" data-boss-id="${bossId}" data-team-id="${teamId}" data-member-id="${m.id}" ${isActive ? 'checked' : ''} title="本次參加">
-            <input type="text" class="cloud-input party-team-member-name" data-plan-id="${planId}" data-boss-id="${bossId}" data-team-id="${teamId}" data-member-id="${m.id}" value="${m.name || ''}">
-            <input type="text" class="cloud-input party-team-member-job" data-plan-id="${planId}" data-boss-id="${bossId}" data-team-id="${teamId}" data-member-id="${m.id}" value="${m.job || ''}">
-            <button class="del-btn party-del-team-member" data-plan-id="${planId}" data-boss-id="${bossId}" data-team-id="${teamId}" data-member-id="${m.id}">✕</button>
+            <input type="checkbox" class="party-team-member-active" data-plan-id="${escapeHtml(planId)}" data-boss-id="${escapeHtml(bossId)}" data-team-id="${escapeHtml(teamId)}" data-member-id="${escapeHtml(m.id)}" ${isActive ? 'checked' : ''} title="本次參加">
+            <input type="text" class="cloud-input party-team-member-name" data-plan-id="${escapeHtml(planId)}" data-boss-id="${escapeHtml(bossId)}" data-team-id="${escapeHtml(teamId)}" data-member-id="${escapeHtml(m.id)}" value="${escapeHtml(m.name || '')}">
+            <input type="text" class="cloud-input party-team-member-job" data-plan-id="${escapeHtml(planId)}" data-boss-id="${escapeHtml(bossId)}" data-team-id="${escapeHtml(teamId)}" data-member-id="${escapeHtml(m.id)}" value="${escapeHtml(m.job || '')}">
+            <button class="del-btn party-del-team-member" data-plan-id="${escapeHtml(planId)}" data-boss-id="${escapeHtml(bossId)}" data-team-id="${escapeHtml(teamId)}" data-member-id="${escapeHtml(m.id)}">✕</button>
         </div>`;
 }
 
@@ -3717,30 +3728,30 @@ function bossSegmentHtml(plan, boss) {
         bodyHtml = teams.map((team, tIdx) => {
             const membersHtml = (team.members || []).map(m => teamMemberRowHtml(plan.id, boss.id, team.id, m)).join('');
             return `
-                <div class="party-team" data-team-id="${team.id}">
+                <div class="party-team" data-team-id="${escapeHtml(team.id)}">
                     <div class="party-team-header">
                         <span>隊伍 ${tIdx + 1}</span>
-                        <button class="del-btn party-del-team" data-plan-id="${plan.id}" data-boss-id="${boss.id}" data-team-id="${team.id}">✕</button>
+                        <button class="del-btn party-del-team" data-plan-id="${escapeHtml(plan.id)}" data-boss-id="${escapeHtml(boss.id)}" data-team-id="${escapeHtml(team.id)}">✕</button>
                     </div>
                     ${partyMemberHeaderRowHtml()}
                     <div class="party-member-grid">${membersHtml}</div>
-                    <button class="calc-btn btn-green party-add-team-member" data-plan-id="${plan.id}" data-boss-id="${boss.id}" data-team-id="${team.id}" style="width:auto;padding:5px 12px;margin:8px 0 0;font-size:12px;">+ 新增隊員</button>
+                    <button class="calc-btn btn-green party-add-team-member" data-plan-id="${escapeHtml(plan.id)}" data-boss-id="${escapeHtml(boss.id)}" data-team-id="${escapeHtml(team.id)}" style="width:auto;padding:5px 12px;margin:8px 0 0;font-size:12px;">+ 新增隊員</button>
                 </div>`;
         }).join('');
     }
     return `
-        <div class="party-boss" data-plan-id="${plan.id}" data-boss-id="${boss.id}">
+        <div class="party-boss" data-plan-id="${escapeHtml(plan.id)}" data-boss-id="${escapeHtml(boss.id)}">
             <div class="party-boss-header">
                 <span class="party-drag-handle" draggable="${isAdmin}">☰</span>
                 <div class="party-boss-name-wrap">
                     <div class="party-field-label">項目名稱</div>
-                    <input type="text" class="cloud-input party-boss-name" data-plan-id="${plan.id}" data-boss-id="${boss.id}" value="${boss.name || ''}" placeholder="輸入項目名稱...">
+                    <input type="text" class="cloud-input party-boss-name" data-plan-id="${escapeHtml(plan.id)}" data-boss-id="${escapeHtml(boss.id)}" value="${escapeHtml(boss.name || '')}" placeholder="輸入項目名稱...">
                 </div>
-                <button class="del-btn party-del-boss" data-plan-id="${plan.id}" data-boss-id="${boss.id}">✕</button>
+                <button class="del-btn party-del-boss" data-plan-id="${escapeHtml(plan.id)}" data-boss-id="${escapeHtml(boss.id)}">✕</button>
             </div>
             <div class="party-boss-body">
                 ${bodyHtml}
-                <button class="calc-btn btn-blue party-add-team" data-plan-id="${plan.id}" data-boss-id="${boss.id}" style="width:auto;padding:5px 12px;margin:8px 0 0;font-size:12px;">+ 新增隊伍</button>
+                <button class="calc-btn btn-blue party-add-team" data-plan-id="${escapeHtml(plan.id)}" data-boss-id="${escapeHtml(boss.id)}" style="width:auto;padding:5px 12px;margin:8px 0 0;font-size:12px;">+ 新增隊伍</button>
             </div>
         </div>`;
 }
@@ -3770,27 +3781,27 @@ function renderPartyPlans() {
         const isLast  = idx === partyPlans.length - 1;
 
         return `
-            <div class="party-card ${isAdmin ? '' : 'party-readonly'}" data-plan-id="${plan.id}">
+            <div class="party-card ${isAdmin ? '' : 'party-readonly'}" data-plan-id="${escapeHtml(plan.id)}">
                 <div class="party-card-header">
                     <span class="party-drag-handle" draggable="${isAdmin}">☰</span>
                     <div class="party-move-btns">
-                        <button class="party-move-btn party-move-up" data-plan-id="${plan.id}" ${isFirst ? 'disabled' : ''}>▲</button>
-                        <button class="party-move-btn party-move-down" data-plan-id="${plan.id}" ${isLast ? 'disabled' : ''}>▼</button>
+                        <button class="party-move-btn party-move-up" data-plan-id="${escapeHtml(plan.id)}" ${isFirst ? 'disabled' : ''}>▲</button>
+                        <button class="party-move-btn party-move-down" data-plan-id="${escapeHtml(plan.id)}" ${isLast ? 'disabled' : ''}>▼</button>
                     </div>
-                    <input type="date" class="cloud-input party-date" data-plan-id="${plan.id}" value="${plan.date || ''}">
-                    <input type="time" class="cloud-input party-time" data-plan-id="${plan.id}" value="${plan.time || ''}">
-                    <input type="text" class="cloud-input party-summary" data-plan-id="${plan.id}" value="${plan.summary || ''}" placeholder="摘要...">
-                    <button class="del-btn party-del-plan" data-plan-id="${plan.id}">✕</button>
+                    <input type="date" class="cloud-input party-date" data-plan-id="${escapeHtml(plan.id)}" value="${escapeHtml(plan.date || '')}">
+                    <input type="time" class="cloud-input party-time" data-plan-id="${escapeHtml(plan.id)}" value="${escapeHtml(plan.time || '')}">
+                    <input type="text" class="cloud-input party-summary" data-plan-id="${escapeHtml(plan.id)}" value="${escapeHtml(plan.summary || '')}" placeholder="摘要...">
+                    <button class="del-btn party-del-plan" data-plan-id="${escapeHtml(plan.id)}">✕</button>
                 </div>
-                <input type="text" class="cloud-input party-note" data-plan-id="${plan.id}" value="${plan.note || ''}" placeholder="備註（選填）...">
+                <input type="text" class="cloud-input party-note" data-plan-id="${escapeHtml(plan.id)}" value="${escapeHtml(plan.note || '')}" placeholder="備註（選填）...">
                 <div class="party-daymembers">
                     <div class="party-section-label">👥 當天隊員</div>
                     ${partyMemberHeaderRowHtml()}
                     <div class="party-member-grid">${dayMembersHtml}</div>
-                    <button class="calc-btn btn-green party-add-daymember" data-plan-id="${plan.id}" style="width:auto;padding:5px 12px;margin:8px 0 0;font-size:12px;">+ 新增隊員</button>
+                    <button class="calc-btn btn-green party-add-daymember" data-plan-id="${escapeHtml(plan.id)}" style="width:auto;padding:5px 12px;margin:8px 0 0;font-size:12px;">+ 新增隊員</button>
                 </div>
-                <div class="party-bosses" data-plan-id="${plan.id}">${bossesHtml}</div>
-                <button class="calc-btn btn-purple party-add-boss" data-plan-id="${plan.id}" style="width:auto;padding:6px 14px;margin:10px 0 0;font-size:13px;">+ 新增項目</button>
+                <div class="party-bosses" data-plan-id="${escapeHtml(plan.id)}">${bossesHtml}</div>
+                <button class="calc-btn btn-purple party-add-boss" data-plan-id="${escapeHtml(plan.id)}" style="width:auto;padding:6px 14px;margin:10px 0 0;font-size:13px;">+ 新增項目</button>
             </div>`;
     }).join('');
 }
@@ -3909,22 +3920,22 @@ function onPartyBossDrop(e) {
 // 文字全部自然換行，不做省略號截斷
 function buildPartyImageHtml() {
     const summaryRows = partyPlans.map(plan => {
-        const dateTimeLabel = formatPartyDateTimeLabel(plan.date, plan.time);
-        const summary        = escapePartyText(plan.summary || '');
+        const dateTimeLabel = escapeHtml(formatPartyDateTimeLabel(plan.date, plan.time));
+        const summary        = escapeHtml(plan.summary || '');
         const memberList     = formatPartyMemberList(plan.dayMembers);
         const memberLine     = memberList ? `<div class="party-img-summary-members">👥 當天隊員：${memberList}</div>` : '';
         return `<div class="party-img-summary-item"><div>📅 ${dateTimeLabel}　${summary}</div>${memberLine}</div>`;
     }).join('');
 
     const cardsHtml = partyPlans.map(plan => {
-        const dateTimeLabel = formatPartyDateTimeLabel(plan.date, plan.time);
-        const summary        = escapePartyText(plan.summary || '');
-        const note           = plan.note ? `<div class="party-img-note">📋 ${escapePartyText(plan.note)}</div>` : '';
+        const dateTimeLabel = escapeHtml(formatPartyDateTimeLabel(plan.date, plan.time));
+        const summary        = escapeHtml(plan.summary || '');
+        const note           = plan.note ? `<div class="party-img-note">📋 ${escapeHtml(plan.note)}</div>` : '';
         const dayList        = formatPartyMemberList(plan.dayMembers);
         const dayLine         = dayList ? `<div class="party-img-daymembers">👥 當天隊員：${dayList}</div>` : '';
 
         const itemsHtml = (plan.bosses || []).map(boss => {
-            const name  = escapePartyText(boss.name || '（未命名項目）');
+            const name  = escapeHtml(boss.name || '（未命名項目）');
             const teams = boss.teams || [];
             let body;
             if (teams.length === 0) {
@@ -4042,21 +4053,21 @@ function renderRatioCoins() {
     grid.classList.toggle('is-admin', !!isAdmin);
 
     grid.innerHTML = ratioCoinItems.map(item => {
-        const price  = escapePartyText(ratioPrices[item.id] ?? '');
-        const name   = escapePartyText(item.name);
+        const price  = escapeHtml(ratioPrices[item.id] ?? '');
+        const name   = escapeHtml(item.name);
         const handle = isAdmin ? '<span class="ratio-drag-handle" draggable="true">☰</span>' : '';
         const actions = isAdmin ? `
             <div class="ratio-actions">
-                <button class="ratio-edit-btn" data-id="${item.id}">✏️</button>
-                <button class="del-btn ratio-del-btn" data-id="${item.id}">✕</button>
+                <button class="ratio-edit-btn" data-id="${escapeHtml(item.id)}">✏️</button>
+                <button class="del-btn ratio-del-btn" data-id="${escapeHtml(item.id)}">✕</button>
             </div>` : '';
         return `
-            <div id="ratio-row-${item.id}" class="ratio-cell" data-id="${item.id}">
+            <div id="ratio-row-${escapeHtml(item.id)}" class="ratio-cell" data-id="${escapeHtml(item.id)}">
                 ${handle}
                 <div class="ratio-name" title="${name}">${name}</div>
-                <div class="ratio-coins">🪙${escapePartyText(item.coins)}</div>
-                <input type="text" inputmode="decimal" class="cloud-input ratio-price" data-id="${item.id}" value="${price}" placeholder="拍賣價(萬)" maxlength="9">
-                <div class="ratio-result" id="ratio-result-${item.id}">—</div>
+                <div class="ratio-coins">🪙${escapeHtml(item.coins)}</div>
+                <input type="text" inputmode="decimal" class="cloud-input ratio-price" data-id="${escapeHtml(item.id)}" value="${price}" placeholder="拍賣價(萬)" maxlength="9">
+                <div class="ratio-result" id="ratio-result-${escapeHtml(item.id)}">—</div>
                 ${actions}
             </div>`;
     }).join('');
