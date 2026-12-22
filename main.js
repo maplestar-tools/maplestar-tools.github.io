@@ -169,6 +169,8 @@ function checkIsAdmin() {
 let saveTimer            = null;
 let lastSavedData        = null;
 let loadedKeycode        = null;   // 已成功載入雲端設定的代碼；沒載入過的代碼不自動存檔，避免蓋掉雲端
+let lastCloudUpdated     = null;   // 這台最後一次看到的雲端設定版本（lastUpdated），補存時用來判斷雲端有沒有被別台改過
+let savingSettings       = null;   // 正在存到雲端的設定內容（避免離開網頁時同樣內容重複送出）
 let members              = [];     // [{ id, name, checked, ratio }]
 let bossList             = [];     // 王名稱陣列
 let bossItemMap          = {};     // { 王名稱: [物品名稱, ...] }
@@ -411,6 +413,13 @@ function bindEvents() {
         }
     });
 
+    // 隊員勾選/比例是在 change 事件才更新，更新後再檢查一次要不要存
+    document.getElementById('member-grid').addEventListener('change', triggerAutoSave);
+
+    // 離開網頁時，把還沒存的個人設定存到雲端
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') flushSettingsOnLeave(); });
+    window.addEventListener('pagehide', flushSettingsOnLeave);
+
     // 管理員設定 Modal
     document.getElementById('btn-admin-panel')?.addEventListener('click', openAdminPanel);
     document.getElementById('btn-close-admin-panel')?.addEventListener('click', closeAdminPanel);
@@ -531,46 +540,113 @@ function updateSyncUI(status, message = '') {
     if (text && s[status]) text.innerText = message || s[status][1];
 }
 
+// 「尚未同步」標記：設定有修改但還沒確認存到雲端，關掉網頁後下次自動載入時補存
+// 內容 { kc, base, sent }：base = 修改前的雲端版本，sent = 已送出但還沒確認成功的版本
+const UNSYNCED_KEY = 'maple_unsynced_settings';
+
+function readLocalJson(key) {
+    try { return JSON.parse(localStorage.getItem(key)); }
+    catch (e) { return null; }
+}
+
+function markUnsynced(kc, sent) {
+    const old = readLocalJson(UNSYNCED_KEY);
+    const keepSent = old?.kc === kc ? old.sent : null;
+    localStorage.setItem(UNSYNCED_KEY, JSON.stringify({ kc, base: lastCloudUpdated, sent: sent || keepSent || null }));
+}
+
+function clearUnsynced() { localStorage.removeItem(UNSYNCED_KEY); }
+
+// 目前畫面上要存的個人設定（隊員名單沒載入成功時不含勾選與比例，否則會清掉雲端的）
+function getSettingsData() {
+    const data = getFormValues();
+    if (members.length > 0) data.memberSettings = buildMemberSettings();
+    return data;
+}
+
+// 內容和上次存的是否相同（只比對這次要存的欄位；雲端可能多了更新時間、已刪除隊員的舊設定）
+function isSettingsSaved(data, saved) {
+    if (!saved) return false;
+    return Object.keys(data).every(k => (k === 'memberSettings'
+        ? Object.keys(data[k]).every(id => isSameData(data[k][id], saved[k]?.[id]))
+        : isSameData(data[k], saved[k])));
+}
+
 function triggerAutoSave() {
     updateDynamicPrices();
-    const cur = getFormValues();
-    localStorage.setItem('maple_tool_data', JSON.stringify(cur));
+    const cur = getSettingsData();
+    // 隊員名單還沒載入時，保留瀏覽器裡原本的勾選與比例
+    const local = cur.memberSettings ? cur : { ...cur, memberSettings: readLocalJson('maple_tool_data')?.memberSettings || {} };
+    localStorage.setItem('maple_tool_data', JSON.stringify(local));
     const kc = document.getElementById('userKeyCode')?.value.trim();
     clearTimeout(saveTimer);
     if (kc && kc !== loadedKeycode) {
         // 這個代碼還沒載入過：不自動存檔，否則會用目前畫面蓋掉雲端設定
         updateSyncUI('pending', '尚未載入設定');
     } else if (kc) {
+        // 內容沒變就不存（例如在分隊出團打字、改了又改回來）；正在存檔時等存完再判斷
+        if (!savingSettings && isSettingsSaved(cur, lastSavedData)) {
+            clearUnsynced();
+            updateSyncUI('synced');
+            return;
+        }
+        markUnsynced(kc);
         updateSyncUI('pending');
-        saveTimer = setTimeout(() => {
-            if (JSON.stringify(cur) !== JSON.stringify(lastSavedData)) saveAllToCloud(false);
-            else updateSyncUI('synced');
-        }, 15000);
+        saveTimer = setTimeout(() => saveAllToCloud(false), 15000);
     }
 }
 
-async function saveAllToCloud(isManual = false) {
+// 切換分頁、縮小或關閉網頁時，有還沒存的修改就馬上存（關閉時可能來不及，下次自動載入會補存）
+function flushSettingsOnLeave() {
+    const kc = document.getElementById('userKeyCode')?.value.trim();
+    if (!kc || kc !== loadedKeycode || readLocalJson(UNSYNCED_KEY)?.kc !== kc) return;
+    if (savingSettings && isSettingsSaved(getSettingsData(), savingSettings)) return; // 同樣內容已經在存了
+    saveAllToCloud(false, true);
+}
+
+// quiet = true：失敗時不跳視窗（離開網頁時用），標記會留著等下次補存
+async function saveAllToCloud(isManual = false, quiet = false) {
     const kc = document.getElementById('userKeyCode')?.value.trim();
     if (!kc) { if (isManual) alert("請先輸入代碼！"); return; }
     if (kc !== loadedKeycode) {
         if (isManual) alert("請先到首頁按「📥 載入設定」，再進行同步，避免覆蓋雲端上的設定！");
         return;
     }
-    updateSyncUI('pending', isManual ? '同步中...' : '自動同步...');
-    try {
-        const data = getFormValues();
-        data.lastUpdated = new Date().toISOString();
-        // 隊員名單沒載入成功時不要存，否則會清掉雲端的勾選與比例
-        if (members.length > 0) data.memberSettings = buildMemberSettings();
-        await setDoc(doc(db, "player_data", kc), data, { merge: true });
-        lastSavedData = JSON.parse(JSON.stringify(data));
-        localStorage.setItem('maple_tool_data', JSON.stringify(data));
+    clearTimeout(saveTimer);
+    const data = getSettingsData();
+    // 自動存檔：內容沒變就不寫入雲端，節省寫入次數
+    if (!isManual && !savingSettings && isSettingsSaved(data, lastSavedData)) {
+        clearUnsynced();
         updateSyncUI('synced');
+        return;
+    }
+    updateSyncUI('pending', isManual ? '同步中...' : '自動同步...');
+    data.lastUpdated = new Date().toISOString();
+    savingSettings = data;
+    try {
+        markUnsynced(kc, data.lastUpdated);
+        await setDoc(doc(db, "player_data", kc), data, { merge: true });
+        if (kc !== loadedKeycode) return; // 存檔期間已載入別的代碼，不動新代碼的狀態
+        lastSavedData    = cloneData(data);
+        lastCloudUpdated = data.lastUpdated;
         setLoggedIn(kc);
+        const cur = getSettingsData();
+        if (isSettingsSaved(cur, data)) {
+            // 隊員名單沒載入成功時，沿用瀏覽器裡原本的勾選與比例
+            localStorage.setItem('maple_tool_data', JSON.stringify({ memberSettings: readLocalJson('maple_tool_data')?.memberSettings || {}, ...data }));
+            clearUnsynced();
+            updateSyncUI('synced');
+        } else {
+            // 存檔期間又有新的修改：保留標記，等下一次自動存檔
+            markUnsynced(kc);
+            updateSyncUI('pending');
+        }
         if (isManual) showToast("💾 手動同步成功");
     } catch (e) {
         updateSyncUI('error', '同步失敗');
-        alert("❌ 儲存失敗：" + e.message);
+        if (!quiet) alert("❌ 儲存失敗：" + e.message);
+    } finally {
+        if (savingSettings === data) savingSettings = null;
     }
 }
 
@@ -617,6 +693,9 @@ async function loadFromCloud(silent = false) {
             renderHistorySelect();
             loadedKeycode = kc;
             lastSavedData = JSON.parse(JSON.stringify(newData));
+            lastCloudUpdated = newData.lastUpdated;
+            clearTimeout(saveTimer);
+            clearUnsynced();
             localStorage.setItem('maple_tool_data', JSON.stringify(newData));
             updateSyncUI('synced');
             setLoggedIn(kc);
@@ -628,7 +707,18 @@ async function loadFromCloud(silent = false) {
             return;
         }
 
-        const data = snap.data();
+        const cloudData = snap.data();
+        let data = cloudData;
+        // 自動載入時，如果上次關掉網頁前有修改沒存到雲端，而且雲端之後沒被別台改過，就保留這台的修改並補存
+        const unsynced  = readLocalJson(UNSYNCED_KEY);
+        const localData = readLocalJson('maple_tool_data');
+        const cloudVer  = cloudData.lastUpdated || null;
+        const resume    = silent && unsynced?.kc === kc && localData?.userKeyCode?.trim() === kc
+            && (cloudVer === (unsynced.base || null) || cloudVer === unsynced.sent);
+        if (resume) {
+            data = { ...cloudData, ...localData, lastUpdated: cloudVer,
+                memberSettings: { ...cloudData.memberSettings, ...localData.memberSettings } };
+        }
         fillValues(data);
 
         const memberSettings = data.memberSettings || {};
@@ -641,7 +731,10 @@ async function loadFromCloud(silent = false) {
         renderMembers();
 
         localStorage.setItem('maple_tool_data', JSON.stringify(data));
-        lastSavedData = JSON.parse(JSON.stringify(data));
+        lastSavedData = cloneData(cloudData); // 以雲端實際內容為準，補存時才知道哪裡不同
+        lastCloudUpdated = cloudVer;
+        clearTimeout(saveTimer);
+        if (!resume) clearUnsynced();
         updateSyncUI('synced');
         setLoggedIn(kc);
         // 載入的匯率同步到掉落物標題旁的輸入框，並重算已登記的成本
@@ -662,6 +755,7 @@ async function loadFromCloud(silent = false) {
 
         if (!silent) alert("📥 設定讀取成功！");
         else showAutoLoadStatus('✅ 自動載入成功');
+        if (resume) saveAllToCloud(false, true); // 補存上次沒存到的修改（內容相同時不會寫入）
     } catch (e) {
         if (!silent) alert("讀取失敗：" + e.message);
         else showAutoLoadStatus('⚠️ 自動載入失敗，使用本地資料');
@@ -738,9 +832,11 @@ function fillValues(obj) {
     }
 }
 
+let toastTimer = null;
 function showToast(msg) {
     const t = document.getElementById("toast");
-    if (t) { t.textContent = msg; t.style.display = "block"; setTimeout(() => t.style.display = "none", 3000); }
+    // 先取消上一則的計時，避免新訊息被提早關掉
+    if (t) { t.textContent = msg; t.style.display = "block"; clearTimeout(toastTimer); toastTimer = setTimeout(() => t.style.display = "none", 3000); }
 }
 
 // ==========================================================================
@@ -2473,6 +2569,9 @@ let captureRegionMeso = null;  // 楓幣框選座標 {x, y, w, h}
 let startCanvasMeso   = null;  // 起始楓幣截圖 canvas
 let endCanvasMeso     = null;  // 結束楓幣截圖 canvas
 let captureWithMeso   = false; // 是否同時截楓幣（對應勾選狀態）
+let timedMinutes      = 0;     // 這次計時開始當下選的時間（計時後才改選，不影響桑拿經驗的判斷）
+let timerCountingDown = false; // 是否還在開始前的倒數（含截起始截圖），此時按停止視為取消
+let timerRunId        = 0;     // 每次開始/取消都會加 1，用來判斷截圖等待期間是否已被取消
 let timerAutoStop     = false; // 本次是否為時間到自動停止（決定是否自動解析）
 
 // --- 初始化：從 localStorage 還原上次框選座標 ---
@@ -2867,18 +2966,26 @@ async function parseScreenshots() {
     }
 }
 
-// 解析完後若欄位都有值自動計算（不跳 alert）
+// 解析完後若欄位都有值自動計算（不跳 alert），無法計算時在計時器下方顯示原因
 function tryAutoCalculate() {
-    const startVal = document.getElementById('ocr-start-val').value.trim();
-    const endVal   = document.getElementById('ocr-end-val').value.trim();
-    if (!startVal || !endVal) return;
-    if (captureWithMeso) {
-        const mesoStart = document.getElementById('ocr-start-val-meso').value.trim();
-        const mesoEnd   = document.getElementById('ocr-end-val-meso').value.trim();
-        if (!mesoStart || !mesoEnd) return;
-    }
+    const val = id => document.getElementById(id).value.trim();
+    const fields = [['ocr-start-val', '起始經驗'], ['ocr-end-val', '結束經驗']];
+    if (captureWithMeso) fields.push(['ocr-start-val-meso', '起始楓幣'], ['ocr-end-val-meso', '結束楓幣']);
+    const missing = fields.filter(([id]) => !val(id)).map(([, name]) => name);
+    if (missing.length > 0) { showExpNotice(`讀不到${missing.join('、')}，請手動輸入後按「確認並計算」`); return; }
+
+    const start = parseFloat(val('ocr-start-val')) || 0, end = parseFloat(val('ocr-end-val')) || 0;
+    if (end === start) { showExpNotice('經驗沒有增加，無法計算'); return; }
+    if (end < start)   { showExpNotice('結束經驗小於起始經驗，可能是升級或辨識錯誤，請檢查數值'); return; }
+
+    showExpNotice('');
     // 靜默計算（不跳 alert，直接更新結果）
     calculateExpResult(true);
+}
+
+// 在計時狀態後面顯示提示（自動停止時人通常在遊戲裡，所以留在畫面上而不是幾秒就消失）；空字串 = 清除
+function showExpNotice(msg) {
+    document.getElementById('timer-status').innerText = `已計時 ${formatTime(timerSeconds)}` + (msg ? `\n⚠️ ${msg}` : '');
 }
 
 // 截圖高度不足 60px 時等比放大
@@ -3044,6 +3151,10 @@ async function startExpTimer() {
     document.getElementById('meso-per10').innerText         = '—';
     document.getElementById('meso-per30').innerText         = '—';
     timerAutoStop = false;
+    timerSeconds  = 0;                  // 清掉上一次的秒數
+    timedMinutes  = selectedMinutes;
+    timerCountingDown = true;
+    const runId   = ++timerRunId;
     updateOcrBtnState();
 
     document.getElementById('btn-start-timer').disabled = true;
@@ -3061,12 +3172,16 @@ async function startExpTimer() {
             clearInterval(countdownInterval);
 
             // 截起始截圖（經驗）
-            startCanvas = await captureRegionToCanvas(captureRegion);
+            const expShot = await captureRegionToCanvas(captureRegion);
+            if (runId !== timerRunId) return; // 截圖期間按了停止（取消），不再開始計時
+            startCanvas = expShot;
             showCanvasInEl(startCanvas, 'ocr-start-img');
 
             // 有勾楓幣時同時截楓幣起始截圖
             if (captureWithMeso && captureRegionMeso) {
-                startCanvasMeso = await captureRegionToCanvas(captureRegionMeso);
+                const mesoShot = await captureRegionToCanvas(captureRegionMeso);
+                if (runId !== timerRunId) return; // 同上
+                startCanvasMeso = mesoShot;
                 showCanvasInEl(startCanvasMeso, 'ocr-start-img-meso');
             }
 
@@ -3074,11 +3189,12 @@ async function startExpTimer() {
             document.getElementById('timer-display').style.color = '#64b5f6';
             document.getElementById('timer-status').innerText = '計時中...';
             timerSeconds = 0;
+            timerCountingDown = false;
 
             // 使用 Web Worker 計時，不受瀏覽器背景節流影響
             if (timerWorker) timerWorker.terminate();
             timerWorker = new Worker('timer-worker.js');
-            timerWorker.postMessage({ type: 'start', targetMinutes: selectedMinutes });
+            timerWorker.postMessage({ type: 'start', targetMinutes: timedMinutes });
             timerWorker.onmessage = async (e) => {
                 const { type, seconds } = e.data;
                 if (type === 'tick') {
@@ -3096,10 +3212,27 @@ async function startExpTimer() {
     }, 1000);
 }
 
+// 取消倒數：回到尚未開始的狀態
+function cancelExpCountdown() {
+    timerRunId++; // 讓還在等待的起始截圖作廢
+    timerCountingDown = false;
+    startCanvas = null; startCanvasMeso = null;
+    document.getElementById('ocr-start-img').innerHTML      = '';
+    document.getElementById('ocr-start-img-meso').innerHTML = '';
+    document.getElementById('timer-display').innerText      = '00:00';
+    document.getElementById('timer-display').style.color    = '#64b5f6';
+    document.getElementById('timer-status').innerText       = '已取消';
+    document.getElementById('btn-start-timer').disabled     = false;
+    document.getElementById('btn-stop-timer').disabled      = true;
+    updateOcrBtnState();
+}
+
 // 停止計時並截結束截圖
 // isAuto = true：時間到自動停止（自動解析）；false：手動停止（不自動解析）
 async function stopExpTimer(isAuto = false) {
     clearInterval(countdownInterval);
+    // 倒數中按停止 = 取消：還沒開始計時，不截結束截圖
+    if (timerCountingDown) { cancelExpCountdown(); return; }
     // 停止 Web Worker 計時器
     if (timerWorker) {
         timerWorker.terminate();
@@ -3146,6 +3279,8 @@ function calculateExpResult(silent = false) {
     if (endVal <= startVal) { if (!silent) alert('結束數值必須大於起始數值！'); return; }
     if (timerSeconds === 0) { if (!silent) alert('請先完成計時！'); return; }
 
+    showExpNotice(''); // 數值已可計算，清掉先前的提示
+
     const totalExp = endVal - startVal;
     const per10    = Math.round(totalExp / timerSeconds * 600);
     const per30    = Math.round(totalExp / timerSeconds * 1800);
@@ -3179,8 +3314,9 @@ function calculateExpResult(silent = false) {
         resetExpBase(); // 沒有加成時清掉舊的基礎值，避免儲存紀錄時存到上一次的數值
     }
 
-    // 選 1 分時額外計算桑拿經驗（8/16/20 小時）
-    if (selectedMinutes === 1) {
+    // 選 1 分計時才額外計算桑拿經驗（8/16/20 小時），看的是開始計時當下選的時間
+    // 桑拿固定每分鐘給一次經驗，所以直接用總經驗，不除以秒數
+    if (timedMinutes === 1) {
         const perMinute = totalExp;
         document.getElementById('exp-per8h').innerText  = Math.round(perMinute * 60 * 8).toLocaleString();
         document.getElementById('exp-per16h').innerText = Math.round(perMinute * 60 * 16).toLocaleString();
