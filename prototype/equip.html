@@ -8,7 +8,7 @@
 <style>
 .eq-demo { font-size:12px; color:#999; margin:-6px 0 18px; } .eq-demo button { background:none; border:1px solid #555; border-radius:6px; color:#64b5f6; font:inherit; padding:5px 10px; margin-left:6px; cursor:pointer; }
 .eq-step { display:flex; gap:12px; padding:12px 0; border-bottom:1px solid #333; } .eq-step > b { flex:none; width:24px; height:24px; line-height:24px; text-align:center; border-radius:50%; background:#1565c0; color:#fff; font-size:13px; } .eq-step > div { flex:1; min-width:0; } .eq-step p { margin:2px 0 8px; font-size:14px; line-height:1.5; text-align:left; } .eq-step p.eq-hint { font-size:12px; margin:0; }
-.eq-boss { display:flex; flex-wrap:wrap; align-items:center; gap:10px 16px; margin-bottom:10px; } .eq-boss select { flex:1 1 180px; min-width:0; margin:0; padding:8px 10px; } .eq-boss .eq-check { margin:0; } .eq-boss .eq-hint { flex-basis:100%; color:#ffbf69; font-size:13px; }
+.eq-boss { display:flex; flex-wrap:wrap; align-items:center; gap:10px 16px; margin-bottom:10px; } #boss { flex:1 1 180px; min-width:0; margin:0; padding:8px 10px; } #curse { width:84px; } .eq-boss .eq-check { margin:0; } .eq-boss .eq-hint { flex-basis:100%; color:#ffbf69; font-size:13px; }
 #tb .cloud-input { width:68px; box-sizing:border-box; margin:0; padding:6px 8px; text-align:right; } .eq #tb td { padding:5px 6px; } .bar i { display:block; height:4px; border-radius:2px; background:#4a5a68; margin:4px 0 0 auto; } .bar i.best { background:#ff9f43; }
 /* 樣板專用樣式，正式實作時搬到 style.css */
 .eq { width:100%; max-width:1200px; display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1.15fr); gap:20px; align-items:start; }
@@ -48,13 +48,13 @@
 .eq-out { display:flex; align-items:center; gap:12px; margin-top:10px; flex-wrap:wrap; background:#262626; border-radius:10px; padding:14px 18px; } .eq-out strong { flex:1; min-width:200px; font-size:17px; color:#fff; }
 .eq-check { display:flex; align-items:center; gap:8px; font-size:13px; color:#bbb; margin-top:10px; }
 @media (max-width:800px) { .eq { grid-template-columns:minmax(0,1fr); } }
-@media (max-width:420px) { #tb .cloud-input { width:52px; } .eq #tb td, .eq-col th { padding-left:3px; padding-right:3px; font-size:13px; } .eq-cmp .big td { font-size:14px; } .eq-row { grid-template-columns:repeat(2,minmax(0,1fr)); } .eq .calc-card { padding:16px; } }
+@media (max-width:420px) { .eq #tb td:nth-child(n+3), .eq-cmp tfoot td { white-space:normal; } #tb .cloud-input { width:52px; } .eq #tb td, .eq-col th { padding-left:3px; padding-right:3px; font-size:13px; } .eq-cmp .big td { font-size:14px; } .eq-row { grid-template-columns:repeat(2,minmax(0,1fr)); } .eq .calc-card { padding:16px; } }
 </style>
 </head>
 <body>
 <h3 style="margin:0 0 4px">⚔️ 裝備計算</h3>
 <p class="eq-hint" style="margin-bottom:18px">樣板，數字皆為範例。填好左邊，右邊會自動更新。</p>
-<div id="demo" class="eq-demo">範例：<button data-v="one">一次就確定</button><button data-v="many">需要校正</button></div>
+<div id="demo" class="eq-demo">範例：<button data-v="one">主屬已確定</button><button data-v="many">需要校正</button></div>
 <div class="eq">
   <section class="calc-card">
     <h4 class="title-blue">👤 我的角色</h4>
@@ -71,12 +71,16 @@
       <div class="eq-step"><b>1</b><div><p>開著楓葉祝福，確認上面「面板數值」是現在的數字。</p><p class="eq-hint" id="now"></p></div></div>
       <div class="eq-step"><b>2</b><div><p>填升級配點的基礎屬性，和楓葉祝福加幾 %。</p><div class="eq-row" id="f-m0"></div></div></div>
       <div class="eq-step"><b>3</b><div><p>關掉楓葉祝福，抄下變少後的屬性。</p><div class="eq-row" id="f-m1"></div></div></div>
-      <div class="eq-step"><b>4</b><div><p>重開楓葉祝福，再用一個只加攻擊力的技能或藥水，抄下變高後的表攻。</p><div class="eq-row" id="f-m2"></div></div></div>
+      <div class="eq-step"><b>4</b><div><p>重開楓葉祝福，再關掉一個只加攻擊力的技能，抄下變低後的表攻。沒有這種技能，就改喝攻擊藥水。</p><div class="eq-row" id="f-m2"></div><p class="eq-hint" id="m2msg" style="margin-top:8px"></p></div></div>
       <p class="eq-hint">完成後，上面的「% 加成」會自動顯示結果。</p>
     </div></details>
-    <details id="d-cal"><summary>🎯 校正主屬%（選填）</summary><div>
-      <p class="eq-hint">脫掉一件不影響套裝效果的裝備，填它的數值和脫掉後的面板主屬。範圍還沒縮到一個答案時再做。</p>
-      <div class="eq-row" id="f-c" style="margin-top:8px"></div><p class="eq-hint" id="calx" style="margin-top:8px;color:#ffbf69"></p>
+    <details id="d-cal"><summary>🎯 校正（選填）<span id="calwho"></span></summary><div>
+      <p class="eq-hint">脫掉一件裝備，可同時校正主屬 %、副屬 %、攻擊力 %。不要脫武器，也不要選會影響套裝效果的裝備。</p>
+      <h5>那件裝備的能力（沒有的留空）</h5>
+      <div class="eq-row" id="f-c"></div>
+      <h5>脫掉後的面板（填越多越準）</h5>
+      <div class="eq-row" id="f-c2"></div>
+      <p class="eq-hint" id="calx" style="margin-top:8px;color:#ffbf69"></p>
     </div></details>
     <details><summary>✏️ 我知道自己的 %，直接填</summary><div><div class="eq-row" id="f-man"></div></div></details>
   </section>
@@ -90,8 +94,7 @@
     <div class="eq-boss" id="w-def">
       <select id="boss" class="cloud-input" aria-label="選擇王"></select>
       <label class="eq-def">防禦 % <input id="def" type="number" inputmode="decimal" class="cloud-input" placeholder="不計算" value="70"></label>
-      <label class="eq-check"><input type="checkbox" id="curse"> 有降魔咒</label>
-      <label class="eq-check"><input type="checkbox" id="skill"> 技能自帶 30% 無視</label>
+      <label class="eq-def">降魔咒 <select id="curse" class="cloud-input"><option value="0">沒有</option><option value="21">21%</option><option value="30">30%</option></select></label>
       <p class="eq-hint" id="mult"></p>
     </div>
     <table><thead><tr><th>能力</th><th>增加多少</th><th>表攻</th><th>總輸出</th></tr></thead><tbody id="tb"></tbody></table>
@@ -119,8 +122,9 @@ const F = { // 欄位：[容器, [id, 名稱, 範例值]]
  'f-dmg':[['D','總傷害 %',50],['BD','BOSS 傷害 %',30],['cr','爆擊率 %',60],['cmin','最小爆傷 %',20],['cmax','最大爆傷 %',50],['ied','無視防禦 %',51]],
  'f-m0':[['B','基礎主屬',450],['SB','基礎副屬',150],['X','楓祝 %',10]],
  'f-m1':[['Moff','關閉後主屬',0],['Soff','關閉後副屬',0]],
- 'f-m2':[['Y','它加多少攻擊',30],['Yp','或加幾 % 攻擊',''],['P1','使用後表攻',0]],
- 'f-c':[['cx','裝備固定主屬',''],['cp','裝備主屬 %',''],['cm','脫掉後主屬','']],
+ 'f-m2':[['Y','它加多少攻擊',30],['Yp','或加幾 % 攻擊',''],['P1','變化後表攻',0]],
+ 'f-c':[['cx','主屬',''],['cp','主屬 %',''],['cs','副屬',''],['csp','副屬 %',''],['call','全屬性 %',''],['ca','攻擊力',''],['cap','攻擊力 %','']],
+ 'f-c2':[['cm','脫掉後主屬',''],['cS','脫掉後副屬',''],['cP','脫掉後表攻','']],
  'f-man':[['mp','主屬 %',''],['sp','副屬 %',''],['ap','攻擊力 %','']]};
 for (const k in F) $(k).innerHTML = (k==='f-panel'?`<div style="grid-column:1/-1"><label for="W">武器種類</label><select id="W" class="cloud-input">${[['拳套',1.75],['指虎',1.7],['手槍 / 大砲',1.5],['槍 / 矛',1.49],['弩 / 扇子',1.35],['雙手武器',1.34],['弓 / 短劍 / 雙刀 / 雙弩 / 手杖',1.3],['武士刀',1.25],['單手武器',1.2],['長杖 / 短杖',1]].map(([n,c])=>`<option value="${c}" ${c===1.3?'selected':''}>${n}（${c}）</option>`).join('')}</select></div>`:'')
   + F[k].map(([i,n,v])=>`<div id="w-${i}"><label for="${i}">${n}</label><input id="${i}" type="number" inputmode="decimal" class="cloud-input" value="${v}"></div>`).join('');
@@ -140,27 +144,30 @@ function solveStat(B,X,on,off,cal) {
   for (let p=0;p<=400;p++) { const e0=Math.floor(off*100/(100+p))-B;
     for (let E=Math.max(0,e0-1);E<=e0+2;E++) {
       if (flr(panelStat(B,0,E,p))!==off || flr(panelStat(B,X,E,p))!==on) continue;
-      if (cal && (p<cal.p || flr(panelStat(B,X,E-cal.x,p-cal.p))!==cal.m)) continue;
-      r.push({p,v:panelStat(B,X,E,p)});
+      const w=panelStat(B,X,E-cal.x,p-cal.p); // 脫掉校正裝備後的屬性
+      if (p<cal.p || (cal.m!==null && flr(w)!==cal.m)) continue;
+      r.push({p,v:panelStat(B,X,E,p),w});
     } }
   return r;
 }
 function solve() {
-  const cal = has('cx')&&has('cm') ? {x:num('cx'),p:num('cp'),m:num('cm')} : null;
-  const mains = has('mp') ? [{p:num('mp'),v:num('M')+.5,t:.5}] : solveStat(num('B'),num('X'),num('M'),num('Moff'),cal);
-  const subs  = has('sp') ? [{p:num('sp'),v:num('S')+.5,t:.5}] : solveStat(num('SB'),num('X'),num('S'),num('Soff'));
+  const calM={x:num('cx'),p:num('cp')+num('call'),m:has('cm')?num('cm'):null}, calS={x:num('cs'),p:num('csp')+num('call'),m:has('cS')?num('cS'):null};
+  const sg=num('P1')<num('P')?-1:1; // 表攻變低 = 關掉技能
+  const mains = has('mp') ? [{p:num('mp'),v:num('M')+.5,w:((num('M')+.5)/(100+num('mp'))*100-calM.x)*(100+num('mp')-calM.p)/100,t:.5}] : solveStat(num('B'),num('X'),num('M'),num('Moff'),calM);
+  const subs  = has('sp') ? [{p:num('sp'),v:num('S')+.5,w:((num('S')+.5)/(100+num('sp'))*100-calS.x)*(100+num('sp')-calS.p)/100,t:.5}] : solveStat(num('SB'),num('X'),num('S'),num('Soff'),calS);
   const c=+$('W').value, P=num('P'), s2=$('twoSub').checked?num('S2')+.5:0, ts=$('twoSub').checked?.5:0, out=[];
+  const calAtk=(A,a,m,s,tol)=>{if(!has('cP'))return true;const v=num('cP');return a>=num('cap')&&Math.abs(panelAtk(A-num('ca'),a-num('cap'),c,4*m.w+s.w+s2)-v)<=.5+v*(tol+ATK_TOL)+1e-6;};
   for (const m of mains) for (const s of subs) {
     const st=4*m.v+s.v+s2, tol=(4*(m.t||0)+(s.t||0)+ts)/st;
     const near=(A,a,v)=>Math.abs(panelAtk(A,a,c,st)-v)<=.5+v*(tol+ATK_TOL)+1e-6;
     const add=(a,A)=>out.push({p:m.p,ps:s.p,a,A,M:m.v,S:s.v,S2:s2,st});
     if (has('ap')) { add(num('ap'),P/panelAtk(1,num('ap'),c,st)); continue; }
-    for (let a=0;a<=200;a++) { const e=Math.round(P/panelAtk(1,a,c,st)); for (const A of [e-1,e,e+1]) if (near(A,a,P)&&near(A+num('Y'),a+num('Yp'),num('P1'))) add(a,A); }
+    for (let a=0;a<=200;a++) { const e=Math.round(P/panelAtk(1,a,c,st)); for (const A of [e-1,e,e+1]) if (near(A,a,P)&&near(A+sg*num('Y'),a+sg*num('Yp'),num('P1'))&&calAtk(A,a,m,s,tol)) add(a,A); }
   }
   return {mains,subs,out};
 }
-// 剩餘防禦倍率：降魔咒、技能自帶都等於多一條 30% 無視
-const iedLeft=()=>(1-num('ied')/100)*($('curse').checked?.7:1)*($('skill').checked?.7:1);
+// 剩餘防禦倍率：降魔咒等於多一條無視（技能的無視已算在面板裡）
+const iedLeft=()=>(1-num('ied')/100)*(1-num('curse')/100);
 // 套上能力差異後的 [表攻倍率, 總輸出倍率]
 function ratio(o,d) {
   const g=k=>d[k]||0;
@@ -184,9 +191,11 @@ function tag(list) { const u=[...new Set(list)].sort((a,b)=>a-b);
 function render() {
   $('w-S2').style.display=$('twoSub').checked?'':'none';
   const {mains,subs,out}=solve();
+  $('m2msg').textContent=!num('P1')?'':num('P1')<num('P')?'表攻變低了，以「關掉技能」計算。':'表攻變高了，以「多用技能或藥水」計算。';
   $('now').textContent=`目前：表攻 ${num('P')}、主屬 ${num('M')}、副屬 ${num('S')}`;
   $('pct').innerHTML=[['主屬 %',(out.length?out:mains).map(x=>x.p)],['副屬 %',out.length?out.map(x=>x.ps):subs.map(x=>x.p)],['攻擊力 %',out.map(x=>x.a)]].map(([n,l])=>{const t=tag(l);return `<div class="eq-pct-item">${n}<b>${t[0]}</b><span class="eq-tag ${t[1]}">${t[2]}</span></div>`;}).join('');
-  $('d-cal').style.display=has('cx')||has('cm')||new Set(out.map(o=>o.p)).size>1?'':'none'; // 已確定就不顯示校正
+  const unsure=[['主屬 %','p'],['副屬 %','ps'],['攻擊力 %','a']].filter(([n,k])=>new Set(out.map(o=>o[k])).size>1).map(x=>x[0]);
+  $('calwho').textContent=unsure.length?`：${unsure.join('、')} 還沒確定`:'：都確定了'; $('d-cal').style.display=['cm','cS','cP'].some(has)||unsure.length?'':'none'; // 已確定就不顯示校正
   for (const b of document.querySelectorAll('.eq-seg button')) b.setAttribute('aria-pressed',b.dataset.v===mode);
   $('w-def').style.display=mode==='boss'?'':'none';
   const def=num('def'), mult=100-def*iedLeft(), blocked=mode==='boss'&&def>0&&mult<=0;
@@ -201,7 +210,8 @@ function render() {
     return [Math.max(...a)<1e-9?'<span class="none">不變</span>':'+'+rng(a,pc),`+${rng(t,pc)}<i style="width:${top>0?Math.max(0,m/top*100):0}%" class="${m>0&&m===top?'best':''}"></i>`];};
   if (!focus) $('tb').innerHTML=val.map(([k,n])=>`<tr id="r-${k}"><td>${n.replace(/^\d+(%?) /,'')}${n.includes('%')?' %':''}</td><td><input data-amt="${k}" type="number" inputmode="decimal" class="cloud-input" value="${AMT[k]}" aria-label="${n} 數量"></td><td></td><td class="bar"></td></tr>`).join('');
   val.forEach(x=>{const c=cell(x),row=$('r-'+x[0]);row.cells[2].innerHTML=c[0];row.cells[3].innerHTML=c[1];}); // 正在輸入時不重建輸入框
-  $('note').textContent=new Set(out.map(o=>o.p)).size>1?'主屬 % 還有多種可能，所以部分結果以範圍顯示。做一次校正可以縮小範圍。':new Set(out.map(o=>o.a)).size>1?'攻擊力 % 還有多種可能，所以部分結果以範圍顯示。改用加更多攻擊力的技能或藥水重測，可以縮小範圍。':'';
+  const ps=out.map(o=>o.ps), care=unsure.filter(n=>n!=='副屬 %'||Math.max(...ps)-Math.min(...ps)>10); // 副屬 % 差 10% 以內影響很小，不提醒
+  $('note').textContent=care.length?`${care.join('、')} 還有多種可能，所以部分結果可能以範圍顯示。在左邊做一次校正可以縮小範圍。`:'';
   // 能力換算（無視防禦不是線性，不列入）
   const cl=list.filter(r=>r[0]!=='ied'), ck=cl.some(r=>r[0]===$('ck').value)?$('ck').value:'mainp';
   const unit=n=>n.replace(/^1/,'').trim();
@@ -227,7 +237,7 @@ document.addEventListener('input',e=>{const k=e.target.dataset?.amt;if(k)AMT[k]=
 $('mode').onclick=e=>{if(e.target.dataset.v){mode=e.target.dataset.v;render();}};
 // 範例角色：主屬 % 有多種可能，用來展示範圍與校正
 const DEMO={one:{"P": 163431, "M": 2299, "S": 474, "Moff": 2200, "Soff": 455, "P1": 168334, "W": 1.3, "X": 10, "B": 450, "SB": 150, "Y": 30},many:{"W": 1.3, "B": 465, "SB": 99, "X": 10, "M": 1489, "S": 613, "Moff": 1422, "Soff": 598, "P": 80652, "P1": 83472, "Y": 30}};
-const load=k=>{for(const i in DEMO[k])$(i).value=DEMO[k][i];['cx','cp','cm','mp','sp','ap'].forEach(i=>$(i).value='');$('d-cal').open=k==='many';if(k==='many'){$('calx').textContent='範例可填：57、0、1407';}else $('calx').textContent='';render();};
+const load=k=>{for(const i in DEMO[k])$(i).value=DEMO[k][i];['cx','cp','cs','csp','call','ca','cap','cm','cS','cP','mp','sp','ap'].forEach(i=>$(i).value='');$('d-cal').open=k==='many';if(k==='many'){$('calx').textContent='範例可填：主屬 57、脫掉後主屬 1407';}else $('calx').textContent='';render();};
 $('demo').onclick=e=>{if(e.target.dataset.v)load(e.target.dataset.v);};
 load('one');
 </script>
