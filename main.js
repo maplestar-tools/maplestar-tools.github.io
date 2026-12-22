@@ -2739,6 +2739,7 @@ function renderEquipChar() {
     if (!has && !eqEditing) eqOpenForm();
     eqEl('view').style.display = eqEditing ? 'none' : '';
     eqEl('form').style.display = eqEditing ? '' : 'none';
+    eqEl('char').classList.toggle('editing', eqEditing);
     eqEl('btn-cancel').style.display = has ? '' : 'none';
     if (eqEditing) eqUpdateSteps();
     if (!has) return { out: [], cal: 'none' };

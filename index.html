@@ -358,8 +358,8 @@
         <p>填好角色數值，就能看每種能力的價值、互相換算，以及比較裝備。</p>
         <div class="eq">
 
-            <!-- 我的角色 -->
-            <section class="calc-card">
+            <!-- 我的角色（整排）：左邊面板數值與 %，右邊總傷爆擊與校正 -->
+            <section class="calc-card eq-full">
                 <h4 class="title-blue">👤 我的角色</h4>
                 <!-- 多角色：全部角色存成一個 JSON 字串，eq-cur 是目前角色的順序 -->
                 <input type="hidden" id="eq-chars"><input type="hidden" id="eq-cur" value="0">
@@ -380,6 +380,7 @@
                 <input type="hidden" id="eq-P"><input type="hidden" id="eq-M"><input type="hidden" id="eq-S"><input type="hidden" id="eq-S2">
                 <input type="hidden" id="eq-Moff"><input type="hidden" id="eq-Soff"><input type="hidden" id="eq-P1">
 
+                <div class="eq-char" id="eq-char">
                 <!-- 平常顯示：目前採用的數值 -->
                 <div id="eq-view">
                     <p class="eq-hint">換裝備或升級配點後，按「更新角色」重抄一次。角色沒變就不用填。</p>
@@ -391,6 +392,7 @@
                 <!-- 更新角色：照順序填，全部填完才會換成新結果 -->
                 <div id="eq-form">
                     <p class="eq-hint">開著平常的增益技能，照順序抄遊戲面板的數字。全部填完按「完成」才會換成新結果。</p>
+                    <div class="eq-steps">
                     <div class="eq-step" data-step="1"><b>1</b><div>
                         <p>升級配點的基礎主屬，不含裝備和技能。</p>
                         <div class="eq-row"><div><label for="eq-n-B">基礎主屬</label><input type="number" inputmode="numeric" id="eq-n-B" class="cloud-input"></div></div>
@@ -415,9 +417,10 @@
                         <p>重開楓葉祝福，再關掉一個只加攻擊力的技能，抄下變低後的表攻。沒有這種技能，就改喝攻擊藥水。</p>
                         <div class="eq-row"><div><label for="eq-n-P1">變化後表攻</label><input type="number" inputmode="numeric" id="eq-n-P1" class="cloud-input"></div></div>
                     </div></div>
+                    </div>
                     <h5>很少變的設定（會記住上次填的）</h5>
-                    <div class="eq-row">
-                        <div class="eq-full">
+                    <div class="eq-row eq-row-wide">
+                        <div class="eq-weapon">
                             <label for="eq-n-W">武器種類（係數）</label>
                             <select id="eq-n-W" class="cloud-input">
                                 <option value="">請選擇</option>
@@ -445,8 +448,9 @@
                     </div>
                 </div>
 
+                <div id="eq-side">
                 <h5>總傷害與爆擊（面板有變再改）</h5>
-                <div class="eq-row">
+                <div class="eq-row eq-row-wide">
                     <div><label for="eq-D">總傷害 %</label><input type="number" inputmode="decimal" id="eq-D" class="cloud-input" placeholder="0"></div>
                     <div><label for="eq-BD">BOSS 傷害 %</label><input type="number" inputmode="decimal" id="eq-BD" class="cloud-input" placeholder="0"></div>
                     <div><label for="eq-cr">爆擊率 %</label><input type="number" inputmode="decimal" id="eq-cr" class="cloud-input" placeholder="0"></div>
@@ -489,48 +493,40 @@
                         </div>
                     </div>
                 </details>
+                </div>
+                </div>
             </section>
 
-            <div class="eq-col">
-                <!-- 能力價值 -->
-                <section class="calc-card">
-                    <h4 class="title-orange">📊 能力價值</h4>
-                    <p class="eq-hint">填入想比較的數量，例如兩種潛能各加多少，看哪個提高最多。</p>
-                    <input type="hidden" id="eq-mode" value="boss">
-                    <div class="eq-seg" id="eq-seg"><button data-v="boss">打王</button><button data-v="mob">打小怪</button></div>
-                    <div class="eq-boss" id="eq-boss-wrap">
-                        <select id="eq-boss" class="cloud-input" aria-label="選擇王">
-                            <option value="50">凡雷恩、阿卡伊農（50%）</option>
-                            <option value="70">女皇、皮卡啾（70%）</option>
-                            <option value="180">混皮（180%）</option>
-                            <option value="200">森蘭丸（200%）</option>
-                            <option value="">自己填</option>
-                        </select>
-                        <label class="eq-def">防禦 % <input id="eq-def" type="number" inputmode="decimal" class="cloud-input" placeholder="不計算" value="70"></label>
-                        <label class="eq-def">降魔咒 <select id="eq-curse" class="cloud-input"><option value="0">沒有</option><option value="21">21%</option><option value="30">30%</option></select></label>
-                        <p class="eq-hint eq-warn" id="eq-mult"></p>
-                    </div>
-                    <table>
-                        <thead><tr><th>能力</th><th>增加多少</th><th>表攻</th><th>總輸出</th></tr></thead>
-                        <tbody id="eq-tb"></tbody>
-                    </table>
-                    <p class="eq-hint eq-warn" id="eq-note" style="margin-top:12px;"></p>
-                    <p class="eq-hint">表攻已用遊戲數據驗證。總傷、BOSS 傷、爆擊、無視防禦的影響尚未實測，總輸出僅供參考。</p>
-                </section>
-
-                <!-- 能力換算 -->
-                <section class="calc-card">
-                    <h4 class="title-purple">🔁 能力換算</h4>
-                    <p class="eq-hint">選一種能力，看它等於多少其他能力。</p>
-                    <div class="eq-conv"><input id="eq-cn" type="number" inputmode="decimal" class="cloud-input" value="1" aria-label="數量"><select id="eq-ck" class="cloud-input" aria-label="能力"></select><span>等於</span></div>
-                    <div class="eq-eqs" id="eq-eqs"></div>
-                </section>
-            </div>
+            <!-- 能力價值 -->
+            <section class="calc-card">
+                <h4 class="title-orange">📊 能力價值</h4>
+                <p class="eq-hint">填入想比較的數量，例如兩種潛能各加多少，看哪個提高最多。</p>
+                <input type="hidden" id="eq-mode" value="boss">
+                <div class="eq-seg" id="eq-seg"><button data-v="boss">打王</button><button data-v="mob">打小怪</button></div>
+                <div class="eq-boss" id="eq-boss-wrap">
+                    <select id="eq-boss" class="cloud-input" aria-label="選擇王">
+                        <option value="50">凡雷恩、阿卡伊農（50%）</option>
+                        <option value="70">女皇、皮卡啾（70%）</option>
+                        <option value="180">混皮（180%）</option>
+                        <option value="200">森蘭丸（200%）</option>
+                        <option value="">自己填</option>
+                    </select>
+                    <label class="eq-def">防禦 % <input id="eq-def" type="number" inputmode="decimal" class="cloud-input" placeholder="不計算" value="70"></label>
+                    <label class="eq-def">降魔咒 <select id="eq-curse" class="cloud-input"><option value="0">沒有</option><option value="21">21%</option><option value="30">30%</option></select></label>
+                    <p class="eq-hint eq-warn" id="eq-mult"></p>
+                </div>
+                <table>
+                    <thead><tr><th>能力</th><th>增加多少</th><th>表攻</th><th>總輸出</th></tr></thead>
+                    <tbody id="eq-tb"></tbody>
+                </table>
+                <p class="eq-hint eq-warn" id="eq-note" style="margin-top:12px;"></p>
+                <p class="eq-hint">表攻已用遊戲數據驗證。總傷、BOSS 傷、爆擊、無視防禦的影響尚未實測，總輸出僅供參考。</p>
+            </section>
 
             <!-- 裝備比較 -->
-            <section class="calc-card eq-full">
+            <section class="calc-card">
                 <div class="eq-head"><h4 class="title-green">⚖️ 裝備比較</h4><button id="eq-btn-clear" class="calc-btn btn-gray">清空</button></div>
-                <p class="eq-hint">直接照裝備上的數值填。沒有要換下的裝備，「目前穿的」就留空。套裝效果有變動時，要把差別一起算進去。預估表攻、預估主屬是換上後遊戲面板應該顯示的數字。</p>
+                <p class="eq-hint">照裝備上的數值填，沒有要換下的就留空「目前穿的」。套裝效果有變動時，要把差別一起算進去。</p>
                 <table class="eq-cmp">
                     <thead><tr><th></th><th>目前穿的</th><th>裝備 A</th><th>裝備 B</th></tr></thead>
                     <tbody id="eq-cmp"></tbody>
@@ -541,6 +537,14 @@
                     </tfoot>
                 </table>
                 <div class="eq-out"><strong id="eq-win"></strong></div>
+            </section>
+
+            <!-- 能力換算 -->
+            <section class="calc-card eq-full">
+                <h4 class="title-purple">🔁 能力換算</h4>
+                <p class="eq-hint">選一種能力，看它等於多少其他能力。</p>
+                <div class="eq-conv"><input id="eq-cn" type="number" inputmode="decimal" class="cloud-input" value="1" aria-label="數量"><select id="eq-ck" class="cloud-input" aria-label="能力"></select><span>等於</span></div>
+                <div class="eq-eqs" id="eq-eqs"></div>
             </section>
 
         </div>

@@ -158,8 +158,15 @@ h1 {
 /* ==========================================================================
    ⚡ 6. 裝備計算
    ========================================================================== */
-.eq { width: 100%; display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1.15fr); gap: 20px; align-items: start; }
-.eq-col { display: grid; grid-template-columns: minmax(0,1fr); gap: 20px; }
+.eq { width: 100%; display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 20px; }
+/* 我的角色：左右兩欄；填「更新角色」時（editing）改成整排 */
+.eq-char { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 0 32px; align-items: start; }
+.eq-char.editing { grid-template-columns: minmax(0,1fr); }
+.eq-char #eq-side > h5:first-child { margin-top: 0; }
+.eq-char.editing #eq-side > h5:first-child { margin-top: 18px; }
+.eq-char.editing .eq-steps { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 0 32px; }
+.eq-char.editing .eq-row-wide { grid-template-columns: repeat(6, minmax(0,1fr)); }
+.eq-weapon { grid-column: span 3; }
 .eq-full { grid-column: 1 / -1; }
 .eq h4 { margin: 0 0 4px; font-size: 17px; }
 .eq h5 { margin: 18px 0 8px; font-size: 13px; color: #aaa; font-weight: 600; }
@@ -177,7 +184,7 @@ h1 {
 .eq-btns { display: grid; grid-template-columns: 2fr 1fr; gap: 10px; margin-top: 8px; }
 
 /* 多角色選單 */
-.eq-chars { display: flex; gap: 8px; margin: 10px 0 12px; }
+.eq-chars { display: flex; gap: 8px; margin: 10px 0 12px; max-width: 500px; }
 .eq-chars .cloud-input { flex: 1; width: auto; min-width: 0; padding: 8px 10px; }
 .eq-chars .calc-btn { flex: none; width: auto; margin: 0; padding: 8px 12px; font-size: 13px; font-weight: 400; }
 .eq-head { display: flex; align-items: center; gap: 14px; margin-bottom: 4px; }
@@ -231,11 +238,11 @@ h1 {
 .eq-bar i.best { background: #ff9f43; }
 
 /* 能力換算 */
-.eq-conv { display: flex; align-items: center; gap: 10px; margin: 14px 0 12px; color: #bbb; font-size: 14px; }
+.eq-conv { max-width: 400px; display: flex; align-items: center; gap: 10px; margin: 14px 0 12px; color: #bbb; font-size: 14px; }
 .eq-conv .cloud-input { padding: 9px 10px; }
 .eq-conv input.cloud-input { width: 80px; }
 .eq-conv select.cloud-input { flex: 1; width: auto; min-width: 0; }
-.eq-eqs { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 8px; }
+.eq-eqs { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 8px; }
 .eq-eqs div { background: #262626; border-radius: 8px; padding: 9px 12px; font-size: 13px; color: #bbb; display: flex; justify-content: space-between; gap: 8px; align-items: baseline; }
 .eq-eqs b { color: #fff; font-size: 15px; font-variant-numeric: tabular-nums; white-space: nowrap; }
 
@@ -243,7 +250,7 @@ h1 {
 .eq .eq-cmp { margin-top: 12px; table-layout: fixed; }
 .eq .eq-cmp td { padding: 4px 6px; border: 0; }
 .eq .eq-cmp th { font-size: 13px; color: #ccc; text-align: center; }
-.eq .eq-cmp th:first-child { width: 26%; }
+.eq .eq-cmp th:first-child { width: 25%; }
 .eq .eq-cmp .cloud-input { padding: 8px 10px; text-align: right; }
 .eq .eq-cmp tfoot td { padding: 10px 6px; text-align: center; border-top: 1px solid #3a3a3a; }
 .eq .eq-cmp tfoot td:first-child { text-align: left; }
@@ -252,15 +259,21 @@ h1 {
 .eq .down { color: #ff8a8a; }
 .eq-out { margin-top: 10px; background: #262626; border-radius: 10px; padding: 14px 18px; font-size: 17px; color: #fff; }
 
-@media (max-width: 800px) { .eq { grid-template-columns: minmax(0,1fr); } }
+@media (max-width: 1000px) {
+    .eq, .eq-char, .eq-char.editing .eq-steps { grid-template-columns: minmax(0,1fr); }
+    .eq-char.editing .eq-row-wide { grid-template-columns: repeat(3, minmax(0,1fr)); }
+    .eq-char #eq-side > h5:first-child { margin-top: 18px; }
+}
 @media (max-width: 420px) {
     .eq .calc-card { padding: 16px; }
     .eq-chars { flex-wrap: wrap; }
     .eq-chars .cloud-input { flex: 1 1 100%; }
     .eq-chars .calc-btn { flex: 1; }
-    .eq-row { grid-template-columns: repeat(2, minmax(0,1fr)); }
+    .eq-row, .eq-char.editing .eq-row-wide { grid-template-columns: repeat(2, minmax(0,1fr)); }
+    .eq-weapon { grid-column: 1 / -1; }
+    .eq-eqs { grid-template-columns: repeat(2, minmax(0,1fr)); }
     .eq #eq-tb td:nth-child(n+3), .eq .eq-cmp tfoot td { white-space: normal; }
-    .eq #eq-tb td, .eq-col th { padding-left: 3px; padding-right: 3px; font-size: 13px; }
+    .eq #eq-tb td, .eq table:not(.eq-cmp) th { padding-left: 3px; padding-right: 3px; font-size: 13px; }
     .eq #eq-tb .cloud-input { width: 52px; }
     .eq .eq-cmp .big td { font-size: 14px; }
 }
