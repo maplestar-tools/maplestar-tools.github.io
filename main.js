@@ -1244,7 +1244,7 @@ function appendDropRow(i) {
             <select class="cloud-input drop-fee ${isSell ? '' : 'field-disabled'}" data-index="${i}" style="font-size:13px;padding:6px 8px;" ${isSell ? '' : 'disabled'}>
                 <option value="0" ${row.fee==0?'selected':''}>0%</option>
                 <option value="3" ${row.fee==3?'selected':''}>3%</option>
-                <option value="6" ${row.fee==6||(!row.fee&&isSell)?'selected':''}>6%</option>
+                <option value="6" ${row.fee==6||(row.fee==null&&isSell)?'selected':''}>6%</option>
             </select>
         </td>
         <td style="padding:6px 4px;vertical-align:middle;">
@@ -3630,6 +3630,31 @@ function deletePartyPlan(planId) {
     savePartyPlansNow();
 }
 
+// 複製出團卡片：內容照抄到最下方，日期留空；所有 id 都重新產生，修改新卡片不會影響原本那團
+function copyPartyPlan(planId) {
+    if (!isAdmin) return;
+    const src = partyPlans.find(p => p.id === planId);
+    if (!src) return;
+    const newMembers = list => (list || []).map(m => ({ ...cloneData(m), id: generateId() }));
+    const plan = {
+        ...cloneData(src),
+        id: generateId(),
+        date: '',
+        dayMembers: newMembers(src.dayMembers),
+        bosses: (src.bosses || []).map(b => ({
+            ...cloneData(b),
+            id: generateId(),
+            teams: (b.teams || []).map(t => ({ ...cloneData(t), id: generateId(), members: newMembers(t.members) })),
+        })),
+    };
+    partyPlans.push(plan);
+    renderPartyPlans();
+    savePartyPlansNow();
+    // 捲動到新卡片，方便直接填日期
+    document.querySelector(`.party-card[data-plan-id="${CSS.escape(plan.id)}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    showToast('📋 已複製到最下方，請填日期');
+}
+
 // 上移/下移出團卡片（卡片內容太多、太長時，拖曳把手不好抓，改用按鈕直接交換順序）
 function movePartyPlanUp(planId) {
     if (!isAdmin) return;
@@ -3927,6 +3952,7 @@ function renderPartyPlans() {
                     <input type="date" class="cloud-input party-date" data-plan-id="${escapeHtml(plan.id)}" value="${escapeHtml(plan.date || '')}">
                     <input type="time" class="cloud-input party-time" data-plan-id="${escapeHtml(plan.id)}" value="${escapeHtml(plan.time || '')}">
                     <input type="text" class="cloud-input party-summary" data-plan-id="${escapeHtml(plan.id)}" value="${escapeHtml(plan.summary || '')}" placeholder="摘要...">
+                    <button class="calc-btn btn-blue party-copy-plan" data-plan-id="${escapeHtml(plan.id)}" title="複製此團到最下方（日期留空）" style="width:auto;padding:5px 12px;margin:0;font-size:12px;white-space:nowrap;">複製此團</button>
                     <button class="del-btn party-del-plan" data-plan-id="${escapeHtml(plan.id)}">✕</button>
                 </div>
                 <input type="text" class="cloud-input party-note" data-plan-id="${escapeHtml(plan.id)}" value="${escapeHtml(plan.note || '')}" placeholder="備註（選填）...">
@@ -3963,6 +3989,7 @@ function onPartyPlanListInput(e) {
 function onPartyPlanListClick(e) {
     const t = e.target;
     if (t.classList.contains('party-del-plan'))        deletePartyPlan(t.dataset.planId);
+    if (t.classList.contains('party-copy-plan'))       copyPartyPlan(t.dataset.planId);
     if (t.classList.contains('party-move-up'))          movePartyPlanUp(t.dataset.planId);
     if (t.classList.contains('party-move-down'))        movePartyPlanDown(t.dataset.planId);
     if (t.classList.contains('party-add-daymember'))    addDayMember(t.dataset.planId);
