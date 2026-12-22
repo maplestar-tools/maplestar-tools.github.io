@@ -169,15 +169,15 @@ h1 {
 .eq-weapon { grid-column: span 3; }
 .eq-full { grid-column: 1 / -1; }
 .eq h4 { margin: 0 0 4px; font-size: 17px; }
-.eq h5 { margin: 18px 0 8px; font-size: 13px; color: #aaa; font-weight: 600; }
-.eq p { margin: 2px 0 8px; font-size: 14px; line-height: 1.5; text-align: left; color: #e0e0e0; }
-.eq p.eq-hint { margin: 0; font-size: 12px; line-height: 1.6; color: #999; }
-.eq p.eq-warn { color: #ffbf69; font-size: 13px; }
+.eq h5 { margin: 18px 0 8px; font-size: 14px; color: #aaa; font-weight: 600; }
+.eq p { margin: 2px 0 8px; font-size: 15px; line-height: 1.5; text-align: left; color: #e0e0e0; }
+.eq p.eq-hint { margin: 0; font-size: 14px; line-height: 1.6; color: #aaa; }
+.eq p.eq-warn { color: #ffbf69; }
 .title-purple { color: #b39ddb; }
 
 /* 欄位網格 */
 .eq-row { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 10px; }
-.eq-row label { display: block; font-size: 12px; color: #bbb; margin-bottom: 4px; }
+.eq-row label { display: block; font-size: 13px; color: #bbb; margin-bottom: 4px; }
 .eq-row .cloud-input { padding: 9px 10px; font-variant-numeric: tabular-nums; }
 .eq .cloud-input:disabled { opacity: 0.4; cursor: not-allowed; }
 .eq-check { display: flex; align-items: center; gap: 8px; font-size: 13px; color: #bbb; margin: 10px 0; }
@@ -202,7 +202,7 @@ h1 {
 .eq-pct { display: grid; gap: 8px; }
 .eq-pct > div { display: flex; align-items: center; gap: 10px; background: #262626; border-radius: 8px; padding: 9px 12px; font-size: 14px; }
 .eq-pct b { margin-left: auto; font-size: 16px; font-variant-numeric: tabular-nums; }
-.eq-tag { font-size: 11px; padding: 3px 8px; border-radius: 99px; white-space: nowrap; }
+.eq-tag { font-size: 12px; padding: 3px 8px; border-radius: 99px; white-space: nowrap; }
 .eq-tag.ok { background: #1f3a20; color: #7fd67e; }
 .eq-tag.maybe { background: #3d2f14; color: #ffbf69; }
 .eq-tag.mute { background: #333; color: #aaa; }
@@ -229,7 +229,7 @@ h1 {
 
 /* 能力價值表 */
 .eq table { width: 100%; border-collapse: collapse; font-size: 14px; font-variant-numeric: tabular-nums; }
-.eq th { font-size: 12px; color: #999; font-weight: 500; text-align: right; padding: 6px; border-bottom: 1px solid #444; white-space: nowrap; }
+.eq th { font-size: 13px; color: #aaa; font-weight: 500; text-align: right; padding: 6px; border-bottom: 1px solid #444; white-space: nowrap; }
 .eq td { text-align: right; padding: 5px 6px; border-bottom: 1px solid #2c2c2c; white-space: nowrap; }
 .eq th:first-child, .eq td:first-child { text-align: left; }
 .eq #eq-tb .cloud-input { width: 68px; padding: 6px 8px; text-align: right; }
