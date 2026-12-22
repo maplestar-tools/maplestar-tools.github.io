@@ -291,10 +291,16 @@ function bindEvents() {
     document.getElementById('moneyToMileage2').addEventListener('input', (e) => {
         document.getElementById('moneyToMileage').value = e.target.value;
         updateDynamicPrices();
+        recalcAllRows();
     });
     document.getElementById('moneyToMileage').addEventListener('input', (e) => {
         document.getElementById('moneyToMileage2').value = e.target.value;
         updateDynamicPrices();
+        recalcAllRows();
+    });
+    // 方塊價格會影響付款建議，變動後要重新結算
+    ['cubeFancyPrice', 'cubeSuspiciousPrice'].forEach(id => {
+        document.getElementById(id).addEventListener('input', invalidateSettlement);
     });
 
     // 結算
@@ -626,7 +632,10 @@ async function loadFromCloud(silent = false) {
         lastSavedData = JSON.parse(JSON.stringify(data));
         updateSyncUI('synced');
         setLoggedIn(kc);
+        // 載入的匯率同步到掉落物標題旁的輸入框，並重算已登記的成本
+        document.getElementById('moneyToMileage2').value = document.getElementById('moneyToMileage').value;
         updateDynamicPrices();
+        recalcAllRows();
         calculateFinalAtk();
 
         loadedKeycode = kc;
@@ -755,6 +764,24 @@ function getPrices() {
     };
 }
 
+// 匯率變動後，重算所有已登記的剪刀、雪花成本
+function recalcAllRows() {
+    if (dropRows.length === 0 && snowRows.length === 0 && extraCostRows.length === 0) return;
+    dropRows.forEach((_, i) => recalcDropRow(i));
+    snowRows.forEach((_, i) => recalcSnowRow(i));
+    extraCostRows.forEach((_, i) => recalcExtraCostRow(i));
+    invalidateSettlement();
+}
+
+// 結算後內容有變動：舊的結算結果作廢，必須重新結算才能儲存（避免明細與結果對不上）
+function invalidateSettlement() {
+    if (!lastSettlementResult) return;
+    lastSettlementResult = null;
+    document.getElementById('btn-save-record').disabled = true;
+    document.getElementById('settlement-detail').style.display = 'none';
+    showToast('⚠️ 內容已變更，請重新執行結算');
+}
+
 // ==========================================================================
 // 👥 隊員管理
 // ==========================================================================
@@ -837,6 +864,7 @@ function updateMemberData(i, field, val) { if (members[i]) members[i][field] = v
 
 function onMemberTableChange(e) {
     const i = e.target.dataset.index;
+    if (e.target.classList.contains('mem-check') || e.target.classList.contains('mem-ratio')) invalidateSettlement();
     if (e.target.classList.contains('mem-check'))  { members[i].checked = e.target.checked; refreshSellerOptions(); refreshSnowUserOptions(); refreshExtraCostUserOptions(); }
     if (e.target.classList.contains('mem-name'))   updateMemberData(i, 'name',  e.target.value);
     if (e.target.classList.contains('mem-ratio'))  updateMemberData(i, 'ratio', parseFloat(e.target.value));
@@ -1061,6 +1089,7 @@ async function saveSharedLists() {
 function onDropTableChange(e) {
     const i = parseInt(e.target.dataset.index);
     if (isNaN(i) || !dropRows[i]) return;
+    invalidateSettlement();
     if (e.target.classList.contains('drop-item')) {
         if (e.target.value === '__add_new__') { handleAddNew('item', e.target); return; }
         dropRows[i].item = e.target.value;
@@ -1080,6 +1109,7 @@ function onDropTableClick(e) { if (e.target.classList.contains('drop-del')) remo
 function addDropRow(type) {
     const i = dropRows.length;
     const defaultFee = parseInt(document.querySelector('input[name="defaultFee"]:checked')?.value ?? 6);
+    invalidateSettlement();
     dropRows.push({ type, item: '', price: 0, fee: type === 'sell' ? defaultFee : 0, scissor: 'none', seller: null, net: 0 });
     appendDropRow(i);
     expandSection('drops-section');
@@ -1145,7 +1175,7 @@ function recalcDropRow(i) {
     if (el) el.innerText = net.toFixed(1) + '萬';
 }
 
-function removeDropRow(i) { dropRows.splice(i, 1); rerenderDropTable(); }
+function removeDropRow(i) { dropRows.splice(i, 1); invalidateSettlement(); rerenderDropTable(); }
 
 function rerenderDropTable() {
     document.getElementById('drops-table-body').innerHTML = '';
@@ -1154,7 +1184,7 @@ function rerenderDropTable() {
 }
 
 function refreshSellerOptions() {
-    document.querySelectorAll('.drop-seller').forEach(sel => { const cur = sel.value; sel.innerHTML = buildSellerOptions(cur); });
+    document.querySelectorAll('.drop-seller').forEach(sel => { sel.innerHTML = buildSellerOptions(dropRows[sel.dataset.index]?.seller?.id); }); // 以登記資料為準，隊員重新勾選後會自動選回
 }
 
 function buildSellerOptions(selectedId = '') {
@@ -1170,6 +1200,7 @@ function buildSellerOptions(selectedId = '') {
 function onSnowTableChange(e) {
     const i = parseInt(e.target.dataset.index);
     if (isNaN(i) || !snowRows[i]) return;
+    invalidateSettlement();
     if (e.target.classList.contains('snow-user')) {
         const selectedId = e.target.value;
         const member = members.find(m => m.id === selectedId);
@@ -1182,6 +1213,7 @@ function onSnowTableClick(e) { if (e.target.classList.contains('snow-del')) remo
 
 function addSnowRow() {
     const i = snowRows.length;
+    invalidateSettlement();
     snowRows.push({ user: null, count: 0, cost: 0 });
     appendSnowRow(i);
     expandSection('drops-section');
@@ -1219,7 +1251,7 @@ function recalcSnowRow(i) {
     if (el) el.innerText = cost.toFixed(1) + '萬';
 }
 
-function removeSnowRow(i) { snowRows.splice(i, 1); rerenderSnowTable(); }
+function removeSnowRow(i) { snowRows.splice(i, 1); invalidateSettlement(); rerenderSnowTable(); }
 
 function rerenderSnowTable() {
     document.getElementById('snow-table-body').innerHTML = '';
@@ -1228,7 +1260,7 @@ function rerenderSnowTable() {
 }
 
 function refreshSnowUserOptions() {
-    document.querySelectorAll('.snow-user').forEach(sel => { const cur = sel.value; sel.innerHTML = buildSellerOptions(cur); });
+    document.querySelectorAll('.snow-user').forEach(sel => { sel.innerHTML = buildSellerOptions(snowRows[sel.dataset.index]?.user?.id); }); // 以登記資料為準，隊員重新勾選後會自動選回
 }
 
 // ==========================================================================
@@ -1237,6 +1269,7 @@ function refreshSnowUserOptions() {
 function onExtraCostTableChange(e) {
     const i = parseInt(e.target.dataset.index);
     if (isNaN(i) || !extraCostRows[i]) return;
+    invalidateSettlement();
     if (e.target.classList.contains('extra-user'))   {
         const selectedId = e.target.value;
         const member = members.find(m => m.id === selectedId);
@@ -1259,6 +1292,7 @@ function onExtraCostTableClick(e) {
 
 function addExtraCostRow() {
     const i = extraCostRows.length;
+    invalidateSettlement();
     extraCostRows.push({ user: null, item: '', amount: 0 });
     appendExtraCostRow(i);
 }
@@ -1306,7 +1340,6 @@ function toggleExtraCostAmount(i) {
     const isScissor = row.item === '__fancy__' || row.item === '__platinum__';
     amountEl.disabled    = isScissor;
     amountEl.style.opacity = isScissor ? '0.6' : '1';
-    recalcExtraCostRow(i);
 }
 
 // 計算剪刀價格或保留自訂金額
@@ -1356,7 +1389,7 @@ function appendExtraCostRow(i) {
     toggleExtraCostAmount(i);
 }
 
-function removeExtraCostRow(i) { extraCostRows.splice(i, 1); rerenderExtraCostTable(); }
+function removeExtraCostRow(i) { extraCostRows.splice(i, 1); invalidateSettlement(); rerenderExtraCostTable(); }
 
 function rerenderExtraCostTable() {
     document.getElementById('extra-cost-table-body').innerHTML = '';
@@ -1365,7 +1398,7 @@ function rerenderExtraCostTable() {
 }
 
 function refreshExtraCostUserOptions() {
-    document.querySelectorAll('.extra-user').forEach(sel => { const cur = sel.value; sel.innerHTML = buildSellerOptions(cur); });
+    document.querySelectorAll('.extra-user').forEach(sel => { sel.innerHTML = buildSellerOptions(extraCostRows[sel.dataset.index]?.user?.id); }); // 以登記資料為準，隊員重新勾選後會自動選回
 }
 
 
@@ -1381,7 +1414,10 @@ function resetSettlementUI() {
 }
 
 function clearDrops() {
-    if (dropRows.length === 0 && snowRows.length === 0 && extraCostRows.length === 0) return;
+    if (dropRows.length === 0 && snowRows.length === 0 && extraCostRows.length === 0) {
+        resetSettlementUI(); // 表格已空也要離開目前的紀錄，否則下一筆會蓋掉剛存的那筆
+        return;
+    }
     if (!confirm("確定要清空本次所有掉落物、雪花和額外花費資料嗎？")) return;
     dropRows = []; snowRows = []; extraCostRows = [];
     document.getElementById('drops-table-body').innerHTML      = '';
@@ -1395,12 +1431,26 @@ function clearDrops() {
 // ✅ 結算前驗證
 // ==========================================================================
 function validateBeforeSettle() {
+    // 賣家/使用者必須是有勾選參加的隊員，否則那筆錢會算進總額卻沒有人負責
+    const activeIds = getActiveMembers().map(m => m.id);
+    const checkUser = (person, label, role) => {
+        if (!person?.id) { alert(`${label}尚未選擇${role}！`); return false; }
+        if (!activeIds.includes(person.id)) {
+            alert(`${label}的${role}「${getMemberNameById(person.id, person.name)}」沒有勾選參加！\n請到隊員表格勾選；如果不參與分紅，勾選後把比例設為 0。`);
+            return false;
+        }
+        return true;
+    };
     for (let i = 0; i < dropRows.length; i++) {
-        if (!dropRows[i].item)            { alert(`第 ${i+1} 筆掉落物尚未選擇名稱！`);       return false; }
-        if (!dropRows[i].seller?.id)      { alert(`第 ${i+1} 筆掉落物尚未選擇賣家/自用者！`); return false; }
+        if (!dropRows[i].item) { alert(`第 ${i+1} 筆掉落物尚未選擇名稱！`); return false; }
+        if (!checkUser(dropRows[i].seller, `第 ${i+1} 筆掉落物`, '賣家/自用者')) return false;
     }
     for (let i = 0; i < snowRows.length; i++) {
-        if (!snowRows[i].user?.id) { alert(`第 ${i+1} 筆雪花紀錄尚未選擇使用者！`); return false; }
+        if (!checkUser(snowRows[i].user, `第 ${i+1} 筆雪花紀錄`, '使用者')) return false;
+    }
+    for (let i = 0; i < extraCostRows.length; i++) {
+        if (!extraCostRows[i].item) { alert(`第 ${i+1} 筆額外花費尚未選擇項目！`); return false; }
+        if (!checkUser(extraCostRows[i].user, `第 ${i+1} 筆額外花費`, '使用者')) return false;
     }
     if (getActiveMembers().length === 0)                { alert("請先在隊員表格勾選參加的隊員！"); return false; }
     if (dropRows.length === 0 && snowRows.length === 0) { alert("請先登記掉落物或雪花！");         return false; }
@@ -2972,6 +3022,7 @@ async function startExpTimer() {
     document.getElementById('exp-total').innerText          = '—';
     document.getElementById('exp-per10').innerText          = '—';
     document.getElementById('exp-per30').innerText          = '—';
+    resetExpBase();
     document.getElementById('exp-total-label').innerText    = '總獲得經驗';
     document.getElementById('meso-total').innerText         = '—';
     document.getElementById('meso-per10').innerText         = '—';
@@ -3061,6 +3112,16 @@ async function stopExpTimer(isAuto = false) {
     }
 }
 
+// 清空並隱藏「基礎值」（除掉加成後的數值）
+function resetExpBase() {
+    ['total', 'per10', 'per30'].forEach(key => {
+        const row = document.getElementById(`exp-${key}-base-row`);
+        const val = document.getElementById(`exp-${key}-base`);
+        if (row) row.style.display = 'none';
+        if (val) val.innerText = '—';
+    });
+}
+
 // 根據起始/結束經驗值和計時時間計算獲得經驗
 // silent = true：靜默模式（自動計算，遇到問題就 return，不跳 alert）
 function calculateExpResult(silent = false) {
@@ -3098,6 +3159,8 @@ function calculateExpResult(silent = false) {
         document.getElementById('exp-total-base').innerText  = Math.round(totalExp / coeff).toLocaleString();
         document.getElementById('exp-per10-base').innerText  = Math.round(per10    / coeff).toLocaleString();
         document.getElementById('exp-per30-base').innerText  = Math.round(per30    / coeff).toLocaleString();
+    } else {
+        resetExpBase(); // 沒有加成時清掉舊的基礎值，避免儲存紀錄時存到上一次的數值
     }
 
     // 選 1 分時額外計算桑拿經驗（8/16/20 小時）
