@@ -156,18 +156,109 @@ h1 {
 }
 
 /* ==========================================================================
-   ⚡ 6. 裝備計算三欄網格
+   ⚡ 6. 裝備計算
    ========================================================================== */
-.calc-grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(290px, 1fr));
-    gap: 25px;
-    justify-content: center;
-    align-items: start;
-    width: 100%;
-    max-width: 1200px;
-    margin: 10px auto 0 auto;
-    box-sizing: border-box;
+.eq { width: 100%; display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1.15fr); gap: 20px; align-items: start; }
+.eq-col { display: grid; grid-template-columns: minmax(0,1fr); gap: 20px; }
+.eq-full { grid-column: 1 / -1; }
+.eq h4 { margin: 0 0 4px; font-size: 17px; }
+.eq h5 { margin: 18px 0 8px; font-size: 13px; color: #aaa; font-weight: 600; }
+.eq p { margin: 2px 0 8px; font-size: 14px; line-height: 1.5; text-align: left; color: #e0e0e0; }
+.eq p.eq-hint { margin: 0; font-size: 12px; line-height: 1.6; color: #999; }
+.eq p.eq-warn { color: #ffbf69; font-size: 13px; }
+.title-purple { color: #b39ddb; }
+
+/* 欄位網格 */
+.eq-row { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 10px; }
+.eq-row label { display: block; font-size: 12px; color: #bbb; margin-bottom: 4px; }
+.eq-row .cloud-input { padding: 9px 10px; font-variant-numeric: tabular-nums; }
+.eq .cloud-input:disabled { opacity: 0.4; cursor: not-allowed; }
+.eq-check { display: flex; align-items: center; gap: 8px; font-size: 13px; color: #bbb; margin: 10px 0; }
+.eq-btns { display: grid; grid-template-columns: 2fr 1fr; gap: 10px; margin-top: 8px; }
+
+/* 多角色選單 */
+.eq-chars { display: flex; gap: 8px; margin: 10px 0 12px; }
+.eq-chars .cloud-input { flex: 1; width: auto; min-width: 0; padding: 8px 10px; }
+.eq-chars .calc-btn { flex: none; width: auto; margin: 0; padding: 8px 12px; font-size: 13px; font-weight: 400; }
+.eq-head { display: flex; align-items: center; gap: 14px; margin-bottom: 4px; }
+.eq-head .calc-btn { width: auto; margin: 0; padding: 8px 14px; font-size: 13px; font-weight: 400; }
+
+/* 更新角色的步驟 */
+.eq-step { display: flex; gap: 12px; padding: 12px 0; border-bottom: 1px solid #333; }
+.eq-step > b { flex: none; width: 24px; height: 24px; line-height: 24px; text-align: center; border-radius: 50%; background: #1565c0; color: #fff; font-size: 13px; }
+.eq-step > div { flex: 1; min-width: 0; }
+
+/* 目前採用的數值與 % */
+.eq-now { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 4px 16px; margin: 12px 0; font-size: 14px; }
+.eq-now div { display: flex; justify-content: space-between; gap: 8px; color: #bbb; }
+.eq-now b { color: #fff; font-variant-numeric: tabular-nums; }
+.eq-pct { display: grid; gap: 8px; }
+.eq-pct > div { display: flex; align-items: center; gap: 10px; background: #262626; border-radius: 8px; padding: 9px 12px; font-size: 14px; }
+.eq-pct b { margin-left: auto; font-size: 16px; font-variant-numeric: tabular-nums; }
+.eq-tag { font-size: 11px; padding: 3px 8px; border-radius: 99px; white-space: nowrap; }
+.eq-tag.ok { background: #1f3a20; color: #7fd67e; }
+.eq-tag.maybe { background: #3d2f14; color: #ffbf69; }
+.eq-tag.bad { background: #431f1f; color: #ff9a9a; }
+
+/* 校正 */
+.eq details { border: 1px solid #3a3a3a; border-radius: 8px; margin-top: 14px; }
+.eq summary { cursor: pointer; padding: 11px 12px; font-size: 14px; color: #64b5f6; }
+.eq details > div { padding: 0 12px 14px; }
+
+/* 打王／打小怪與選王 */
+.eq-seg { display: inline-flex; align-self: flex-start; background: #2a2a2a; border-radius: 8px; padding: 3px; margin: 12px 0; }
+.eq-seg button { border: 0; background: none; color: #bbb; font: inherit; font-size: 13px; padding: 7px 12px; border-radius: 6px; cursor: pointer; }
+.eq-seg button[aria-pressed=true] { background: #1565c0; color: #fff; font-weight: 600; }
+.eq button:focus-visible, .eq summary:focus-visible { outline: 2px solid #64b5f6; outline-offset: 2px; }
+.eq-boss { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; margin-bottom: 10px; }
+.eq-boss #eq-boss { flex: 1 1 180px; width: auto; min-width: 0; padding: 8px 10px; }
+.eq-boss .eq-hint { flex-basis: 100%; }
+.eq-def { display: flex; align-items: center; gap: 8px; font-size: 13px; color: #bbb; }
+.eq-def .cloud-input { width: 92px; padding: 7px 9px; }
+
+/* 能力價值表 */
+.eq table { width: 100%; border-collapse: collapse; font-size: 14px; font-variant-numeric: tabular-nums; }
+.eq th { font-size: 12px; color: #999; font-weight: 500; text-align: right; padding: 6px; border-bottom: 1px solid #444; white-space: nowrap; }
+.eq td { text-align: right; padding: 5px 6px; border-bottom: 1px solid #2c2c2c; white-space: nowrap; }
+.eq th:first-child, .eq td:first-child { text-align: left; }
+.eq #eq-tb .cloud-input { width: 68px; padding: 6px 8px; text-align: right; }
+.eq .none { color: #777; }
+.eq-bar i { display: block; height: 4px; border-radius: 2px; background: #4a5a68; margin: 4px 0 0 auto; }
+.eq-bar i.best { background: #ff9f43; }
+
+/* 能力換算 */
+.eq-conv { display: flex; align-items: center; gap: 10px; margin: 14px 0 12px; color: #bbb; font-size: 14px; }
+.eq-conv .cloud-input { padding: 9px 10px; }
+.eq-conv input.cloud-input { width: 80px; }
+.eq-conv select.cloud-input { flex: 1; width: auto; min-width: 0; }
+.eq-eqs { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 8px; }
+.eq-eqs div { background: #262626; border-radius: 8px; padding: 9px 12px; font-size: 13px; color: #bbb; display: flex; justify-content: space-between; gap: 8px; align-items: baseline; }
+.eq-eqs b { color: #fff; font-size: 15px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+/* 裝備比較 */
+.eq .eq-cmp { margin-top: 12px; table-layout: fixed; }
+.eq .eq-cmp td { padding: 4px 6px; border: 0; }
+.eq .eq-cmp th { font-size: 13px; color: #ccc; text-align: center; }
+.eq .eq-cmp th:first-child { width: 26%; }
+.eq .eq-cmp .cloud-input { padding: 8px 10px; text-align: right; }
+.eq .eq-cmp tfoot td { padding: 10px 6px; text-align: center; border-top: 1px solid #3a3a3a; }
+.eq .eq-cmp tfoot td:first-child { text-align: left; }
+.eq .eq-cmp .big td { font-size: 18px; font-weight: 700; padding-top: 12px; }
+.eq .up { color: #7fd67e; }
+.eq .down { color: #ff8a8a; }
+.eq-out { margin-top: 10px; background: #262626; border-radius: 10px; padding: 14px 18px; font-size: 17px; color: #fff; }
+
+@media (max-width: 800px) { .eq { grid-template-columns: minmax(0,1fr); } }
+@media (max-width: 420px) {
+    .eq .calc-card { padding: 16px; }
+    .eq-chars { flex-wrap: wrap; }
+    .eq-chars .cloud-input { flex: 1 1 100%; }
+    .eq-chars .calc-btn { flex: 1; }
+    .eq-row { grid-template-columns: repeat(2, minmax(0,1fr)); }
+    .eq #eq-tb td:nth-child(n+3), .eq .eq-cmp tfoot td { white-space: normal; }
+    .eq #eq-tb td, .eq-col th { padding-left: 3px; padding-right: 3px; font-size: 13px; }
+    .eq #eq-tb .cloud-input { width: 52px; }
+    .eq .eq-cmp .big td { font-size: 14px; }
 }
 
 /* ==========================================================================
@@ -335,7 +426,6 @@ h1 {
     body { padding: 10px; }
     h1 { font-size: 20px; }
     .tab-btn { padding: 8px 12px; font-size: 14px; }
-    .calc-grid { grid-template-columns: 1fr; }
     .settings-card { max-width: 100%; }
     .sim-input-grid { grid-template-columns: 1fr !important; }
     /* 手機版隊員表格改為單欄，右側標題列隱藏 */

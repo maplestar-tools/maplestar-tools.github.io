@@ -354,144 +354,184 @@
 
     <!-- ===== 裝備計算 ===== -->
     <div id="equip-calc" class="tab-content">
-        <h3>⚔️ 裝備綜合計算工具</h3>
-        <p>全方位反推各項面版數據，點擊下方各工具即可開始計算。</p>
-        <div class="calc-grid" style="grid-template-columns:1fr 1fr 1.1fr;">
+        <h3>⚔️ 裝備計算</h3>
+        <p>填好角色數值，就能看每種能力的價值、互相換算，以及比較裝備。</p>
+        <div class="eq">
 
-            <!-- 第一張：基礎攻擊力反推 -->
-            <div class="calc-card">
-                <h4 class="title-red">⚔️ 基礎攻擊力反推</h4>
-                <p class="card-desc">選擇武器並輸入面板與屬性，反推基礎攻擊力。</p>
-                <div class="form-group">
-                    <label>武器種類 (係數)</label>
-                    <select id="coeff" class="cloud-input">
-                        <option value="1.75">拳套 (1.75)</option>
-                        <option value="1.70">指虎 (1.70)</option>
-                        <option value="1.50">手槍 / 大砲 (1.50)</option>
-                        <option value="1.49">槍 / 矛 (1.49)</option>
-                        <option value="1.35">弩 / 扇子 (1.35)</option>
-                        <option value="1.34">雙手武器 - 劍 / 斧 / 棍 (1.34)</option>
-                        <option value="1.30">弓 / 短劍 / 雙刀 / 雙弩 / 手杖 (1.30)</option>
-                        <option value="1.25">武士刀 (1.25)</option>
-                        <option value="1.20" selected>單手武器 - 劍 / 斧 / 棍 (1.20)</option>
-                        <option value="1.00">長杖 / 短杖 (1.00)</option>
-                    </select>
+            <!-- 我的角色 -->
+            <section class="calc-card">
+                <h4 class="title-blue">👤 我的角色</h4>
+                <!-- 多角色：全部角色存成一個 JSON 字串，eq-cur 是目前角色的順序 -->
+                <input type="hidden" id="eq-chars"><input type="hidden" id="eq-cur" value="0">
+                <div class="eq-chars" id="eq-char-bar">
+                    <select id="eq-char-sel" class="cloud-input" aria-label="選擇角色"></select>
+                    <button id="eq-char-add" class="calc-btn btn-gray">＋ 新增</button>
+                    <button id="eq-char-rename" class="calc-btn btn-gray">改名</button>
+                    <button id="eq-char-del" class="calc-btn btn-gray">刪除</button>
                 </div>
-                <div class="form-group"><label>主屬性</label><input type="number" id="mainStat" class="cloud-input" value="1000"></div>
-                <div class="form-group"><label>副屬性</label><input type="number" id="subStat" class="cloud-input" value="100"></div>
-                <div class="form-group"><label>面板最大表攻</label><input type="number" id="maxAtk" class="cloud-input" value="20000"></div>
-                <div class="form-group"><label>裝備總攻擊力 %</label><input type="number" id="percentAtk" class="cloud-input" value="0"></div>
-                <button id="btnCalcBaseAtk" class="calc-btn btn-red">立即反推基礎攻擊力</button>
-                <div class="result-box">
-                    <div class="result-title">基礎攻擊力</div>
-                    <div class="result-value text-red" id="resultDisplay">0</div>
+                <!-- 新增／改名時才顯示 -->
+                <div class="eq-chars" id="eq-name-bar" style="display:none;">
+                    <input type="text" id="eq-name" class="cloud-input" maxlength="12" placeholder="角色名稱" aria-label="角色名稱">
+                    <button id="eq-name-ok" class="calc-btn btn-green">確定</button>
+                    <button id="eq-name-cancel" class="calc-btn btn-gray">取消</button>
                 </div>
-            </div>
+                <!-- 已採用的角色數值：由「更新角色」整組寫入，跟著個人設定一起存檔 -->
+                <input type="hidden" id="eq-W"><input type="hidden" id="eq-B"><input type="hidden" id="eq-SB"><input type="hidden" id="eq-X"><input type="hidden" id="eq-Y">
+                <input type="hidden" id="eq-P"><input type="hidden" id="eq-M"><input type="hidden" id="eq-S"><input type="hidden" id="eq-S2">
+                <input type="hidden" id="eq-Moff"><input type="hidden" id="eq-Soff"><input type="hidden" id="eq-P1">
 
-            <!-- 第二張：裝備屬性反推 -->
-            <div class="calc-card">
-                <h4 class="title-green">🧬 裝備屬性反推</h4>
-                <p class="card-desc">輸入面板總屬性、基礎屬性與屬性%，反推裝備提供的固定主屬或副屬數值。</p>
-
-                <!-- 主屬性區塊 -->
-                <div style="font-size:12px;font-weight:bold;color:#aaa;margin-bottom:8px;">主屬性</div>
-                <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
-                    <div class="form-group"><label>面板總主屬性</label><input type="number" id="statTotal" class="cloud-input" value="1000"></div>
-                    <div class="form-group"><label>基礎主屬性</label><input type="number" id="statBaseOnly" class="cloud-input" value="700"></div>
-                </div>
-                <div class="form-group"><label>主屬性 %</label><input type="number" id="statPercent" class="cloud-input" value="60"></div>
-                <div style="display:flex;align-items:center;gap:6px;margin:6px 0 2px;">
-                    <input type="checkbox" id="mapleCheckMain" style="width:14px;height:14px;cursor:pointer;">
-                    <label for="mapleCheckMain" style="font-size:15px;color:#e0e0e0;cursor:pointer;">楓葉祝福（全屬性%）</label>
-                </div>
-                <input type="number" id="maplePercentMain" class="cloud-input" disabled style="opacity:0.4;margin-bottom:8px;">
-                <button id="btnCalcEquipStat" class="calc-btn btn-green">反推主屬性</button>
-                <div class="result-box" style="margin-bottom:12px;">
-                    <div class="result-title">裝備提供的固定主屬</div>
-                    <div class="result-value text-green" id="equipStatDisplay">0</div>
+                <!-- 平常顯示：目前採用的數值 -->
+                <div id="eq-view">
+                    <p class="eq-hint">換裝備或升級配點後，按「更新角色」重抄一次。角色沒變就不用填。</p>
+                    <div class="eq-now" id="eq-now"></div>
+                    <div class="eq-pct" id="eq-pct"></div>
+                    <button id="eq-btn-edit" class="calc-btn btn-blue" style="margin-top:12px;">🔄 更新角色</button>
                 </div>
 
-                <hr style="border:none;border-top:1px dashed #444;margin:4px 0 12px;">
-
-                <!-- 副屬性區塊 -->
-                <div style="font-size:12px;font-weight:bold;color:#aaa;margin-bottom:8px;">副屬性</div>
-                <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
-                    <div class="form-group"><label>面板總副屬性</label><input type="number" id="subStatTotal" class="cloud-input" value="0"></div>
-                    <div class="form-group"><label>基礎副屬性</label><input type="number" id="subStatBaseOnly" class="cloud-input" value="0"></div>
-                </div>
-                <div class="form-group"><label>副屬性 %</label><input type="number" id="subStatPercent" class="cloud-input" value="0"></div>
-                <div style="display:flex;align-items:center;gap:6px;margin:6px 0 2px;">
-                    <input type="checkbox" id="mapleCheckSub" style="width:14px;height:14px;cursor:pointer;">
-                    <label for="mapleCheckSub" style="font-size:15px;color:#e0e0e0;cursor:pointer;">楓葉祝福（全屬性%）</label>
-                </div>
-                <input type="number" id="maplePercentSub" class="cloud-input" disabled style="opacity:0.4;margin-bottom:8px;">
-                <button id="btnCalcSubStat" class="calc-btn btn-green">反推副屬性</button>
-                <div class="result-box">
-                    <div class="result-title">裝備提供的固定副屬</div>
-                    <div class="result-value" style="color:#ff9f43;font-size:20px;font-weight:bold;" id="subEquipStatDisplay">0</div>
-                </div>
-            </div>
-
-            <!-- 第三張：表攻計算器 A/B 比較 -->
-            <div class="calc-card">
-                <h4 class="title-blue">📊 表攻計算器</h4>
-                <p class="card-desc">輸入參數精準計算表攻，A/B 兩組可供比較。</p>
-                <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">
-
-                    <!-- 套裝 A -->
-                    <div>
-                        <div style="font-size:12px;font-weight:bold;color:#64b5f6;text-align:center;background:#1a2a3a;border-radius:6px;padding:5px;margin-bottom:8px;">套裝 A</div>
-                        <div class="form-group"><label>基礎攻擊力</label><input type="number" id="calcBaseAtkA" class="cloud-input" value="0"></div>
-                        <div class="form-group"><label>攻擊力 %</label><input type="number" id="calcAtkPercentA" class="cloud-input" value="0"></div>
-                        <hr style="border:none;border-top:1px dashed #444;margin:6px 0;">
-                        <div class="form-group"><label>基礎主屬</label><input type="number" id="calcMainBaseA" class="cloud-input" value="0"></div>
-                        <div class="form-group"><label>裝備主屬</label><input type="number" id="calcMainEquipA" class="cloud-input" value="0"></div>
-                        <div class="form-group"><label>主屬性 %</label><input type="number" id="calcMainPercentA" class="cloud-input" value="0"></div>
-                        <hr style="border:none;border-top:1px dashed #444;margin:6px 0;">
-                        <div class="form-group"><label>基礎副屬</label><input type="number" id="calcSubBaseA" class="cloud-input" value="0"></div>
-                        <div class="form-group"><label>裝備副屬</label><input type="number" id="calcSubEquipA" class="cloud-input" value="0"></div>
-                        <div class="form-group"><label>副屬性 %</label><input type="number" id="calcSubPercentA" class="cloud-input" value="0"></div>
-                        <hr style="border:none;border-top:1px dashed #444;margin:6px 0;">
-                        <div style="display:flex;align-items:center;gap:5px;margin-bottom:4px;">
-                            <input type="checkbox" id="mapleCheckA" style="width:13px;height:13px;cursor:pointer;">
-                            <label for="mapleCheckA" style="font-size:14px;color:#e0e0e0;cursor:pointer;white-space:nowrap;">楓祝(全屬%)</label>
+                <!-- 更新角色：照順序填，全部填完才會換成新結果 -->
+                <div id="eq-form">
+                    <p class="eq-hint">開著平常的增益技能，照順序抄遊戲面板的數字。全部填完按「完成」才會換成新結果。</p>
+                    <div class="eq-step" data-step="1"><b>1</b><div>
+                        <p>升級配點的基礎主屬，不含裝備和技能。</p>
+                        <div class="eq-row"><div><label for="eq-n-B">基礎主屬</label><input type="number" inputmode="numeric" id="eq-n-B" class="cloud-input"></div></div>
+                    </div></div>
+                    <div class="eq-step" data-step="2"><b>2</b><div>
+                        <p>平常狀態（開著楓葉祝福）的面板總計。</p>
+                        <div class="eq-row">
+                            <div><label for="eq-n-P">最大表攻</label><input type="number" inputmode="numeric" id="eq-n-P" class="cloud-input"></div>
+                            <div><label for="eq-n-M">主屬</label><input type="number" inputmode="numeric" id="eq-n-M" class="cloud-input"></div>
+                            <div><label for="eq-n-S">副屬</label><input type="number" inputmode="numeric" id="eq-n-S" class="cloud-input"></div>
+                            <div id="eq-n-S2-wrap"><label for="eq-n-S2">第二副屬</label><input type="number" inputmode="numeric" id="eq-n-S2" class="cloud-input"></div>
                         </div>
-                        <input type="number" id="maplePercentA" class="cloud-input" disabled style="opacity:0.4;margin-bottom:6px;">
-                        <button id="btnCalcA" class="calc-btn btn-blue">計算 A</button>
-                        <div class="result-box">
-                            <div style="font-size:12px;color:#aaa;">表攻 A</div>
-                            <div id="finalAtkDisplayA" style="font-size:18px;color:#64b5f6;font-weight:bold;">0</div>
+                    </div></div>
+                    <div class="eq-step" data-step="3"><b>3</b><div>
+                        <p>關掉楓葉祝福，抄下變少後的屬性。</p>
+                        <div class="eq-row">
+                            <div><label for="eq-n-Moff">關閉後主屬</label><input type="number" inputmode="numeric" id="eq-n-Moff" class="cloud-input"></div>
+                            <div><label for="eq-n-Soff">關閉後副屬</label><input type="number" inputmode="numeric" id="eq-n-Soff" class="cloud-input"></div>
                         </div>
+                    </div></div>
+                    <div class="eq-step" data-step="4"><b>4</b><div>
+                        <p>重開楓葉祝福，再關掉一個只加攻擊力的技能，抄下變低後的表攻。沒有這種技能，就改喝攻擊藥水。</p>
+                        <div class="eq-row"><div><label for="eq-n-P1">變化後表攻</label><input type="number" inputmode="numeric" id="eq-n-P1" class="cloud-input"></div></div>
+                    </div></div>
+                    <h5>很少變的設定（會記住上次填的）</h5>
+                    <div class="eq-row">
+                        <div class="eq-full">
+                            <label for="eq-n-W">武器種類（係數）</label>
+                            <select id="eq-n-W" class="cloud-input">
+                                <option value="">請選擇</option>
+                                <option value="1.75">拳套（1.75）</option>
+                                <option value="1.7">指虎（1.7）</option>
+                                <option value="1.5">手槍 / 大砲（1.5）</option>
+                                <option value="1.49">槍 / 矛（1.49）</option>
+                                <option value="1.35">弩 / 扇子（1.35）</option>
+                                <option value="1.34">雙手武器 - 劍 / 斧 / 棍（1.34）</option>
+                                <option value="1.3">弓 / 短劍 / 雙刀 / 雙弩 / 手杖（1.3）</option>
+                                <option value="1.25">武士刀（1.25）</option>
+                                <option value="1.2">單手武器 - 劍 / 斧 / 棍（1.2）</option>
+                                <option value="1">長杖 / 短杖（1）</option>
+                            </select>
+                        </div>
+                        <div><label for="eq-n-SB">基礎副屬</label><input type="number" inputmode="numeric" id="eq-n-SB" class="cloud-input"></div>
+                        <div><label for="eq-n-X">楓葉祝福 %</label><input type="number" inputmode="numeric" id="eq-n-X" class="cloud-input"></div>
+                        <div><label for="eq-n-Y">技能加多少攻擊</label><input type="number" inputmode="numeric" id="eq-n-Y" class="cloud-input"></div>
                     </div>
-
-                    <!-- 套裝 B -->
-                    <div>
-                        <div style="font-size:12px;font-weight:bold;color:#ff9f43;text-align:center;background:#3a2a1a;border-radius:6px;padding:5px;margin-bottom:8px;">套裝 B</div>
-                        <div class="form-group"><label>基礎攻擊力</label><input type="number" id="calcBaseAtkB" class="cloud-input" value="0"></div>
-                        <div class="form-group"><label>攻擊力 %</label><input type="number" id="calcAtkPercentB" class="cloud-input" value="0"></div>
-                        <hr style="border:none;border-top:1px dashed #444;margin:6px 0;">
-                        <div class="form-group"><label>基礎主屬</label><input type="number" id="calcMainBaseB" class="cloud-input" value="0"></div>
-                        <div class="form-group"><label>裝備主屬</label><input type="number" id="calcMainEquipB" class="cloud-input" value="0"></div>
-                        <div class="form-group"><label>主屬性 %</label><input type="number" id="calcMainPercentB" class="cloud-input" value="0"></div>
-                        <hr style="border:none;border-top:1px dashed #444;margin:6px 0;">
-                        <div class="form-group"><label>基礎副屬</label><input type="number" id="calcSubBaseB" class="cloud-input" value="0"></div>
-                        <div class="form-group"><label>裝備副屬</label><input type="number" id="calcSubEquipB" class="cloud-input" value="0"></div>
-                        <div class="form-group"><label>副屬性 %</label><input type="number" id="calcSubPercentB" class="cloud-input" value="0"></div>
-                        <hr style="border:none;border-top:1px dashed #444;margin:6px 0;">
-                        <div style="display:flex;align-items:center;gap:5px;margin-bottom:4px;">
-                            <input type="checkbox" id="mapleCheckB" style="width:13px;height:13px;cursor:pointer;">
-                            <label for="mapleCheckB" style="font-size:14px;color:#e0e0e0;cursor:pointer;white-space:nowrap;">楓祝(全屬%)</label>
-                        </div>
-                        <input type="number" id="maplePercentB" class="cloud-input" disabled style="opacity:0.4;margin-bottom:6px;">
-                        <button id="btnCalcB" class="calc-btn btn-blue">計算 B</button>
-                        <div class="result-box">
-                            <div style="font-size:12px;color:#aaa;">表攻 B</div>
-                            <div id="finalAtkDisplayB" style="font-size:18px;color:#ff9f43;font-weight:bold;">0</div>
-                        </div>
+                    <label class="eq-check"><input type="checkbox" id="eq-n-twoSub"> 有第二副屬（例如影武者）</label>
+                    <p class="eq-hint eq-warn" id="eq-form-msg"></p>
+                    <div class="eq-btns">
+                        <button id="eq-btn-done" class="calc-btn btn-green">✅ 完成</button>
+                        <button id="eq-btn-cancel" class="calc-btn btn-gray">取消</button>
                     </div>
-
                 </div>
+
+                <h5>總傷害與爆擊（面板有變再改）</h5>
+                <div class="eq-row">
+                    <div><label for="eq-D">總傷害 %</label><input type="number" inputmode="decimal" id="eq-D" class="cloud-input" placeholder="0"></div>
+                    <div><label for="eq-BD">BOSS 傷害 %</label><input type="number" inputmode="decimal" id="eq-BD" class="cloud-input" placeholder="0"></div>
+                    <div><label for="eq-cr">爆擊率 %</label><input type="number" inputmode="decimal" id="eq-cr" class="cloud-input" placeholder="0"></div>
+                    <div><label for="eq-cmin">最小爆傷 %</label><input type="number" inputmode="decimal" id="eq-cmin" class="cloud-input" placeholder="120"></div>
+                    <div><label for="eq-cmax">最大爆傷 %</label><input type="number" inputmode="decimal" id="eq-cmax" class="cloud-input" placeholder="150"></div>
+                    <div><label for="eq-ied">無視防禦 %</label><input type="number" inputmode="decimal" id="eq-ied" class="cloud-input" placeholder="0"></div>
+                </div>
+                <p class="eq-hint" style="margin-top:8px;">爆傷直接填遊戲面板的數字，例如 156、186。</p>
+
+                <details id="eq-cal">
+                    <summary>🎯 校正 <span id="eq-cal-who"></span></summary>
+                    <div>
+                        <p class="eq-hint">脫掉一件裝備，可以縮小 % 的範圍。不要脫武器，也不要選會影響套裝效果的裝備。更新角色後，這裡會清空。</p>
+                        <h5>那件裝備的能力（沒有的留空）</h5>
+                        <div class="eq-row">
+                            <div><label for="eq-cx">主屬</label><input type="number" id="eq-cx" class="cloud-input"></div>
+                            <div><label for="eq-cp">主屬 %</label><input type="number" id="eq-cp" class="cloud-input"></div>
+                            <div><label for="eq-cs">副屬</label><input type="number" id="eq-cs" class="cloud-input"></div>
+                            <div><label for="eq-csp">副屬 %</label><input type="number" id="eq-csp" class="cloud-input"></div>
+                            <div><label for="eq-call">全屬性 %</label><input type="number" id="eq-call" class="cloud-input"></div>
+                            <div><label for="eq-ca">攻擊力</label><input type="number" id="eq-ca" class="cloud-input"></div>
+                            <div><label for="eq-cap">攻擊力 %</label><input type="number" id="eq-cap" class="cloud-input"></div>
+                        </div>
+                        <h5>脫掉後的面板（填越多越準）</h5>
+                        <div class="eq-row">
+                            <div><label for="eq-cm">脫掉後主屬</label><input type="number" id="eq-cm" class="cloud-input"></div>
+                            <div><label for="eq-cS">脫掉後副屬</label><input type="number" id="eq-cS" class="cloud-input"></div>
+                            <div><label for="eq-cP">脫掉後表攻</label><input type="number" id="eq-cP" class="cloud-input"></div>
+                        </div>
+                        <p class="eq-hint eq-warn" id="eq-cal-msg"></p>
+                    </div>
+                </details>
+            </section>
+
+            <div class="eq-col">
+                <!-- 能力價值 -->
+                <section class="calc-card">
+                    <h4 class="title-orange">📊 能力價值</h4>
+                    <p class="eq-hint">填入想比較的數量，例如兩種潛能各加多少，看哪個提高最多。</p>
+                    <input type="hidden" id="eq-mode" value="boss">
+                    <div class="eq-seg" id="eq-seg"><button data-v="boss">打王</button><button data-v="mob">打小怪</button></div>
+                    <div class="eq-boss" id="eq-boss-wrap">
+                        <select id="eq-boss" class="cloud-input" aria-label="選擇王">
+                            <option value="50">凡雷恩、阿卡伊農（50%）</option>
+                            <option value="70">女皇、皮卡啾（70%）</option>
+                            <option value="180">混皮（180%）</option>
+                            <option value="200">森蘭丸（200%）</option>
+                            <option value="">自己填</option>
+                        </select>
+                        <label class="eq-def">防禦 % <input id="eq-def" type="number" inputmode="decimal" class="cloud-input" placeholder="不計算" value="70"></label>
+                        <label class="eq-def">降魔咒 <select id="eq-curse" class="cloud-input"><option value="0">沒有</option><option value="21">21%</option><option value="30">30%</option></select></label>
+                        <p class="eq-hint eq-warn" id="eq-mult"></p>
+                    </div>
+                    <table>
+                        <thead><tr><th>能力</th><th>增加多少</th><th>表攻</th><th>總輸出</th></tr></thead>
+                        <tbody id="eq-tb"></tbody>
+                    </table>
+                    <p class="eq-hint eq-warn" id="eq-note" style="margin-top:12px;"></p>
+                    <p class="eq-hint">表攻已用遊戲數據驗證。總傷、BOSS 傷、爆擊、無視防禦的影響尚未實測，總輸出僅供參考。</p>
+                </section>
+
+                <!-- 能力換算 -->
+                <section class="calc-card">
+                    <h4 class="title-purple">🔁 能力換算</h4>
+                    <p class="eq-hint">選一種能力，看它等於多少其他能力。</p>
+                    <div class="eq-conv"><input id="eq-cn" type="number" inputmode="decimal" class="cloud-input" value="1" aria-label="數量"><select id="eq-ck" class="cloud-input" aria-label="能力"></select><span>等於</span></div>
+                    <div class="eq-eqs" id="eq-eqs"></div>
+                </section>
             </div>
+
+            <!-- 裝備比較 -->
+            <section class="calc-card eq-full">
+                <div class="eq-head"><h4 class="title-green">⚖️ 裝備比較</h4><button id="eq-btn-clear" class="calc-btn btn-gray">清空</button></div>
+                <p class="eq-hint">直接照裝備上的數值填。沒有要換下的裝備，「目前穿的」就留空。套裝效果有變動時，要把差別一起算進去。預估表攻、預估主屬是換上後遊戲面板應該顯示的數字。</p>
+                <table class="eq-cmp">
+                    <thead><tr><th></th><th>目前穿的</th><th>裝備 A</th><th>裝備 B</th></tr></thead>
+                    <tbody id="eq-cmp"></tbody>
+                    <tfoot>
+                        <tr class="big"><td>總輸出</td><td class="none">—</td><td id="eq-tA"></td><td id="eq-tB"></td></tr>
+                        <tr><td>預估表攻</td><td id="eq-pN"></td><td id="eq-pA"></td><td id="eq-pB"></td></tr>
+                        <tr><td>預估主屬</td><td id="eq-mN"></td><td id="eq-mA"></td><td id="eq-mB"></td></tr>
+                    </tfoot>
+                </table>
+                <div class="eq-out"><strong id="eq-win"></strong></div>
+            </section>
 
         </div>
     </div><!-- end equip-calc -->

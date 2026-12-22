@@ -181,14 +181,13 @@ let extraCostItems       = [];     // 自訂額外花費項目清單（共用雲
 let settlementHistory    = [];     // 歷史結算紀錄
 let lastSettlementResult = null;   // 最後一次結算結果（用於儲存）
 let currentHistoryIndex  = -1;     // 目前查看的歷史紀錄索引（-1 = 新紀錄）
-let lastPreciseMainStat  = null;   // 裝備屬性反推算出的精確主屬總值（未捨去小數），僅記憶體暫存，供基礎攻擊力反推使用
-let lastPreciseSubStat   = null;   // 裝備屬性反推算出的精確副屬總值（未捨去小數），僅記憶體暫存，供基礎攻擊力反推使用
 
 // ==========================================================================
 // 🚀 初始化
 // ==========================================================================
 window.addEventListener('DOMContentLoaded', async () => {
     setLoggedOut();
+    initEquip(); // 先建立裝備計算的欄位，還原個人設定時才填得進去
 
     // 從 localStorage 還原個人設定
     const localData = localStorage.getItem('maple_tool_data');
@@ -328,14 +327,6 @@ function bindEvents() {
     document.getElementById('btn-copy-settlement-image').addEventListener('click', copySettlementImage);
     document.getElementById('btn-copy-merged-image').addEventListener('click', copyMergedPaymentImage);
     document.getElementById('history-select').addEventListener('change', loadHistoryRecord);
-
-    // 裝備計算
-    document.getElementById('btnCalcBaseAtk').addEventListener('click',   calculateBaseAtk);
-    document.getElementById('btnCalcEquipStat').addEventListener('click', calculateEquipStat);
-    document.getElementById('btnCalcSubStat').addEventListener('click',   calculateSubEquipStat);
-    document.getElementById('btnCalcA').addEventListener('click', () => calcFinalAtk('A'));
-    document.getElementById('btnCalcB').addEventListener('click', () => calcFinalAtk('B'));
-    initMapleCheckboxes();
 
     // 經驗計算
     document.getElementById('btn-toggle-rest').addEventListener('click', (e) => toggleSection(e.currentTarget, 'rest-section'));
@@ -744,7 +735,6 @@ async function loadFromCloud(silent = false) {
         document.getElementById('moneyToMileage2').value = document.getElementById('moneyToMileage').value;
         updateDynamicPrices();
         recalcAllRows();
-        calculateFinalAtk();
 
         loadedKeycode = kc;
         currentHistoryIndex = -1;
@@ -773,12 +763,7 @@ function getFormValues() {
     const ids = [
         'userKeyCode',
         'moneyToMileage','cubeFancyPrice','cubeSuspiciousPrice',
-        'coeff','mainStat','subStat','maxAtk','percentAtk',
-        'statTotal','statBaseOnly','statPercent',
-        'subStatTotal','subStatBaseOnly','subStatPercent',
-        'maplePercentMain','maplePercentSub',
-        'calcBaseAtkA','calcAtkPercentA','calcMainBaseA','calcMainEquipA','calcMainPercentA','calcSubBaseA','calcSubEquipA','calcSubPercentA','maplePercentA',
-        'calcBaseAtkB','calcAtkPercentB','calcMainBaseB','calcMainEquipB','calcMainPercentB','calcSubBaseB','calcSubEquipB','calcSubPercentB','maplePercentB',
+        ...EQ_SAVE_IDS,
         'bonus-prayer-val','bonus-2x-val','bonus-teach-val',
         'record-level','record-job',
     ];
@@ -789,7 +774,7 @@ function getFormValues() {
     if (checkedFee) data.defaultFee = checkedFee.value;
 
     // checkbox 狀態：含楓幣勾選、祈禱/加倍卷/休息獎勵加成勾選
-    ['mapleCheckMain','mapleCheckSub','mapleCheckA','mapleCheckB','meso-enabled','bonus-prayer','bonus-2x','bonus-rest','bonus-teach'].forEach(id => {
+    ['meso-enabled','bonus-prayer','bonus-2x','bonus-rest','bonus-teach'].forEach(id => {
         const el = document.getElementById(id);
         if (el) data[id] = el.checked;
     });
@@ -804,10 +789,6 @@ function fillValues(obj) {
         if (typeof obj[key] === 'boolean') {
             el.checked = obj[key];
             const inputMap = {
-                mapleCheckMain:  'maplePercentMain',
-                mapleCheckSub:   'maplePercentSub',
-                mapleCheckA:     'maplePercentA',
-                mapleCheckB:     'maplePercentB',
                 'bonus-prayer':  'bonus-prayer-val',
                 'bonus-2x':      'bonus-2x-val',
                 'bonus-teach':   'bonus-teach-val',
@@ -833,6 +814,9 @@ function fillValues(obj) {
         const radio = document.getElementById(`defaultFee${obj.defaultFee}`);
         if (radio) radio.checked = true;
     }
+    // 裝備計算：換成載入的角色（填到一半的「更新角色」會關掉，避免填到別的角色）
+    if (obj['eq-chars']) eqRestoreChars();
+    else { if (!eqIsDrafting()) eqEditing = false; renderEquip(); }
 }
 
 let toastTimer = null;
@@ -2476,122 +2460,426 @@ function renderModalExtraItemList() {
 
 // ==========================================================================
 // ⚔️ 裝備計算
+// 流程：「更新角色」整組填完 → 存成角色數值（eq-W、eq-P…隱藏欄位）→ 由面板數字反推三種 % → 算能力價值、換算、裝備比較
 // ==========================================================================
-function initMapleCheckboxes() {
-    [
-        ['mapleCheckMain', 'maplePercentMain'],
-        ['mapleCheckSub',  'maplePercentSub'],
-        ['mapleCheckA',    'maplePercentA'],
-        ['mapleCheckB',    'maplePercentB'],
-    ].forEach(([checkId, inputId]) => {
-        const cb = document.getElementById(checkId);
-        const inp = document.getElementById(inputId);
-        if (!cb || !inp) return;
-        cb.addEventListener('change', () => {
-            inp.disabled = !cb.checked;
-            inp.style.opacity = cb.checked ? '1' : '0.4';
-        });
-    });
-}
+// 更新角色時一起換掉的欄位（畫面輸入框 id 為 eq-n-*，採用後存在 eq-*）
+const EQ_CHAR = ['W','B','SB','X','Y','P','M','S','S2','Moff','Soff','P1'];
+// 更新角色時要重抄、會先清空的欄位，依步驟排列（前一步填完才能填下一步）
+const EQ_STEPS = [['B'],['P','M','S','S2'],['Moff','Soff'],['P1']];
+const EQ_CAL = ['cx','cp','cs','csp','call','ca','cap','cm','cS','cP'];
+// 能力價值：[代號, 名稱, 增加 1 單位的能力差異, 預設數量]
+const EQ_ROWS = [
+    ['atk',  '攻擊力',      { A: 1 },         10],
+    ['main', '主屬',        { M: 1 },         10],
+    ['sub',  '副屬',        { S: 1 },         10],
+    ['mainp','主屬 %',      { Mp: 1 },        9],
+    ['all',  '全屬性 %',    { Mp: 1, Sp: 1 }, 6],
+    ['ap',   '攻擊力 %',    { Ap: 1 },        9],
+    ['d',    '總傷害 %',    { D: 1 },         9],
+    ['bd',   'BOSS 傷害 %', { BD: 1 },        30],
+    ['cr',   '爆擊率 %',    { cr: 1 },        10],
+    ['cmin', '最小爆傷 %',  { cmin: 1 },      10],
+    ['cmax', '最大爆傷 %',  { cmax: 1 },      10],
+    ['ied',  '無視防禦 %',  null,             30], // 無視是相乘，不是線性，另外處理
+];
+const EQ_CMP = [['A','攻擊力'],['Ap','攻擊力 %'],['M','主屬'],['Mp','主屬 %'],['S','副屬'],['all','全屬性 %'],['D','總傷害 %'],['BD','BOSS 傷害 %'],['cr','爆擊率 %'],['cmin','最小爆傷 %'],['cmax','最大爆傷 %'],['ied','無視防禦 %']];
+const EQ_COLS = { N: '目前穿的', A: '裝備 A', B: '裝備 B' };
+const EQ_CMP_IDS = Object.keys(EQ_COLS).flatMap(c => EQ_CMP.map(r => `${c}-${r[0]}`));
+// 每個角色分開記的欄位（更新角色填到一半的內容不存）
+const EQ_CHAR_IDS = [...EQ_CHAR, ...EQ_CAL, 'D','BD','cr','cmin','cmax','ied', ...EQ_CMP_IDS];
+// 跟著個人設定存檔的欄位：全部角色（chars）加上所有角色共用的設定
+const EQ_SAVE_IDS = ['chars','cur','mode','def','curse', ...EQ_ROWS.map(r => `amt-${r[0]}`)].map(id => 'eq-' + id);
+const EQ_CHAR_LIMIT = 10;
 
-function calculateBaseAtk() {
-    const mainStat   = parseFloat(document.getElementById('mainStat').value)   || 0;
-    const subStat    = parseFloat(document.getElementById('subStat').value)    || 0;
-    const maxAtk     = parseFloat(document.getElementById('maxAtk').value)     || 0;
-    const percentAtk = (parseFloat(document.getElementById('percentAtk').value) || 0) / 100;
-    const coeff      = parseFloat(document.getElementById('coeff').value);
+const eqEl  = id => document.getElementById('eq-' + id);
+const eqNum = id => parseFloat(eqEl(id).value) || 0;
+const eqHas = id => eqEl(id).value.trim() !== '';
+let eqEditing = false; // 是否正在填「更新角色」
+let eqChars   = [{ name: '角色 1', v: {} }]; // 全部角色，v 只放有填的欄位
+let eqCur     = 0;     // 目前角色的順序
+let eqNaming  = '';    // 名稱輸入列的用途：'add' 新增、'rename' 改名、'' 沒開
 
-    // 優先使用「裝備屬性反推」算出的精確值（未捨去小數，僅本次瀏覽期間記憶體暫存）；
-    // 沒跑過、或跑完後面板整數已被改動（與精確值捨去後對不上），視為過期，自動退回面板整數（極小機率的 ±1 內誤差）
-    const mainVal = (lastPreciseMainStat !== null && Math.floor(lastPreciseMainStat) === mainStat) ? lastPreciseMainStat : mainStat;
-    const subVal  = (lastPreciseSubStat  !== null && Math.floor(lastPreciseSubStat)  === subStat)  ? lastPreciseSubStat  : subStat;
-    const statFactor = (mainVal * 4 + subVal) / 100;
+// ===== 計算核心（公式只集中在這裡） =====
+// 屬性 =（基礎 ×（1 + 楓祝%）+ 裝備固定值）×（1 + 屬性%），面板捨去小數
+const eqPanelStat = (B, X, E, p) => (B * (100 + X) + 100 * E) * (100 + p) / 10000;
+// 表攻 = 攻擊力 ×（1 + 攻擊%）× 武器係數 ×（主屬 × 4 + 副屬）÷ 100，面板四捨五入
+const eqPanelAtk  = (A, a, c, st) => A * (100 + a) / 100 * c * st / 100;
+const EQ_ATK_TOL  = 0.00003; // 表攻容許誤差 0.003%：實測面板偶爾比公式高 1～2，原因不明
+const eqFloor     = v => Math.floor(v + 1e-9);
 
-    if (statFactor === 0 || coeff === 0 || maxAtk === 0) { alert("請輸入正確的能力值！"); return; }
-    const est = Math.round((maxAtk / coeff / statFactor) / (1 + percentAtk));
-    let matched = est;
-    for (let t = Math.max(1, est - 1000); t <= est + 1000; t++) {
-        // 新公式：AP 不捨去小數，直接帶入比對，只在最終表攻結果四捨五入
-        if (Math.round(t * (1 + percentAtk) * coeff * statFactor) === Math.round(maxAtk)) { matched = t; break; }
+// 列出所有符合面板數字的屬性 %；cal = 校正條件（脫掉的裝備能力與脫掉後的面板）
+function eqSolveStat(B, X, on, off, cal) {
+    const list = [];
+    for (let p = 0; p <= 400; p++) {
+        const e0 = Math.floor(off * 100 / (100 + p)) - B;
+        for (let E = Math.max(0, e0 - 1); E <= e0 + 2; E++) {
+            if (eqFloor(eqPanelStat(B, 0, E, p)) !== off || eqFloor(eqPanelStat(B, X, E, p)) !== on) continue;
+            const w = eqPanelStat(B, X, E - cal.x, p - cal.p); // 脫掉校正裝備後的屬性
+            if (p < cal.p || (cal.m !== null && eqFloor(w) !== cal.m)) continue;
+            list.push({ p, v: eqPanelStat(B, X, E, p), w });
+        }
     }
-    document.getElementById('resultDisplay').innerText = matched;
-    ['A','B'].forEach(s => {
-        document.getElementById(`calcBaseAtk${s}`).value    = matched;
-        document.getElementById(`calcAtkPercent${s}`).value = document.getElementById('percentAtk').value;
-    });
+    return list;
 }
 
-function calculateEquipStat() {
-    const total      = parseFloat(document.getElementById('statTotal').value)    || 0;
-    const base       = parseFloat(document.getElementById('statBaseOnly').value) || 0;
-    const percent    = (parseFloat(document.getElementById('statPercent').value) || 0) / 100;
-    const mapleOn    = document.getElementById('mapleCheckMain').checked;
-    const maplePct   = parseFloat(document.getElementById('maplePercentMain').value) || 0;
-    const baseAdj    = mapleOn ? base * (1 + maplePct / 100) : base;
-
-    let found = 0;
-    for (let t = 0; t <= 10000; t++) {
-        if (Math.floor((baseAdj + t) * (1 + percent)) === total) { found = t; break; }
+// 由角色數值 c 反推主屬 %、副屬 %、攻擊力 %，回傳所有可能的組合
+function eqSolve(c, useCal) {
+    const after = id => (useCal && eqHas(id) ? eqNum(id) : null);
+    const cv    = id => (useCal ? eqNum(id) : 0);
+    const mains = eqSolveStat(c.B,  c.X, c.M, c.Moff, { x: cv('cx'), p: cv('cp')  + cv('call'), m: after('cm') });
+    const subs  = eqSolveStat(c.SB, c.X, c.S, c.Soff, { x: cv('cs'), p: cv('csp') + cv('call'), m: after('cS') });
+    const s2 = c.S2 ? c.S2 + 0.5 : 0; // 第二副屬只有面板整數，取中間值
+    const sign = c.P1 < c.P ? -1 : 1; // 表攻變低 = 關掉技能；變高 = 喝藥水
+    const calP = after('cP'), out = [];
+    for (const m of mains) for (const s of subs) {
+        const st = 4 * m.v + s.v + s2, tol = (s2 ? 0.5 : 0) / st + EQ_ATK_TOL;
+        const near = (A, a, stat, v) => Math.abs(eqPanelAtk(A, a, c.W, stat) - v) <= 0.5 + v * tol + 1e-6;
+        for (let a = 0; a <= 200; a++) {
+            const e = Math.round(c.P / eqPanelAtk(1, a, c.W, st));
+            for (const A of [e - 1, e, e + 1]) {
+                if (!near(A, a, st, c.P) || !near(A + sign * c.Y, a, st, c.P1)) continue;
+                if (calP !== null && (a < cv('cap') || !near(A - cv('ca'), a - cv('cap'), 4 * m.w + s.w + s2, calP))) continue;
+                out.push({ p: m.p, ps: s.p, a, A, M: m.v, S: s.v, S2: s2, st });
+            }
+        }
     }
-    document.getElementById('equipStatDisplay').innerText = found;
-    // 記錄未捨去的精確主屬總值，供「基礎攻擊力反推」使用（提高精確度，僅記憶體暫存）
-    lastPreciseMainStat = (baseAdj + found) * (1 + percent);
-    ['A','B'].forEach(s => {
-        document.getElementById(`calcMainBase${s}`).value    = base;
-        document.getElementById(`calcMainEquip${s}`).value   = found;
-        document.getElementById(`calcMainPercent${s}`).value = document.getElementById('statPercent').value;
-    });
+    return { mains, subs, out };
 }
 
-function calculateSubEquipStat() {
-    const total    = parseFloat(document.getElementById('subStatTotal').value)    || 0;
-    const base     = parseFloat(document.getElementById('subStatBaseOnly').value) || 0;
-    const percent  = (parseFloat(document.getElementById('subStatPercent').value) || 0) / 100;
-    const mapleOn  = document.getElementById('mapleCheckSub').checked;
-    const maplePct = parseFloat(document.getElementById('maplePercentSub').value) || 0;
-    const baseAdj  = mapleOn ? base * (1 + maplePct / 100) : base;
+// 剩餘防禦倍率：降魔咒等於多一條無視（技能的無視已算在面板裡）
+const eqIedLeft = v => (1 - v / 100) * (1 - eqNum('curse') / 100);
+// 面板無視只顯示整數，不確定是捨去或四捨五入，所以 73 視為 72.5～74；填小數或 0 就當作精確值
+function eqIedRange() {
+    const v = eqNum('ied');
+    return v > 0 && v < 100 && Number.isInteger(v) ? [v - 0.5, Math.min(100, v + 1)] : [v];
+}
+// 爆傷填遊戲面板的數字（156 = 多 56%），自動減 100；沒填用基礎值。小於 100 視為已經減過
+function eqCritDmg(id, base) {
+    const v = eqHas(id) ? eqNum(id) : base;
+    return v >= 100 ? v - 100 : v;
+}
 
-    let found = 0;
-    for (let t = 0; t <= 10000; t++) {
-        if (Math.floor((baseAdj + t) * (1 + percent)) === total) { found = t; break; }
+// 加上能力差異 d 之後的 [表攻倍率, 總輸出倍率]
+function eqRatio(o, d) {
+    const g = k => d[k] || 0;
+    const boss = eqEl('mode').value === 'boss';
+    const st = 4 * (o.M / (100 + o.p) * 100 + g('M')) * (100 + o.p + g('Mp')) / 100
+             + (o.S / (100 + o.ps) * 100 + g('S')) * (100 + o.ps + g('Sp')) / 100 + o.S2;
+    const atk = (o.A + g('A')) * (100 + o.a + g('Ap')) * st / (o.A * (100 + o.a) * o.st);
+    const D  = eqNum('D') + (boss ? eqNum('BD') : 0), dD = g('D') + (boss ? g('BD') : 0);
+    const crit = (r, a, b) => 1 + Math.min(100, Math.max(0, r)) / 100 * (a + b) / 200;
+    const cr = eqNum('cr'), lo = eqCritDmg('cmin', 120), hi = eqCritDmg('cmax', 150);
+    const dmg = (100 + D + dD) / (100 + D) * crit(cr + g('cr'), lo + g('cmin'), hi + g('cmax')) / crit(cr, lo, hi);
+    // 無視防禦：每一條各自相乘（30% + 30% = 51%），IR = 剩餘防禦的倍率
+    const def = boss ? eqNum('def') / 100 : 0, left = eqIedLeft(o.ied ?? eqNum('ied'));
+    const now = 1 - def * left, next = 1 - def * Math.min(1, left * (d.IR ?? 1));
+    return [atk, atk * dmg * (def ? (now > 0 ? Math.max(0, next) / now : NaN) : 1)];
+}
+
+// 從「目前穿的」換成裝備 c 的能力差異
+function eqDiff(c) {
+    const g = (col, k) => eqNum(`${col}-${k}`), d = {};
+    ['A','Ap','M','S','D','BD','cr','cmin','cmax'].forEach(k => { d[k] = g(c, k) - g('N', k); });
+    d.Mp = g(c, 'Mp') + g(c, 'all') - g('N', 'Mp') - g('N', 'all');
+    d.Sp = g(c, 'all') - g('N', 'all');
+    d.IR = (1 - g(c, 'ied') / 100) / Math.max(1e-9, 1 - g('N', 'ied') / 100);
+    return d;
+}
+
+// ===== 多角色 =====
+// 把畫面上的數字寫回目前角色，再存進要存檔的隱藏欄位
+function eqSyncChar() {
+    const v = {};
+    EQ_CHAR_IDS.forEach(id => { if (eqHas(id)) v[id] = eqEl(id).value; });
+    eqChars[eqCur].v = v;
+    eqEl('chars').value = JSON.stringify(eqChars);
+    eqEl('cur').value = eqCur;
+}
+
+// 切換到某個角色：把該角色的數字放到畫面上
+function eqShowChar(i) {
+    eqCur = Math.min(Math.max(0, i), eqChars.length - 1);
+    EQ_CHAR_IDS.forEach(id => { eqEl(id).value = eqChars[eqCur].v[id] ?? ''; });
+    eqEditing = false;
+    eqNaming = '';
+    renderEquip();
+}
+
+// 載入個人設定後，換成設定裡的角色；內容壞掉時保留目前的
+function eqRestoreChars() {
+    let list = null;
+    try { list = JSON.parse(eqEl('chars').value); } catch (e) { console.error('角色資料還原失敗', e); }
+    if (Array.isArray(list) && list.length) eqChars = list.map(c => ({ name: String(c?.name || '未命名'), v: c?.v || {} }));
+    eqShowChar(parseInt(eqEl('cur').value) || 0);
+}
+
+// 更新角色填到一半時，先確認要不要放棄
+const eqCanLeave = () => !eqIsDrafting() || confirm('「更新角色」還沒填完，要放棄這次填的數字嗎？');
+
+function renderEquipCharBar() {
+    eqEl('char-sel').innerHTML = eqChars.map((c, i) => `<option value="${i}">${escapeHtml(c.name)}</option>`).join('');
+    eqEl('char-sel').value = eqCur;
+    eqEl('char-bar').style.display = eqNaming ? 'none' : '';
+    eqEl('name-bar').style.display = eqNaming ? '' : 'none';
+}
+
+function eqOpenNaming(type) {
+    if (type === 'add' && eqChars.length >= EQ_CHAR_LIMIT) { alert(`最多只能有 ${EQ_CHAR_LIMIT} 個角色！`); return; }
+    if (type === 'add' && !eqCanLeave()) return;
+    eqNaming = type;
+    eqEl('name').value = type === 'rename' ? eqChars[eqCur].name : '';
+    renderEquipCharBar();
+    eqEl('name').focus();
+}
+
+function eqSaveName() {
+    const name = eqEl('name').value.trim();
+    if (!name) { alert('請輸入角色名稱！'); return; }
+    if (eqChars.some((c, i) => c.name === name && !(eqNaming === 'rename' && i === eqCur))) { alert('已經有同名的角色！'); return; }
+    if (eqNaming === 'add') {
+        eqChars.push({ name, v: {} });
+        eqShowChar(eqChars.length - 1);
+    } else {
+        eqChars[eqCur].name = name;
+        eqNaming = '';
+        eqSyncChar();
+        renderEquipCharBar();
     }
-    document.getElementById('subEquipStatDisplay').innerText = found;
-    // 記錄未捨去的精確副屬總值，供「基礎攻擊力反推」使用（提高精確度，僅記憶體暫存）
-    lastPreciseSubStat = (baseAdj + found) * (1 + percent);
-    ['A','B'].forEach(s => {
-        document.getElementById(`calcSubBase${s}`).value    = base;
-        document.getElementById(`calcSubEquip${s}`).value   = found;
-        document.getElementById(`calcSubPercent${s}`).value = document.getElementById('subStatPercent').value;
+    triggerAutoSave();
+}
+
+function eqDeleteChar() {
+    if (!confirm(`確定要刪除「${eqChars[eqCur].name}」嗎？刪除後無法復原。`)) return;
+    eqChars.splice(eqCur, 1);
+    if (!eqChars.length) eqChars.push({ name: '角色 1', v: {} }); // 至少留一個空白角色
+    eqShowChar(eqCur);
+    triggerAutoSave();
+}
+
+// ===== 更新角色 =====
+// prefix 為 '' 讀已採用的數值，'n-' 讀正在填的
+function eqReadChar(prefix) {
+    const c = {};
+    EQ_CHAR.forEach(k => { c[k] = eqNum(prefix + k); });
+    if (prefix && !eqEl('n-twoSub').checked) c.S2 = 0;
+    return c;
+}
+const eqHasChar = () => ['W','B','P','M','Moff','P1'].every(k => eqNum(k) > 0);
+const eqIsDrafting = () => eqEditing && EQ_STEPS.flat().some(k => eqHas('n-' + k));
+
+// 打開表單：要重抄的格子清空並用灰字顯示上次的數字，很少變的設定帶入上次的值
+function eqOpenForm() {
+    eqEditing = true;
+    EQ_STEPS.flat().forEach(k => {
+        eqEl('n-' + k).value = '';
+        eqEl('n-' + k).placeholder = eqHas(k) ? `上次 ${eqEl(k).value}` : '';
     });
+    ['W','SB','X','Y'].forEach(k => { eqEl('n-' + k).value = eqEl(k).value; });
+    eqEl('n-twoSub').checked = eqNum('S2') > 0;
+    eqEl('form-msg').textContent = '';
 }
 
-function calcFinalAtk(suffix) {
-    const base      = parseFloat(document.getElementById(`calcBaseAtk${suffix}`).value)    || 0;
-    const atkPct    = (parseFloat(document.getElementById(`calcAtkPercent${suffix}`).value) || 0) / 100;
-    const mainBase  = parseFloat(document.getElementById(`calcMainBase${suffix}`).value)   || 0;
-    const mainEquip = parseFloat(document.getElementById(`calcMainEquip${suffix}`).value)  || 0;
-    const mainPct   = (parseFloat(document.getElementById(`calcMainPercent${suffix}`).value)|| 0) / 100;
-    const subBase   = parseFloat(document.getElementById(`calcSubBase${suffix}`).value)    || 0;
-    const subEquip  = parseFloat(document.getElementById(`calcSubEquip${suffix}`).value)   || 0;
-    const subPct    = (parseFloat(document.getElementById(`calcSubPercent${suffix}`).value) || 0) / 100;
-    const coeff     = parseFloat(document.getElementById('coeff').value)                   || 1.0;
-    const mapleOn   = document.getElementById(`mapleCheck${suffix}`).checked;
-    const maplePct  = parseFloat(document.getElementById(`maplePercent${suffix}`).value)   || 0;
-
-    const mainBaseAdj = mapleOn ? mainBase * (1 + maplePct / 100) : mainBase;
-    const subBaseAdj  = mapleOn ? subBase  * (1 + maplePct / 100) : subBase;
-
-    // 新公式：主屬、副屬、AP 皆不捨去小數，直接帶入公式運算，只在最終表攻結果四捨五入
-    const totalMain  = (mainBaseAdj + mainEquip) * (1 + mainPct);
-    const totalSub   = (subBaseAdj  + subEquip)  * (1 + subPct);
-    const statFactor = (totalMain * 4 + totalSub) / 100;
-    const totalAtk   = base * (1 + atkPct);
-    const result     = Math.round(totalAtk * coeff * statFactor);
-
-    document.getElementById(`finalAtkDisplay${suffix}`).innerText = result.toLocaleString();
+// 前一步填完才開放下一步
+function eqUpdateSteps() {
+    const two = eqEl('n-twoSub').checked;
+    eqEl('n-S2-wrap').style.display = two ? '' : 'none';
+    let open = true;
+    EQ_STEPS.forEach(keys => {
+        keys.forEach(k => { eqEl('n-' + k).disabled = !open; });
+        open = open && keys.every(k => (k === 'S2' && !two) || eqHas('n-' + k));
+    });
+    return open;
 }
 
-function calculateFinalAtk() { calcFinalAtk('A'); calcFinalAtk('B'); }
+// 完成：全部填完、而且算得出 % 才換成新數值
+function eqCommitForm() {
+    const msg = eqEl('form-msg');
+    if (!eqUpdateSteps() || ['W','SB','X','Y'].some(k => !eqHas('n-' + k))) { msg.textContent = '還有欄位沒填，全部填完才能完成。'; return; }
+    const c = eqReadChar('n-'), { mains, subs, out } = eqSolve(c, false);
+    if (!out.length) {
+        msg.textContent = !mains.length ? '主屬對不上，請檢查基礎主屬（升級配點後要改）、楓葉祝福 %，以及開關楓葉祝福的主屬。'
+            : !subs.length ? '副屬對不上，請檢查基礎副屬、楓葉祝福 %，以及開關楓葉祝福的副屬。'
+            : '表攻對不上，請檢查武器種類、技能加多少攻擊，以及兩次的表攻。';
+        return;
+    }
+    EQ_CHAR.forEach(k => { eqEl(k).value = c[k]; });
+    EQ_CAL.forEach(k => { eqEl(k).value = ''; }); // 舊的校正數字對應舊面板，不能沿用
+    eqEditing = false;
+    renderEquip();
+    triggerAutoSave();
+}
+
+// ===== 畫面 =====
+const eqPct = v => (v * 100).toFixed(2) + '%';
+function eqRange(list, fmt) {
+    const a = fmt(Math.min(...list)), b = fmt(Math.max(...list));
+    return a === b ? a : `${a}～${b}`;
+}
+
+// 角色數值與三種 %，回傳目前可能的組合
+function renderEquipChar() {
+    const has = eqHasChar();
+    if (!has && !eqEditing) eqOpenForm();
+    eqEl('view').style.display = eqEditing ? 'none' : '';
+    eqEl('form').style.display = eqEditing ? '' : 'none';
+    eqEl('btn-cancel').style.display = has ? '' : 'none';
+    eqEl('cal').style.display = has && !eqEditing ? '' : 'none';
+    if (eqEditing) eqUpdateSteps();
+    if (!has) return [];
+
+    const c = eqReadChar('');
+    const useCal = ['cm','cS','cP'].some(eqHas);
+    let out = eqSolve(c, useCal).out;
+    eqEl('cal-msg').textContent = useCal && !out.length ? '校正的數字對不上，請檢查那件裝備的能力和脫掉後的面板。目前先不使用校正。' : '';
+    if (useCal && !out.length) out = eqSolve(c, false).out;
+
+    eqEl('now').innerHTML = [['基礎主屬', c.B], ['最大表攻', c.P], ['主屬', c.M], ['副屬', c.S]]
+        .map(([n, v]) => `<div>${n}<b>${v}</b></div>`).join('');
+    eqEl('pct').innerHTML = [['主屬 %','p'],['副屬 %','ps'],['攻擊力 %','a']].map(([n, k]) => {
+        const u = [...new Set(out.map(o => o[k]))].sort((x, y) => x - y);
+        const [text, cls, tag] = !u.length ? ['—','bad','對不上，請更新角色'] : u.length === 1 ? [u[0] + '%','ok','已確定'] : [`${u[0]}～${u.at(-1)}%`,'maybe',`${u.length} 種可能`];
+        return `<div>${n}<b>${text}</b><span class="eq-tag ${cls}">${tag}</span></div>`;
+    }).join('');
+    return out;
+}
+
+// 哪些 % 的不確定會影響結果（副屬 % 影響很小，20 副屬的價值差不到 0.3% 就不提醒）
+function eqUnsure(out) {
+    const names = [['主屬 %','p'],['攻擊力 %','a']].filter(([, k]) => new Set(out.map(o => o[k])).size > 1).map(x => x[0]);
+    const sub = out.map(o => eqRatio(o, { S: 20 })[0]);
+    if (out.length && Math.max(...sub) - Math.min(...sub) > 0.003) names.push('副屬 %');
+    return names;
+}
+
+function renderEquip() {
+    eqSyncChar();
+    renderEquipCharBar();
+    let out = renderEquipChar();
+    const unsure = eqUnsure(out);
+    eqEl('cal-who').textContent = unsure.length ? `（${unsure.join('、')} 還沒確定，建議做一次）` : '（目前不需要）';
+
+    // 打王／打小怪、防禦
+    const boss = eqEl('mode').value === 'boss', def = eqNum('def');
+    document.querySelectorAll('#eq-seg button').forEach(b => b.setAttribute('aria-pressed', (b.dataset.v === 'boss') === boss));
+    eqEl('boss-wrap').style.display = boss ? '' : 'none';
+    const defText = eqEl('def').value;
+    eqEl('boss').value = [...eqEl('boss').options].some(o => o.value === defText) ? defText : '';
+    const hit = eqIedRange().map(v => [v, 100 - def * eqIedLeft(v)]), ok = hit.filter(x => x[1] > 0);
+    const blocked = boss && def > 0 && !ok.length;
+    eqEl('mult').textContent = !(def > 0) ? '沒填防禦，不計算無視防禦的影響。'
+        : blocked ? '無視防禦不足，打不出正常傷害。'
+        : `防禦擋掉後，你實際打出 ${eqRange(hit.map(x => Math.max(0, x[1])), x => x.toFixed(1))}% 的傷害。` + (ok.length < hit.length ? '無視剛好在邊緣，可能打不出傷害。' : '');
+    if (boss && def > 0 && !blocked) out = out.flatMap(o => ok.map(x => ({ ...o, ied: x[0] }))); // 無視的誤差一起算進範圍
+
+    // 這個模式用得到的能力
+    const shown = EQ_ROWS.filter(([k]) => (boss ? k !== 'ied' || def > 0 : k !== 'bd' && k !== 'ied'));
+    EQ_ROWS.forEach(r => { eqEl('r-' + r[0]).style.display = shown.includes(r) ? '' : 'none'; });
+    renderEquipConvert(out, shown, blocked);
+
+    if (!out.length || blocked) {
+        EQ_ROWS.forEach(([k]) => { const c = eqEl('r-' + k).cells; c[2].textContent = c[3].textContent = '—'; });
+        ['tA','tB','pN','pA','pB','mN','mA','mB','win'].forEach(id => { eqEl(id).textContent = '—'; eqEl(id).className = ''; });
+        eqEl('note').textContent = blocked ? '' : eqHasChar() ? '角色數值對不上，請按「更新角色」重抄一次。' : '先填好「我的角色」，這裡就會顯示結果。';
+        return;
+    }
+    eqEl('note').textContent = unsure.length ? `${unsure.join('、')} 還有多種可能，部分結果以範圍顯示。做一次校正可以縮小範圍。` : '';
+
+    // 能力價值
+    const vals = shown.map(([k, , d]) => {
+        const q = eqNum('amt-' + k);
+        const dq = k === 'ied' ? { IR: 1 - q / 100 } : Object.fromEntries(Object.entries(d).map(([x, y]) => [x, y * q]));
+        const r = out.map(o => eqRatio(o, dq));
+        return { k, atk: r.map(x => x[0] - 1), total: r.map(x => x[1] - 1) };
+    });
+    const signed = v => (v >= 0 ? '+' : '') + eqPct(v);
+    const top = Math.max(...vals.map(v => Math.max(...v.total)));
+    vals.forEach(({ k, atk, total }) => {
+        const cells = eqEl('r-' + k).cells, max = Math.max(...total);
+        cells[2].innerHTML = atk.every(v => Math.abs(v) < 1e-9) ? '<span class="none">不變</span>' : eqRange(atk, signed);
+        cells[3].innerHTML = `${eqRange(total, signed)}${k === 'ied' && ok.length < hit.length ? ' 以上' : ''}<i style="width:${top > 0 ? Math.max(0, max / top * 100) : 0}%" class="${max > 0 && max === top ? 'best' : ''}"></i>`;
+    });
+
+    renderEquipCompare(out, signed);
+}
+
+// 能力換算（無視防禦不是線性，不列入）
+function renderEquipConvert(out, shown, blocked) {
+    const list = shown.filter(r => r[0] !== 'ied'), sel = eqEl('ck');
+    const key = list.map(r => r[0]).join();
+    if (sel.dataset.key !== key) { // 只有切換打王／打小怪時才重建選單
+        const cur = list.some(r => r[0] === sel.value) ? sel.value : 'mainp';
+        sel.innerHTML = list.map(([k, n]) => `<option value="${k}">${n}</option>`).join('');
+        sel.value = cur;
+        sel.dataset.key = key;
+    }
+    if (!out.length || blocked) { eqEl('eqs').innerHTML = ''; return; }
+    const from = list.find(r => r[0] === sel.value)[2], n = eqNum('cn');
+    eqEl('eqs').innerHTML = list.filter(r => r[0] !== sel.value).map(([, name, d]) => {
+        const v = out.map(o => n * (eqRatio(o, from)[1] - 1) / (eqRatio(o, d)[1] - 1));
+        return `<div>${name}<b>${v.every(Number.isFinite) ? eqRange(v, x => x.toFixed(2)) : '—'}</b></div>`; // 例如爆擊率已滿 100%，再加也沒用
+    }).join('');
+}
+
+// 裝備比較：先脫掉目前穿的，再穿上 A 或 B
+function renderEquipCompare(out, signed) {
+    const res = {};
+    eqEl('pN').textContent = eqNum('P');
+    eqEl('mN').textContent = eqNum('M');
+    ['A','B'].forEach(c => {
+        const d = eqDiff(c);
+        res[c] = out.map(o => eqRatio(o, d));
+        const t = res[c].map(x => x[1] - 1);
+        eqEl('t' + c).textContent = eqRange(t, signed);
+        eqEl('t' + c).className = Math.min(...t) >= 5e-5 ? 'up' : Math.max(...t) <= -5e-5 ? 'down' : '';
+        // 換上後遊戲面板應該顯示的數字
+        eqEl('p' + c).textContent = eqRange(res[c].map(x => eqNum('P') * x[0]), Math.round);
+        eqEl('m' + c).textContent = eqRange(out.map(o => (o.M / (100 + o.p) * 100 + d.M) * (100 + o.p + d.Mp) / 100), eqFloor);
+    });
+    const rel = res.A.map((x, i) => x[1] / res.B[i][1] - 1), lo = Math.min(...rel), hi = Math.max(...rel);
+    eqEl('win').textContent = !['A','B'].some(c => EQ_CMP.some(r => eqHas(`${c}-${r[0]}`))) ? '填入裝備 A、B 的能力，就會顯示哪件較好'
+        : lo > 1e-6 ? `🏆 裝備 A 較好，比 B 多 ${eqRange(rel, eqPct)}`
+        : hi < -1e-6 ? `🏆 裝備 B 較好，比 A 多 ${eqRange(rel.map(x => 1 / (1 + x) - 1), eqPct)}`
+        : hi - lo < 2e-6 ? 'A、B 的傷害一樣' : '範圍內無法確定哪件較好，請先做一次校正';
+}
+
+// 建立表格並綁定事件（要在還原個人設定之前執行，欄位才存在）
+function initEquip() {
+    eqEl('tb').innerHTML = EQ_ROWS.map(([k, n, , q]) => `<tr id="eq-r-${k}"><td>${n}</td><td><input id="eq-amt-${k}" type="number" inputmode="decimal" class="cloud-input" value="${q}" aria-label="${n} 數量"></td><td></td><td class="eq-bar"></td></tr>`).join('');
+    eqEl('cmp').innerHTML = EQ_CMP.map(([k, n]) => `<tr><td>${n}</td>${Object.entries(EQ_COLS).map(([c, label]) => `<td><input id="eq-${c}-${k}" type="number" inputmode="decimal" class="cloud-input" aria-label="${label} ${n}"></td>`).join('')}</tr>`).join('');
+
+    document.getElementById('equip-calc').addEventListener('input', e => {
+        if (e.target.id === 'eq-name') return;
+        if (e.target.id === 'eq-char-sel') { // 切換角色；不放棄填到一半的內容就選回原本的
+            if (eqCanLeave()) eqShowChar(Number(e.target.value)); else e.target.value = eqCur;
+            return;
+        }
+        if (e.target.id === 'eq-boss') eqEl('def').value = e.target.value;
+        if (e.target.id.startsWith('eq-n-')) { eqEl('form-msg').textContent = ''; eqUpdateSteps(); return; } // 還沒完成，不影響結果
+        renderEquip();
+    });
+    eqEl('seg').addEventListener('click', e => {
+        if (!e.target.dataset.v) return;
+        eqEl('mode').value = e.target.dataset.v;
+        renderEquip();
+        triggerAutoSave();
+    });
+    eqEl('btn-edit').addEventListener('click', () => { eqOpenForm(); renderEquip(); eqEl('n-B').focus(); });
+    eqEl('btn-cancel').addEventListener('click', () => { eqEditing = false; renderEquip(); });
+    eqEl('btn-done').addEventListener('click', eqCommitForm);
+    eqEl('char-add').addEventListener('click', () => eqOpenNaming('add'));
+    eqEl('char-rename').addEventListener('click', () => eqOpenNaming('rename'));
+    eqEl('char-del').addEventListener('click', eqDeleteChar);
+    eqEl('name-ok').addEventListener('click', eqSaveName);
+    eqEl('name').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.isComposing) eqSaveName(); }); // 選字中的 Enter 不算
+    eqEl('name-cancel').addEventListener('click', () => { eqNaming = ''; renderEquipCharBar(); });
+    // 清空裝備比較的三欄，不影響角色數值
+    eqEl('btn-clear').addEventListener('click', () => {
+        EQ_CMP_IDS.forEach(id => { eqEl(id).value = ''; });
+        renderEquip();
+        triggerAutoSave();
+    });
+    renderEquip();
+}
 
 // ==========================================================================
 // 📊 經驗計算
