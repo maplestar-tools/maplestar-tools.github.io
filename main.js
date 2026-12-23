@@ -3616,6 +3616,20 @@ async function requestOcr(canvas) {
     return res.json();
 }
 
+// 從辨識文字取出經驗值或楓幣，回傳純數字字串；不確定是哪個數字時回傳空字串，讓使用者自己填（不要猜，填錯不會有提示）
+function extractOcrNumber(text) {
+    const clean = m => m.replace(/,/g, '');
+    // 1. 開頭就是數字
+    const head = text.match(/^[\d,]+/);
+    if (head) return clean(head[0]);
+    // 2. 前面有冒號或其他文字：經驗值取緊鄰「[」前面的數字
+    const beforeBracket = text.match(/(\d[\d,]*)\s*[\[［【]/);
+    if (beforeBracket) return clean(beforeBracket[1]);
+    // 3. 沒有「[」（例如楓幣）：整段剛好只有一個數字才採用
+    const all = text.match(/\d[\d,]*/g) || [];
+    return all.length === 1 ? clean(all[0]) : '';
+}
+
 // 呼叫 PaddleOCR API 解析 canvas
 // 楓幣格式（1,123,456,789）和經驗值格式（:123456789[...]）共用同一解析邏輯
 async function ocrCanvas(canvas) {
@@ -3626,9 +3640,9 @@ async function ocrCanvas(canvas) {
         // 取開頭連續數字（含逗號），去掉逗號後回傳純數字字串
         // 經驗值：:123456789[12.34%] → match "123456789"
         // 楓幣：1,123,456,789 → match "1,123,456,789" → "1123456789"
-        const match = data.text?.match(/^[\d,]+/);
-        console.log('解析數字：', match);
-        return match ? match[0].replace(/,/g, '') : '';
+        const num = extractOcrNumber(data.text);
+        console.log('解析數字：', num);
+        return num;
     } catch (e) {
         // 原因由 tryAutoCalculate 顯示在計時器下方（會一直留著，從遊戲切回來也看得到）
         console.error("截圖解析失敗：", e);
