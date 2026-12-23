@@ -78,9 +78,8 @@ internal sealed class GameWindowForm : Form
     private void FillMax()
     {
         if (Target is not { } t || !Native.IsWindow(t.Handle)) return;
-        var (win, vis, client) = Native.Geometry(t.Handle);
-        if (Native.IsMaximized(t.Handle)) vis = WindowPlan.VisWhenMaximized(win, client);
-        var (w, h) = WindowPlan.MaxClient(vis, client, WorkArea(t.Handle), Ratio);
+        var (win, _, client) = Native.Geometry(t.Handle);
+        var (w, h) = WindowPlan.MaxClient(win, client, WorkArea(t.Handle), Ratio);
         _busy = true; _w.Value = Math.Clamp(w, _w.Minimum, _w.Maximum); _h.Value = Math.Clamp(h, _h.Minimum, _h.Maximum); _busy = false;
     }
 
@@ -113,7 +112,14 @@ internal sealed class GameWindowForm : Form
             if (_before?.Handle != t.Handle) _before = (t.Handle, win, max);
             bool full = wantFull && FullWidth(t.Handle, work, (int)_h.Value, pos);
             if (!full && wantFull) (win, vis, client) = Native.Geometry(t.Handle); // 退回一般視窗了，重新量
-            if (!full) Native.MoveWindow(t.Handle, WindowPlan.Place(win, vis, client, work, (int)_w.Value, (int)_h.Value, pos));
+            if (!full)
+            {
+                Rc Goal() => WindowPlan.Place(win, vis, client, work, (int)_w.Value, (int)_h.Value, pos);
+                bool Done() => Native.Geometry(t.Handle) is var now && now.Client.W == (int)_w.Value && now.Client.H == (int)_h.Value && now.Win == Goal();
+                Native.MoveWindow(t.Handle, Goal());
+                // 剛從最大化變回來時，遊戲可能慢一步又改了大小，重新量再放一次
+                if (!Wait(Done)) { (win, vis, client) = Native.Geometry(t.Handle); Native.MoveWindow(t.Handle, Goal()); Wait(Done); }
+            }
 
             var g = _app.Config.Game;
             (g.Exe, g.Title, g.Ratio, g.Position, g.PlaceTimer) = (t.Exe, t.Title, WindowPlan.Ratios[_ratio.SelectedIndex].Key, pos, _place.Checked);

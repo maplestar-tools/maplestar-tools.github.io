@@ -11,6 +11,7 @@ public static class W {
   [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out R r);
   [DllImport("user32.dll")] public static extern bool GetClientRect(IntPtr h, out R r);
   [DllImport("user32.dll")] public static extern bool IsZoomed(IntPtr h);
+  [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h, int cmd);
 }
 '@
 $fake = @'
@@ -61,5 +62,22 @@ try {
     if ($three -ne $one -or $n2 -ne $n -or $size2 -ne $size) { throw "連續按套用時不穩定" }
     Press $form "還原"; $undo = State; Shot "w2-還原"; Write-Host "還原：$undo"
     if ($undo -ne $before) { throw "沒有還原成原本的樣子" }
+
+    # 套用前是一般視窗或最大化，結果都要一樣。16:9 受高度限制，走一般視窗的方式
+    foreach ($ratio in "32:9", "16:9") {
+        $got = @()
+        foreach ($cmd in 9, 3) {
+            if (!$app.HasExited) { Stop-Process -Id $app.Id -Force; $app.WaitForExit() }
+            Set-Content "$dir\config.json" ('{"Bosses":[{"Name":"A"}],"Game":{"Ratio":"' + $ratio + '","PlaceTimer":false}}')
+            [void][W]::ShowWindow($h, 9); [void][W]::ShowWindow($h, $cmd); Start-Sleep 1
+            $app = Start-Process $Exe -PassThru; $main = $null
+            for ($i = 0; $i -lt 30 -and !$main; $i++) { Start-Sleep 1; $app.Refresh(); if ($app.MainWindowHandle -ne 0) { $main = $AE::FromHandle($app.MainWindowHandle) } }
+            Press $main "調整遊戲視窗"
+            Press (Find $AE::RootElement "Children" "調整遊戲視窗" $app.Id) "套用"
+            $got += State
+        }
+        Write-Host "$ratio 從一般視窗：$($got[0])；從最大化：$($got[1])"
+        if ($got[0] -ne $got[1]) { throw "$ratio 套用前是不是最大化，結果不一樣" }
+    }
 }
 finally { foreach ($p in $app, $game) { if (!$p.HasExited) { Stop-Process -Id $p.Id -Force } } }

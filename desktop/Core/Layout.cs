@@ -50,9 +50,10 @@ public static class WindowPlan
     /// 這個比例在螢幕上能放的最大遊戲畫面（不含標題列與邊框）。
     /// 寬度用滿整個螢幕，左右邊框由 PlaceFullWidth 放到螢幕外；少幾個像素的話，遊戲會把畫面縮小一點點，變得模糊
     /// </summary>
-    public static (int W, int H) MaxClient(Rc vis, Rc client, Rc work, double ratio)
+    public static (int W, int H) MaxClient(Rc win, Rc client, Rc work, double ratio)
     {
-        int maxW = work.W, maxH = work.H - (vis.H - client.H);
+        // 標題列用外框量：最大化時有 8 像素藏在螢幕外，用看得到的外框量會和一般視窗差 8，算出來的大小就不同。2 = 下面的細邊框
+        int maxW = work.W, maxH = work.H - (client.T - win.T) - 2;
         int w = maxW, h = (int)Math.Round(w / ratio);
         if (h > maxH) { h = maxH; w = (int)Math.Round(h * ratio); }
         return (w, h);
@@ -83,12 +84,5 @@ public static class WindowPlan
         int top = work.T - hidden;
         int free = Math.Max(0, work.H - visH), down = position switch { "bottom" => free, "center" => free / 2, _ => 0 };
         return new Rc(win.L, top + down, win.R, top + down + win.H - client.H + clientH);
-    }
-
-    /// <summary>最大化時的外框含有藏在螢幕外的邊，換算成一般視窗看得到的外框，才能算出最大高度</summary>
-    public static Rc VisWhenMaximized(Rc win, Rc client)
-    {
-        int hidden = win.B - client.B; // 四邊藏起來的寬度相同
-        return new Rc(client.L - 1, win.T + hidden, client.R + 1, client.B + 1);
     }
 }
