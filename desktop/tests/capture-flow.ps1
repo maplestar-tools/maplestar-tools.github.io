@@ -76,8 +76,23 @@ document.getElementById('btn-tab-money').click(); const b = document.getElementB
     $got = Js "window.__got || ''"
     Write-Host "網頁收到：$got（應該是 400,300,0,0,255,255）"
     if ($got -ne "400,300,0,0,255,255") { throw "截圖不正確" }
+
+    # 第二次不用框選，要直接收到一樣的圖，而且沒有跳出視窗
+    Js "window.__got = ''; document.getElementById('btn-capture-drops').click(); 0" | Out-Null
+    Start-Sleep 3; Shot "4-直接辨識"
+    $got = Js "window.__got || ''"
+    Write-Host "第二次收到：$got"
+    if ($got -ne "400,300,0,0,255,255") { throw "第二次沒有直接辨識" }
+
+    # 按「重新框選」不會直接送出
+    Js "window.__got = ''; document.getElementById('btn-capture-pick').disabled = false; document.getElementById('btn-capture-pick').click(); 0" | Out-Null
+    Start-Sleep 3; Shot "5-重新框選"
+    if (Js "window.__got || ''") { throw "重新框選不應該直接送出" }
+    [Windows.Forms.SendKeys]::SendWait("{ENTER}"); Start-Sleep 2
+    if ((Js "window.__got || ''") -ne "400,300,0,0,255,255") { throw "重新框選後沒有收到圖" }
+    Write-Host "重新框選：正常"
 }
 finally {
-    Shot "4-結束"
+    Shot "9-結束"
     foreach ($p in $app, $game) { if (!$p.HasExited) { Stop-Process -Id $p.Id -Force } }
 }

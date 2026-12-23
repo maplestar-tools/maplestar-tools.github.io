@@ -15,6 +15,7 @@ internal sealed class MainForm : Form
     private readonly Label _msg = new() { Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleCenter, Text = "載入中…" };
     private bool _ready;
     private CaptureForm? _capture;
+    private bool _shooting; // 正在直接截圖，避免連按
     // 更新提示列：平常不顯示
     private readonly FlowLayoutPanel _upBar = Theme.Flow();
     private readonly Label _upText = Theme.Label("");
@@ -96,7 +97,7 @@ internal sealed class MainForm : Form
             {
                 if (!IsSite(a.Source)) return;
                 string msg; try { msg = a.TryGetWebMessageAsString(); } catch (ArgumentException) { return; }
-                if (msg == "capture-sale") BeginInvoke(ShowCapture); // 等網頁的事件處理完再開視窗
+                if (msg is "capture-sale" or "capture-sale-pick") BeginInvoke(() => _ = Capture(msg == "capture-sale-pick")); // 等網頁的事件處理完再開視窗
             };
             _ready = true;
             core.Navigate(SiteUrl);
@@ -111,16 +112,27 @@ internal sealed class MainForm : Form
         catch (Exception ex) { _msg.Text = "網站無法顯示：" + ex.Message + "\n打王計時等其他功能可以照常使用。"; }
     }
 
-    private void ShowCapture()
+    /// <summary>截銷售畫面交給網頁。框過一次就直接截；pick = 使用者要重新框選</summary>
+    private async Task Capture(bool pick)
     {
         if (_capture is { IsDisposed: false }) { _capture.Activate(); return; }
-        _capture = new CaptureForm(_app, png =>
+        if (_shooting) return;
+        if (!pick)
         {
-            if (IsDisposed || !IsSite(_web.CoreWebView2.Source)) return;
-            _web.CoreWebView2.PostWebMessageAsJson(JsonSerializer.Serialize(new { type = "sale-image", png = Convert.ToBase64String(png) }));
-            Activate();
-        });
+            _shooting = true;
+            byte[]? png;
+            try { png = await CaptureForm.Direct(_app.Config.Game, this); } finally { _shooting = false; }
+            if (IsDisposed) return;
+            if (png != null) { SendImage(png); return; }
+        }
+        _capture = new CaptureForm(_app, png => { SendImage(png); if (!IsDisposed) Activate(); });
         _capture.Show(this);
+    }
+
+    private void SendImage(byte[] png)
+    {
+        if (IsDisposed || !IsSite(_web.CoreWebView2.Source)) return;
+        _web.CoreWebView2.PostWebMessageAsJson(JsonSerializer.Serialize(new { type = "sale-image", png = Convert.ToBase64String(png) }));
     }
 
     private void Reload()

@@ -90,6 +90,7 @@ Eq("反方向拖也可以", Crop.ToPixels(box, 1000, 800), new Rc(100, 200, 300,
 Eq("遊戲變大時照比例", Crop.ToPixels(box, 2000, 1600), new Rc(200, 400, 600, 800));
 Eq("拖到圖外只算圖內", Crop.ToPixels(Crop.FromDrag(-50, -50, 5000, 5000, 1000, 800)!, 1000, 800), new Rc(0, 0, 1000, 800));
 Eq("只點一下不算", Crop.FromDrag(100, 100, 105, 300, 1000, 800) == null, true);
+Eq("等比例放大可以直接截", Crop.SameShape(1000 / 800.0, 2001, 1600), true); Eq("比例變了要重新確認", Crop.SameShape(16 / 9.0, 2100, 900), false); Eq("沒記過比例要確認", Crop.SameShape(0, 1000, 800), false);
 Eq("設定檔的框超出範圍不用", AppConfig.Parse("""{"Game":{"SaleBox":[0.5,0,0.9,1]}}""").Game.SaleBox == null, true);
 Eq("設定檔的框會留著", AppConfig.Parse(new AppConfig { Game = new() { SaleBox = box } }.ToJson()).Game.SaleBox?[2], 0.2);
 

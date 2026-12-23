@@ -12,17 +12,24 @@
         btn.className = 'calc-btn btn-orange';
         btn.textContent = '📷 截遊戲畫面';
         btn.addEventListener('click', () => host.postMessage('capture-sale'));
-        // 兩個按鈕並排，放在原本「貼上銷售截圖」的位置
+        // 框過一次後會直接辨識，要改範圍時按這個
+        const pick = document.createElement('button');
+        pick.id = 'btn-capture-pick';
+        pick.className = 'calc-btn btn-gray';
+        pick.textContent = '重新框選';
+        pick.style.cssText = 'white-space:nowrap;padding-left:10px;padding-right:10px;font-size:13px;';
+        pick.addEventListener('click', () => host.postMessage('capture-sale-pick'));
+        // 按鈕並排，放在原本「貼上銷售截圖」的位置
         const box = document.createElement('div');
-        box.style.cssText = 'display:grid;grid-template-columns:1fr 1fr;gap:8px;';
+        box.style.cssText = 'display:grid;grid-template-columns:1fr auto 1fr;gap:8px;';
         paste.replaceWith(box);
-        box.append(btn, paste);
+        box.append(btn, pick, paste);
         // 沒選王、辨識中不能按，和貼上按鈕一致
-        const sync = () => { btn.disabled = paste.disabled; };
+        const sync = () => { btn.disabled = pick.disabled = paste.disabled; };
         new MutationObserver(sync).observe(paste, { attributes: true, attributeFilter: ['disabled'] });
         sync();
         const desc = box.parentElement?.nextElementSibling;
-        if (desc?.classList.contains('card-desc')) desc.textContent = '先選賣家，在遊戲打開銷售畫面，再按「截遊戲畫面」，物品和售價會自動填好。也可以用 Win + Shift + S 框選後按「貼上銷售截圖」。別人賣的物品再到該列改賣家。';
+        if (desc?.classList.contains('card-desc')) desc.textContent = '先選賣家，在遊戲打開銷售畫面，再按「截遊戲畫面」，物品和售價會自動填好（第一次要先框選範圍）。也可以用 Win + Shift + S 框選後按「貼上銷售截圖」。別人賣的物品再到該列改賣家。';
     };
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', setup); else setup();
 

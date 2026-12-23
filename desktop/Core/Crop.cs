@@ -9,6 +9,9 @@ public static class Crop
     public static bool Valid(double[]? r) =>
         r is { Length: 4 } && r.All(double.IsFinite) && r[0] >= 0 && r[1] >= 0 && r[2] > 0 && r[3] > 0 && r[0] + r[2] <= 1.0001 && r[1] + r[3] <= 1.0001;
 
+    /// <summary>畫面的寬高比和框選時差不多，框的位置才準</summary>
+    public static bool SameShape(double aspect, int w, int h) => w > 0 && h > 0 && aspect > 0 && Math.Abs((double)w / h / aspect - 1) < 0.02;
+
     /// <summary>比例 → 圖上的像素</summary>
     public static Rc ToPixels(double[] r, int w, int h)
     {

@@ -77,23 +77,8 @@ internal sealed class CaptureForm : Form
             else if (Native.IsMinimized(t.Handle)) error = "遊戲縮到最小了。請先打開遊戲視窗，再按「重新截圖」。";
             else
             {
-                // 遊戲沒有回應時截圖會卡住，所以在背景截，最多等 3 秒
-                var shot = Task.Run(() => Native.CaptureWindow(t.Handle));
-                Bitmap? bmp = null;
-                if (await Task.WhenAny(shot, Task.Delay(3000)) == shot) bmp = await shot;
-                else _ = shot.ContinueWith(x => { if (x.Status == TaskStatus.RanToCompletion) x.Result?.Dispose(); });
+                var bmp = await Grab(t.Handle, this);
                 if (IsDisposed) { bmp?.Dispose(); return; }
-                if (bmp == null || Blank(bmp))
-                {
-                    // 有些電腦截不到被擋住的遊戲：先把遊戲切到最上層，從螢幕上截，再切回來
-                    bmp?.Dispose(); bmp = null;
-                    Native.SetForegroundWindow(t.Handle);
-                    await Task.Delay(400);
-                    if (IsDisposed) return;
-                    if (Native.IsForeground(t.Handle)) bmp = Native.CaptureScreen(t.Handle);
-                    Activate();
-                    if (bmp != null && Blank(bmp)) { bmp.Dispose(); bmp = null; }
-                }
                 _img = bmp;
                 if (bmp == null) error = "截不到遊戲畫面。請改用 Win + Shift + S 框選，再按「貼上銷售截圖」。";
             }
@@ -105,6 +90,52 @@ internal sealed class CaptureForm : Form
             // 焦點不要留在選單上，不然滾輪會不小心換掉視窗
             if (!IsDisposed) { ShowState(error); if (ContainsFocus) (_ok.Enabled ? _ok : _again).Focus(); }
         }
+    }
+
+    /// <summary>截一個視窗；截不到回傳 null。back = 需要切換視窗時，截完要切回來的視窗</summary>
+    private static async Task<Bitmap?> Grab(IntPtr h, Form back)
+    {
+        // 遊戲沒有回應時截圖會卡住，所以在背景截，最多等 3 秒
+        var shot = Task.Run(() => Native.CaptureWindow(h));
+        Bitmap? bmp = null;
+        if (await Task.WhenAny(shot, Task.Delay(3000)) == shot) bmp = await shot;
+        else _ = shot.ContinueWith(x => { if (x.Status == TaskStatus.RanToCompletion) x.Result?.Dispose(); });
+        if (bmp != null && !Blank(bmp)) return bmp;
+        bmp?.Dispose();
+        // 有些電腦截不到被擋住的遊戲：先把遊戲切到最上層，從螢幕上截，再切回來
+        Native.SetForegroundWindow(h);
+        await Task.Delay(400);
+        bmp = Native.IsForeground(h) ? Native.CaptureScreen(h) : null;
+        if (!back.IsDisposed) back.Activate();
+        if (bmp != null && Blank(bmp)) { bmp.Dispose(); bmp = null; }
+        return bmp;
+    }
+
+    /// <summary>框過一次之後直接截，不開視窗；需要使用者處理時（找不到遊戲、縮到最小、比例變了、截不到）回傳 null</summary>
+    public static async Task<byte[]?> Direct(GameWindowConfig g, Form back)
+    {
+        if (!Crop.Valid(g.SaleBox)) return null;
+        try
+        {
+            // 要是上次框的那個程式才直接截，避免截到別的視窗
+            if (Native.FindGame(Native.ListWindows(), g) is not { } t || t.Exe != g.Exe || (t.Exe == "" && t.Title != g.Title) || Native.IsMinimized(t.Handle)) return null;
+            var c = Native.Geometry(t.Handle).Client;
+            if (!Crop.SameShape(g.SaleAspect, c.W, c.H)) return null;
+            using var img = await Grab(t.Handle, back);
+            return img == null ? null : Cut(img, g.SaleBox!);
+        }
+        catch (Exception) { return null; } // 改開框選視窗，由那邊顯示原因
+    }
+
+    /// <summary>剪下框起來的部分，存成 PNG</summary>
+    private static byte[]? Cut(Bitmap img, double[] box)
+    {
+        var r = Crop.ToPixels(box, img.Width, img.Height);
+        if (r.W < 1 || r.H < 1) return null;
+        using var part = img.Clone(new Rectangle(r.L, r.T, r.W, r.H), PixelFormat.Format24bppRgb);
+        using var ms = new MemoryStream();
+        part.Save(ms, ImageFormat.Png);
+        return ms.ToArray();
     }
 
     /// <summary>整張同一個顏色（多半是全黑），代表沒截到</summary>
@@ -119,7 +150,7 @@ internal sealed class CaptureForm : Form
     private void ShowState(string? text = null)
     {
         _ok.Enabled = !_busy && _img != null && _box != null; _again.Enabled = !_busy;
-        _msg.Text = text ?? (_box == null ? "用滑鼠框住銷售畫面，要包含物品名稱、銷售完畢和價格。" : "範圍正確就按「辨識」（Enter）；不對的話直接重新框選。範圍會記住。");
+        _msg.Text = text ?? (_box == null ? "用滑鼠框住銷售畫面，要包含物品名稱、銷售完畢和價格。" : "範圍正確就按「辨識」（Enter）；不對的話直接重新框選。範圍會記住，之後不會再跳出這個視窗。");
         _view.Invalidate();
     }
 
@@ -150,15 +181,11 @@ internal sealed class CaptureForm : Form
     private void Send()
     {
         if (_busy || _img == null || _box == null || Target is not { } t) return;
-        var r = Crop.ToPixels(_box, _img.Width, _img.Height);
-        if (r.W < 1 || r.H < 1) return;
-        using var part = _img.Clone(new Rectangle(r.L, r.T, r.W, r.H), PixelFormat.Format24bppRgb);
-        using var ms = new MemoryStream();
-        part.Save(ms, ImageFormat.Png);
+        if (Cut(_img, _box) is not { } png) return;
         var g = _app.Config.Game;
-        (g.Exe, g.Title, g.SaleBox) = (t.Exe, t.Title, _box);
+        (g.Exe, g.Title, g.SaleBox, g.SaleAspect) = (t.Exe, t.Title, _box, (double)_img.Width / _img.Height);
         _app.SaveSoon();
         Close();
-        _send(ms.ToArray());
+        _send(png);
     }
 }
