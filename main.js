@@ -1436,6 +1436,13 @@ function onPasteDropsShortcut(e) {
     importDropsFromImage(file);
 }
 
+// 辨識服務的錯誤 → 給使用者看的說明（quota exceeded、OCR timeout 是 Worker 回傳的固定文字）
+function getOcrErrorText(error) {
+    if (error === 'quota exceeded') return '辨識次數已用完，請稍後再試，或手動新增。';
+    if (error === 'OCR timeout')    return '辨識逾時，請再試一次，或手動新增。';
+    return '辨識服務暫時無法使用，請手動新增。';
+}
+
 async function importDropsFromImage(blob) {
     if (pasteBusy) return;
     const btn = document.getElementById('btn-paste-drops');
@@ -1450,6 +1457,7 @@ async function importDropsFromImage(blob) {
         canvas.height = bitmap.height;
         canvas.getContext('2d').drawImage(bitmap, 0, 0);
         const data  = await requestOcr(canvas);
+        if (typeof data.text !== 'string') throw new Error(data.error || 'no text'); // 服務出錯時沒有 text，不要當成「找不到物品」
         const sales = parseSaleText(data.text);
         if (sales.length === 0) {
             console.log('銷售截圖辨識結果：', data);
@@ -1459,7 +1467,7 @@ async function importDropsFromImage(blob) {
         addSoldDrops(sales);
     } catch (e) {
         console.error("銷售截圖辨識失敗：", e);
-        alert('❌ 辨識失敗，請再試一次，或手動新增。');
+        alert('❌ ' + getOcrErrorText(e.message));
     } finally {
         pasteBusy = false;
         btn.innerText = btnText;
