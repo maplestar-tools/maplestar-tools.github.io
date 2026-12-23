@@ -1,0 +1,85 @@
+// 核心邏輯的測試：dotnet run --project desktop/tests
+using MapleToolbox.Core;
+
+int fail = 0, total = 0;
+void Eq<T>(string name, T got, T want)
+{
+    total++;
+    if (EqualityComparer<T>.Default.Equals(got, want)) return;
+    fail++; Console.WriteLine($"✗ {name}：得到 {got}，應該是 {want}");
+}
+
+// ----- 倒數 -----
+var c = new TimerCard(new Skill { Name = "反盾", Value = 80 });
+Eq("一開始 READY", c.Running, false);
+c.Click(100); Eq("點一下開始", c.DisplaySeconds(100), 80);
+Eq("過 0.5 秒仍顯示 80", c.DisplaySeconds(100.5), 80);
+c.Click(110); Eq("倒數中點一下不重來", c.DisplaySeconds(110), 70);
+c.Hotkey(110); Eq("快捷鍵預設不重來", c.DisplaySeconds(110), 70);
+c.Restart(110); Eq("點兩下重來", c.DisplaySeconds(110), 80);
+Eq("還沒到不念", c.Tick(184.9, 5), null);
+Eq("剩 5 秒念", c.Tick(185, 5), "反盾快好了");
+Eq("只念一次", c.Tick(186, 5), null);
+c.Tick(190, 5); Eq("結束回到 READY", c.Running, false);
+c.Skill.KeyRestart = true; c.Click(200); c.Hotkey(230); Eq("勾選後快捷鍵會重來", c.DisplaySeconds(230), 80);
+c.Reset(); Eq("重置", c.Running, false);
+
+var v = new TimerCard(new Skill { Name = "短", Value = 3 });
+v.Click(0); Eq("比提前秒數短：不會一開始就念", v.Tick(0.1, 5), null); Eq("改成結束時念", v.Tick(3, 5), "短好了");
+var v2 = new TimerCard(new Skill { Name = "A", Value = 60, VoiceText = "小心", VoiceLead = 10 });
+v2.Click(0); Eq("個別提前秒數與內容", v2.Tick(50, 5), "小心");
+var v3 = new TimerCard(new Skill { Name = "A", Value = 60, Voice = false });
+v3.Click(0); Eq("關閉語音", v3.Tick(60, 5), null);
+
+var l = new TimerCard(new Skill { Name = "巡迴", Value = 30, Loop = true });
+l.Click(0); l.Tick(30.02, 0); Eq("巡迴接續不漂移", Math.Round(l.Remaining(30.02), 2), 29.98);
+l.Tick(500, 0); Eq("落後太多從現在開始", l.DisplaySeconds(500), 30);
+Eq("巡迴下一輪會再念", l.Tick(525, 5), "巡迴快好了");
+
+var n = new TimerCard(new Skill { Name = "豬魔", Type = "counter", Value = 3 });
+n.Click(0); n.Click(0); Eq("計次", n.Count, 2); Eq("還沒滿", n.Full, false);
+n.Hotkey(0); Eq("滿了", n.Full, true); n.Click(0); Eq("滿了再點從 1 開始", n.Count, 1);
+
+// ----- 排版 -----
+var (cards, h) = CardLayout.Arrange(8, 1000);
+Eq("寬的一排", cards.Select(b => b.Y).Distinct().Count(), 1);
+Eq("左右置中", Math.Abs(cards[0].X - (1000 - cards[7].Right)) < .01, true);
+var (c2, h2) = CardLayout.Arrange(8, 440);
+Eq("窄的兩排", c2.Select(b => b.Y).Distinct().Count(), 2); Eq("兩排比較高", h2 > h, true);
+Eq("不超出範圍", c2.All(b => b.X >= 0 && b.Right <= 440 && b.Bottom <= h2), true);
+Eq("最窄一欄", CardLayout.Arrange(3, CardLayout.MinWidth).Cards.All(b => b.X >= 0 && b.Right <= CardLayout.MinWidth), true);
+Eq("沒有卡片也有高度", CardLayout.Arrange(0, 300).Height > 100, true);
+
+// ----- 遊戲視窗（1920×1080，工作列 48，Windows 11 的隱形邊 7） -----
+var work = new Rc(0, 0, 1920, 1032);
+var win = new Rc(100, 100, 1396, 859); var vis = new Rc(107, 100, 1389, 852); var client = new Rc(108, 131, 1388, 851);
+var (mw, mh) = WindowPlan.MaxClient(vis, client, work, 21 / 9.0);
+Eq("最寬", mw, 1918); Eq("高度照比例", mh, 822);
+var p = WindowPlan.Place(win, vis, client, work, mw, mh, "top");
+Eq("看得到的左邊貼齊", p.L + 7, 0); Eq("看得到的右邊貼齊", p.R - 7, 1920); Eq("置頂", p.T, 0);
+Eq("下方留給計時的高度", work.B - (p.B - 7), 1032 - 854);
+Eq("計時一排放得下", 1032 - 854 >= CardLayout.Arrange(8, 1000).Height, true);
+Eq("置底貼齊工作列", WindowPlan.Place(win, vis, client, work, mw, mh, "bottom").B - 7, 1032);
+var wide = WindowPlan.MaxClient(vis, client, new Rc(0, 0, 3440, 1392), 16 / 9.0);
+Eq("帶魚螢幕以高度為準", wide.H, 1360); Eq("寬度跟著縮", wide.W, 2418);
+
+// ----- 設定檔 -----
+var cfg = AppConfig.CreateDefault();
+var back = AppConfig.Parse(cfg.ToJson());
+Eq("存檔再讀回相同", back.ToJson(), cfg.ToJson());
+Eq("預設顯示 角色2＋女皇6", cfg.VisibleSkills().Count(), 8);
+var q = cfg.Current!.Skills;
+cfg.AssignKey(q[0], 112); Eq("同一隻王重複會清掉舊的", cfg.AssignKey(q[1], 112).Single(), q[0]);
+var other = cfg.Bosses[0].Skills[0];
+Eq("不同王可以用同一個鍵", cfg.AssignKey(other, 112).Count, 0); Eq("女皇的沒被動到", q[1].Key, 112);
+Eq("角色技能會清掉所有王的", cfg.AssignKey(cfg.Player[0], 112).Count, 2);
+var bad = AppConfig.Parse("""{"Zoom":99,"BgAlpha":-5,"Bosses":[{"Name":"A","Skills":[{"Id":"x","Value":0},{"Id":"x","Type":"?","Key":999}]},null,{"Name":"A"}],"Player":null,"Ruler":null,"CurrentBoss":"沒有"}""");
+Eq("縮放限制", bad.Zoom, 2.5); Eq("透明度限制", bad.BgAlpha, 0); Eq("重複的王去掉", bad.Bosses.Count, 1);
+Eq("秒數至少 1", bad.Bosses[0].Skills[0].Value, 1); Eq("重複 id 重新產生", bad.Bosses[0].Skills.Select(s => s.Id).Distinct().Count(), 2);
+Eq("目前的王改成存在的", bad.CurrentBoss, "A");
+bool threw = false; try { AppConfig.Parse("不是設定檔"); } catch (System.Text.Json.JsonException) { threw = true; } Eq("壞檔會丟例外", threw, true);
+var mine = AppConfig.CreateDefault(); mine.TimerX = 5; mine.Game.Exe = "game.exe"; bad.TimerX = 999;
+mine.ImportFrom(bad); Eq("匯入保留自己的位置", mine.TimerX, 5); Eq("匯入保留遊戲視窗", mine.Game.Exe, "game.exe"); Eq("匯入技能", mine.Bosses.Count, 1);
+
+Console.WriteLine(fail == 0 ? $"全部通過（{total} 項）" : $"{fail}/{total} 項失敗");
+return fail;

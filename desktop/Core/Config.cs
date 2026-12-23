@@ -1,0 +1,186 @@
+using System.Text.Json;
+
+namespace MapleToolbox.Core;
+
+// ===== 使用者設定（存在 %AppData%\MapleToolbox\config.json） =====
+
+/// <summary>一張技能卡。Type：timer = 倒數、counter = 計次</summary>
+public class Skill
+{
+    public string Id { get; set; } = Guid.NewGuid().ToString("N");
+    public string Name { get; set; } = "";
+    public string Type { get; set; } = "timer";
+    public int Value { get; set; } = 60;          // 倒數的秒數，或計次的目標次數
+    public int Key { get; set; }                  // 快捷鍵（Windows 虛擬鍵碼，0 = 沒有）
+    public bool KeyRestart { get; set; }          // 倒數中再按快捷鍵：重新倒數
+    public bool Loop { get; set; }                // 倒數結束自動重新開始
+    public bool Hidden { get; set; }
+    public bool Voice { get; set; } = true;
+    public string VoiceText { get; set; } = "";   // 空白 = 用技能名稱
+    public int? VoiceLead { get; set; }           // 提前幾秒念；null = 用共用設定
+
+    public bool IsCounter => Type == "counter";
+}
+
+public class Boss
+{
+    public string Name { get; set; } = "";
+    public List<Skill> Skills { get; set; } = [];
+}
+
+public class RulerConfig
+{
+    public int? X { get; set; }
+    public int? Y { get; set; }
+    public int Width { get; set; } = 620;
+    public int BaseAlpha { get; set; } = 35;      // 底色不透明度 %
+    public string Color { get; set; } = "#FFD21F"; // 標記的顏色
+    public List<int> Marks { get; set; } = [];    // 已標記的刻度（0～40，每格 2.5%）
+}
+
+public class GameWindowConfig
+{
+    public string Exe { get; set; } = "";
+    public string Title { get; set; } = "";
+    public string Ratio { get; set; } = "21:9";
+    public string Position { get; set; } = "top"; // top / center / bottom
+    public bool PlaceTimer { get; set; } = true;  // 套用後把計時放到遊戲下方
+}
+
+public class AppConfig
+{
+    public int Version { get; set; } = 1;
+    public List<Boss> Bosses { get; set; } = [];
+    public List<Skill> Player { get; set; } = []; // 角色技能：每隻王都顯示，排在最前面
+    public string CurrentBoss { get; set; } = "";
+    public bool ShowPlayer { get; set; } = true;
+
+    public int? TimerX { get; set; }
+    public int? TimerY { get; set; }
+    public int TimerWidth { get; set; } = 880;    // 縮放 100% 時的寬度
+    public double Zoom { get; set; } = 1.0;
+    public int BgAlpha { get; set; } = 45;        // 背景不透明度 %
+    public int CardAlpha { get; set; } = 95;      // 卡片不透明度 %
+
+    public bool HotkeysOn { get; set; } = true;
+    public bool VoiceOn { get; set; } = true;
+    public int VoiceLead { get; set; } = 5;
+    public string VoiceId { get; set; } = "";
+    public int VoiceRate { get; set; } = 2;       // -10～10
+
+    public RulerConfig Ruler { get; set; } = new();
+    public GameWindowConfig Game { get; set; } = new();
+
+    // ----- 預設值 -----
+    // 王與技能的初始資料來自 MapleStarTool（MIT 授權，見 THIRD_PARTY.md），秒數請自行核對
+    public static AppConfig CreateDefault()
+    {
+        static Skill T(string name, int sec) => new() { Name = name, Value = sec };
+        static Skill C(string name, int count) => new() { Name = name, Type = "counter", Value = count };
+        return new AppConfig
+        {
+            CurrentBoss = "女皇",
+            Bosses =
+            [
+                new() { Name = "普通/混沌炎魔", Skills = [T("魔法無效化", 30), T("物理無效化", 30), T("誘惑", 90)] },
+                new() { Name = "凡雷恩", Skills = [C("召喚豬魔", 7), T("反盾", 60), T("鎖潛", 90), T("傳送", 90)] },
+                new() { Name = "普通/混沌龍王", Skills = [T("魔法無效化", 40), T("物理無效化", 40)] },
+                new() { Name = "阿卡伊農", Skills = [T("尾段全圖殺", 70), T("鎖潛", 90)] },
+                new() { Name = "皮卡啾", Skills = [T("反盾", 45)] },
+                new() { Name = "女皇", Skills = [T("反盾", 80), T("變豬", 60), T("鎖潛", 90), T("活屍", 60), T("傳送", 90), T("米哈逸反盾", 70)] },
+                new() { Name = "希拉", Skills = [T("反盾", 80)] },
+            ],
+            Player = [T("魔法消除", 80), T("藥水CD", 30)],
+        };
+    }
+
+    // ----- 目前的王 -----
+    public Boss? Current => Bosses.FirstOrDefault(b => b.Name == CurrentBoss) ?? Bosses.FirstOrDefault();
+
+    /// <summary>畫面上要顯示的卡片：角色技能在前，再接目前這隻王的技能</summary>
+    public IEnumerable<Skill> VisibleSkills() =>
+        (ShowPlayer ? Player : []).Concat(Current?.Skills ?? []).Where(s => !s.Hidden);
+
+    /// <summary>設定快捷鍵；同時會出現在畫面上的技能不能重複，重複的舊設定會清掉。回傳被清掉的技能</summary>
+    public List<Skill> AssignKey(Skill skill, int key)
+    {
+        skill.Key = key;
+        if (key == 0) return [];
+        // 角色技能和每隻王都會同時出現；王的技能只和同一隻王、角色技能衝突
+        var scope = Player.Contains(skill)
+            ? Player.Concat(Bosses.SelectMany(b => b.Skills))
+            : Player.Concat(Bosses.FirstOrDefault(b => b.Skills.Contains(skill))?.Skills ?? []);
+        var cleared = scope.Where(s => s != skill && s.Key == key).ToList();
+        cleared.ForEach(s => s.Key = 0);
+        return cleared;
+    }
+
+    // ----- 讀寫 -----
+    private static readonly JsonSerializerOptions Json = new()
+    {
+        WriteIndented = true,
+        Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
+        PropertyNameCaseInsensitive = true,
+    };
+
+    public string ToJson() => JsonSerializer.Serialize(this, Json);
+
+    /// <summary>讀取設定內容；格式不對會丟出例外</summary>
+    public static AppConfig Parse(string json)
+    {
+        var cfg = JsonSerializer.Deserialize<AppConfig>(json, Json) ?? throw new JsonException("空的設定檔");
+        cfg.Normalize();
+        return cfg;
+    }
+
+    /// <summary>檔案可能被手動改過或來自別人，把缺少或超出範圍的值整理好</summary>
+    public void Normalize()
+    {
+        Bosses = (Bosses ?? []).Where(b => b != null && !string.IsNullOrWhiteSpace(b.Name)).GroupBy(b => b.Name.Trim()).Select(g => g.First()).ToList();
+        Player ??= [];
+        Ruler ??= new();
+        Game ??= new();
+        var ids = new HashSet<string>();
+        foreach (var b in Bosses) { b.Name = b.Name.Trim(); b.Skills = Clean(b.Skills, ids); }
+        Player = Clean(Player, ids);
+        if (Bosses.All(b => b.Name != CurrentBoss)) CurrentBoss = Bosses.FirstOrDefault()?.Name ?? "";
+        Zoom = double.IsFinite(Zoom) ? Math.Clamp(Zoom, 0.5, 2.5) : 1;
+        TimerWidth = Math.Clamp(TimerWidth, 120, 6000);
+        BgAlpha = Math.Clamp(BgAlpha, 0, 100);
+        CardAlpha = Math.Clamp(CardAlpha, 30, 100);
+        VoiceLead = Math.Clamp(VoiceLead, 0, 60);
+        VoiceRate = Math.Clamp(VoiceRate, -10, 10);
+        VoiceId ??= "";
+        Ruler.Width = Math.Clamp(Ruler.Width, 200, 6000);
+        Ruler.BaseAlpha = Math.Clamp(Ruler.BaseAlpha, 1, 100);
+        Ruler.Marks = (Ruler.Marks ?? []).Where(m => m is >= 0 and <= 40).Distinct().ToList();
+        Ruler.Color ??= "#FFD21F";
+        Game.Exe ??= ""; Game.Title ??= ""; Game.Ratio ??= "21:9"; Game.Position ??= "top";
+    }
+
+    private static List<Skill> Clean(List<Skill>? list, HashSet<string> ids)
+    {
+        var result = (list ?? []).Where(s => s != null).ToList();
+        foreach (var s in result)
+        {
+            if (string.IsNullOrEmpty(s.Id) || !ids.Add(s.Id)) { s.Id = Guid.NewGuid().ToString("N"); ids.Add(s.Id); }
+            s.Name ??= "";
+            s.VoiceText ??= "";
+            if (s.Type != "counter") s.Type = "timer";
+            s.Value = Math.Clamp(s.Value, 1, 3600);
+            if (s.VoiceLead is { } lead) s.VoiceLead = Math.Clamp(lead, 0, 3600);
+            if (s.Key is < 0 or > 255) s.Key = 0;
+        }
+        return result;
+    }
+
+    /// <summary>匯入別人的設定：技能、語音、外觀照檔案；視窗位置和遊戲視窗保留自己的（每台電腦螢幕不同）</summary>
+    public void ImportFrom(AppConfig other)
+    {
+        Bosses = other.Bosses; Player = other.Player; CurrentBoss = other.CurrentBoss; ShowPlayer = other.ShowPlayer;
+        Zoom = other.Zoom; BgAlpha = other.BgAlpha; CardAlpha = other.CardAlpha;
+        HotkeysOn = other.HotkeysOn; VoiceOn = other.VoiceOn; VoiceLead = other.VoiceLead; VoiceRate = other.VoiceRate;
+        Ruler.BaseAlpha = other.Ruler.BaseAlpha; Ruler.Color = other.Ruler.Color; Ruler.Marks = other.Ruler.Marks;
+        Normalize();
+    }
+}

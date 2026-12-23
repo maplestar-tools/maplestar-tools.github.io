@@ -8,6 +8,7 @@
 - `main.js`：所有功能邏輯，用「// ==== 區塊註解」分區
 - `style.css`：樣式
 - `timer-worker.js`：經驗計算的計時器，在獨立執行緒跑
+- `desktop/`：Windows 桌面版（C# WinForms），見「桌面版」
 - `CLAUDE.md`：Claude 開新對話時自動讀取，會載入這份說明
 
 ## 資料存放
@@ -36,6 +37,14 @@
 ## 管理員設定：改名
 - 掉落物以名稱識別，存在各王的 `bossItemMap`；同一個物品改名、合併、刪除會套用到所有會掉的王，`itemAliases` 也跟著改
 - 舊紀錄保留當時的王、掉落物、額外花費名稱，不回頭改；開啟時選單仍列出舊名稱
+
+## 桌面版（`desktop/`）
+- 主視窗用 WebView2 顯示線上的網站，分紅等功能不重寫；打王計時、血條刻度、調整遊戲視窗是程式自己畫的視窗，不用網路
+- `Core/`：設定、計時、排版、視窗位置的計算，不碰畫面，可以單獨測試；`Ui/`：各個視窗
+- 設定只存在自己的電腦：`%AppData%\MapleToolbox\config.json`
+- 只讀取「有設定成快捷鍵的鍵」有沒有按下，不攔截、不送出按鍵，也不讀取遊戲資料
+- 測試：`dotnet run --project desktop/tests`
+- 產生 exe：`dotnet publish desktop/MapleToolbox.csproj -c Release -o desktop/publish -p:PublishSingleFile=true`
 
 ## 裝備計算
 ### 公式（`main.js` 的「計算核心」）
