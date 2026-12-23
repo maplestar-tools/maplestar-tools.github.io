@@ -50,6 +50,13 @@ internal abstract class OverlayForm : Form
     protected override void OnPaint(PaintEventArgs e) { }
     protected override void OnPaintBackground(PaintEventArgs e) { }
 
+    protected void Popup(ContextMenuStrip m)
+    {
+        Native.SetForegroundWindow(Handle); // 讓點選單以外的地方時選單會關掉
+        m.Closed += (_, _) => { if (IsHandleCreated) BeginInvoke(m.Dispose); };
+        m.Show(Cursor.Position);
+    }
+
     /// <summary>上次的位置還在某個螢幕上才沿用（例如拔掉第二個螢幕），否則放回主螢幕</summary>
     protected static Point KeepOnScreen(int? x, int? y, Size size, Func<Rectangle, Point> fallback)
     {

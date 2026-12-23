@@ -231,13 +231,6 @@ internal sealed class TimerForm : OverlayForm
     private void SavePlace() { Cfg.TimerX = Left; Cfg.TimerY = Top; _app.SaveSoon(); }
 
     // ----- 選單 -----
-    private void Popup(ContextMenuStrip m)
-    {
-        Native.SetForegroundWindow(Handle); // 讓點選單以外的地方時選單會關掉
-        m.Closed += (_, _) => BeginInvoke(m.Dispose);
-        m.Show(Cursor.Position);
-    }
-
     private void ShowBossMenu()
     {
         var m = new ContextMenuStrip();

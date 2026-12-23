@@ -299,6 +299,7 @@ internal sealed class SettingsForm : Form
         var f = Theme.Flow(); f.Margin = new Padding(0, 12, 0, 0);
         f.Controls.AddRange([Theme.Button("開啟／關閉刻度", _app.ToggleRuler, true), Theme.Button("清除標記", () => { Cfg.Ruler.Marks.Clear(); _app.ConfigChanged(this); })]);
         Wide(t, f);
+        Wide(t, Theme.Label("拖曳刻度可以移動，拖左右兩端可以改長度，按右鍵可以關閉。"));
     }
 
     /// <summary>按鈕本身就是目前的顏色</summary>
