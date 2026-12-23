@@ -243,6 +243,14 @@ window.addEventListener('DOMContentLoaded', async () => {
     }
 });
 
+// 點視窗外面關閉：按下和放開都在外面才算，避免反白文字時滑鼠拖到外面放開就關掉
+function closeOnBackdropClick(id, close) {
+    const overlay = document.getElementById(id);
+    let downOutside = false;
+    overlay.addEventListener('mousedown', (e) => { downOutside = e.target === overlay; });
+    overlay.addEventListener('click', (e) => { if (downOutside && e.target === overlay) close(); });
+}
+
 // ==========================================================================
 // 🎯 事件綁定
 // ==========================================================================
@@ -423,9 +431,7 @@ function bindEvents() {
     // 管理員設定 Modal
     document.getElementById('btn-admin-panel')?.addEventListener('click', openAdminPanel);
     document.getElementById('btn-close-admin-panel')?.addEventListener('click', closeAdminPanel);
-    document.getElementById('modal-admin-panel')?.addEventListener('click', (e) => {
-        if (e.target === e.currentTarget) closeAdminPanel();
-    });
+    closeOnBackdropClick('modal-admin-panel', closeAdminPanel);
     document.getElementById('btn-add-admin')?.addEventListener('click', addAdminKeycode);
     document.getElementById('modal-boss-filter')?.addEventListener('change', renderModalItemList);
     // 勾選掉落物視窗（一隻王一次勾選多個物品）
@@ -434,13 +440,13 @@ function bindEvents() {
     document.getElementById('pick-drops-list').addEventListener('change', updatePickDropsCount);
     document.getElementById('btn-pick-drops-save').addEventListener('click', savePickDropsModal);
     document.getElementById('btn-pick-drops-cancel').addEventListener('click', closePickDropsModal);
-    document.getElementById('modal-pick-drops').addEventListener('click', (e) => { if (e.target.id === 'modal-pick-drops') closePickDropsModal(); });
+    closeOnBackdropClick('modal-pick-drops', closePickDropsModal);
     // 新增／修改掉落物視窗
     document.getElementById('btn-drop-item-new').addEventListener('click', () => openDropItemModal());
     document.getElementById('btn-drop-item-all').addEventListener('click', toggleAllDropItemBosses);
     document.getElementById('btn-drop-item-save').addEventListener('click', saveDropItemModal);
     document.getElementById('btn-drop-item-cancel').addEventListener('click', closeDropItemModal);
-    document.getElementById('modal-drop-item').addEventListener('click', (e) => { if (e.target.id === 'modal-drop-item') closeDropItemModal(); });
+    closeOnBackdropClick('modal-drop-item', closeDropItemModal);
 
     // 管理員 Modal 分頁切換
     document.querySelectorAll('.admin-tab-btn').forEach(btn => {
@@ -488,9 +494,7 @@ function bindEvents() {
     });
     document.getElementById('btn-ratio-modal-save').addEventListener('click', saveRatioModal);
     document.getElementById('btn-ratio-modal-cancel').addEventListener('click', closeRatioModal);
-    document.getElementById('modal-ratio-item').addEventListener('click', (e) => {
-        if (e.target === e.currentTarget) closeRatioModal();
-    });
+    closeOnBackdropClick('modal-ratio-item', closeRatioModal);
     ['ratio-modal-name', 'ratio-modal-coins'].forEach(id => {
         document.getElementById(id).addEventListener('keydown', (e) => {
             if (e.key === 'Enter') saveRatioModal();
