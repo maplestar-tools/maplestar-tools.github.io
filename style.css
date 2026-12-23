@@ -915,9 +915,10 @@ h1 {
    ========================================================================== */
 .modal-list-item .modal-item-drag { flex: none; color: #aaa; }
 .modal-list-item .modal-item-bosses { flex: none; max-width: 40%; color: #888; font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-#drop-item-bosses { display: grid; grid-template-columns: 1fr 1fr; gap: 2px 12px; max-height: 40vh; overflow-y: auto; background: #252525; border-radius: 8px; padding: 8px 12px; }
-#drop-item-bosses label { display: flex; align-items: center; gap: 8px; padding: 6px 0; font-size: 13px; cursor: pointer; }
+.modal-check-grid { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 2px 12px; max-height: 40vh; overflow-y: auto; background: #252525; border-radius: 8px; padding: 8px 12px; }
+.modal-check-grid label { display: flex; align-items: center; gap: 8px; padding: 6px 0; font-size: 13px; cursor: pointer; }
 /* 清單的 ✏️ 按鈕、拖曳圖示（王、掉落物、額外花費共用） */
 .modal-list-item .edit-btn { width: 32px; height: 32px; min-width: 32px; padding: 0; background: #2d2d2d; border: 1px solid #555; border-radius: 6px; cursor: pointer; font-size: 13px; }
 .modal-list-item .edit-btn:hover { background: #3a3a3a; }
 .modal-list-item[draggable="true"] > span:first-child { flex: none; }
+.modal-check-grid input { flex: none; }

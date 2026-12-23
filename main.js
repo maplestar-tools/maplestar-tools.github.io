@@ -428,6 +428,13 @@ function bindEvents() {
     });
     document.getElementById('btn-add-admin')?.addEventListener('click', addAdminKeycode);
     document.getElementById('modal-boss-filter')?.addEventListener('change', renderModalItemList);
+    // 勾選掉落物視窗（一隻王一次勾選多個物品）
+    document.getElementById('btn-pick-drops').addEventListener('click', openPickDropsModal);
+    document.getElementById('pick-drops-copy').addEventListener('change', copyDropsFromBoss);
+    document.getElementById('pick-drops-list').addEventListener('change', updatePickDropsCount);
+    document.getElementById('btn-pick-drops-save').addEventListener('click', savePickDropsModal);
+    document.getElementById('btn-pick-drops-cancel').addEventListener('click', closePickDropsModal);
+    document.getElementById('modal-pick-drops').addEventListener('click', (e) => { if (e.target.id === 'modal-pick-drops') closePickDropsModal(); });
     // 新增／修改掉落物視窗
     document.getElementById('btn-drop-item-new').addEventListener('click', () => openDropItemModal());
     document.getElementById('btn-drop-item-all').addEventListener('click', toggleAllDropItemBosses);
@@ -2620,6 +2627,7 @@ function renderModalItemList() {
     const el   = document.getElementById('modal-item-list');
     const boss = document.getElementById('modal-boss-filter')?.value;
     if (!el) return;
+    document.getElementById('btn-pick-drops').style.display = boss && boss !== ALL_BOSSES ? '' : 'none'; // 選了某隻王才能勾選
     if (!boss) { el.innerHTML = '<div style="color:#666;font-size:13px;">請先選擇王</div>'; return; }
     const isAll = boss === ALL_BOSSES;
     const items = isAll ? getAllDropItems() : (bossItemMap[boss] || []);
@@ -2660,6 +2668,64 @@ function renderModalItemList() {
             showToast('✅ 排序已儲存');
         });
     });
+}
+
+// ----- 勾選掉落物視窗：選一隻王，一次勾選多個物品 -----
+let pickDropsBoss  = '';  // 正在設定的王
+let pickDropsOrder = [];  // 從其他王複製來的物品，加入時照那隻王的順序排
+
+function openPickDropsModal() {
+    if (!isAdmin) return;
+    pickDropsBoss  = document.getElementById('modal-boss-filter').value;
+    pickDropsOrder = [];
+    const own    = bossItemMap[pickDropsBoss] || [];
+    const others = getAllDropItems().filter(item => !own.includes(item));
+    document.getElementById('pick-drops-title').innerText = `${pickDropsBoss} 的掉落物`;
+    document.getElementById('pick-drops-copy').innerHTML = '<option value="">— 複製其他王的掉落物 —</option>'
+        + bossList.filter(b => b !== pickDropsBoss && bossItemMap[b]?.length > 0).map(b => `<option value="${escapeHtml(b)}">${escapeHtml(b)}</option>`).join('');
+    // 已經有的排前面並先打勾
+    document.getElementById('pick-drops-list').innerHTML = [...own, ...others].map(item => `
+        <label><input type="checkbox" data-item="${escapeHtml(item)}" ${own.includes(item) ? 'checked' : ''}> ${escapeHtml(item)}</label>
+    `).join('') || '<div style="color:#666;font-size:13px;">尚無掉落物，請先按「+ 新增物品」</div>';
+    updatePickDropsCount();
+    document.getElementById('modal-pick-drops').classList.add('active');
+}
+
+function closePickDropsModal() { document.getElementById('modal-pick-drops').classList.remove('active'); }
+
+function getPickedDrops() {
+    return [...document.querySelectorAll('#pick-drops-list input:checked')].map(c => c.dataset.item);
+}
+
+function updatePickDropsCount() {
+    document.getElementById('pick-drops-count').innerText = `已勾選 ${getPickedDrops().length} 個`;
+}
+
+// 把其他王的掉落物也勾起來（原本勾選的保留）
+function copyDropsFromBoss(e) {
+    const items = bossItemMap[e.target.value] || [];
+    document.querySelectorAll('#pick-drops-list input').forEach(c => { if (items.includes(c.dataset.item)) c.checked = true; });
+    pickDropsOrder = [...pickDropsOrder, ...items];
+    e.target.value = '';
+    updatePickDropsCount();
+}
+
+async function savePickDropsModal() {
+    if (!isAdmin) return;
+    if (!bossList.includes(pickDropsBoss)) { alert(`「${pickDropsBoss}」已改名或刪除，請重新開啟！`); closePickDropsModal(); return; }
+    const picked = getPickedDrops();
+    const own    = bossItemMap[pickDropsBoss] || [];
+    // 原本的順序不變，新勾選的接在最後面
+    const order  = [...new Set([...own, ...pickDropsOrder, ...picked])];
+    // 取消勾選後，沒有任何王會掉的物品等於刪除，先確認
+    const gone   = own.filter(item => !picked.includes(item) && getItemBosses(item).length === 1);
+    if (gone.length > 0 && !confirm(`只有「${pickDropsBoss}」會掉以下物品，取消勾選後就會刪除：\n${gone.join('、')}\n\n確定要儲存嗎？`)) return;
+    bossItemMap[pickDropsBoss] = order.filter(item => picked.includes(item));
+    if (!(await saveSharedLists())) return;
+    closePickDropsModal();
+    renderAllDropItemSelects();
+    renderModalItemList();
+    showToast(`✅ 已儲存「${pickDropsBoss}」的掉落物`);
 }
 
 // ----- 新增／修改掉落物視窗 -----
