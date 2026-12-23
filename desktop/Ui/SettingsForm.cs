@@ -5,7 +5,7 @@ namespace MapleToolbox.Ui;
 /// <summary>所有設定都在這裡，用分頁分開。改了馬上生效並自動存檔</summary>
 internal sealed class SettingsForm : Form
 {
-    private const string PlayerLabel = "角色技能（每隻王都顯示）";
+    private const string PlayerLabel = "通用技能（每隻王都顯示）";
     private readonly App _app;
     // 分頁自己做：內建的分頁列是白色，和視窗標題分不出來
     private static readonly string[] Tabs = ["打王技能", "語音", "計時外觀", "血條刻度", "備份"];
@@ -15,7 +15,7 @@ internal sealed class SettingsForm : Form
     private readonly Dictionary<string, Panel> _pages = [];
     private string _tab = Tabs[0];
     private bool _scaled;
-    private readonly CheckBox _hot = Theme.Check("使用快捷鍵"), _gameOnly = Theme.Check("");
+    private readonly CheckBox _hot = Theme.Check("使用快捷鍵"), _gameOnly = Theme.Check(""), _showPlayer = Theme.Check("顯示通用技能");
     private readonly ComboBox _boss = Theme.Combo();
     private readonly DataGridView _grid = new();
     private readonly Label _hint = new() { AutoSize = true, ForeColor = Theme.Accent, Margin = new Padding(6, 8, 3, 3) };
@@ -74,7 +74,9 @@ internal sealed class SettingsForm : Form
         _boss.SelectedIndexChanged += (_, _) => { if (!_loading) LoadSkills(); };
         var top = Theme.Flow(); top.Dock = DockStyle.Top;
         top.Controls.AddRange([_boss, Theme.Button("新增王", AddBoss), Theme.Button("改名", RenameBoss), Theme.Button("刪除王", DeleteBoss)]);
-        var keys = Theme.Flow(); keys.Dock = DockStyle.Top; keys.Controls.AddRange([_hot, _gameOnly]);
+        var keys = Theme.Flow(); keys.Dock = DockStyle.Top; keys.Controls.AddRange([_showPlayer, _hot, _gameOnly]);
+        // 和計時右上角的「通用」是同一個設定
+        _showPlayer.CheckedChanged += (_, _) => { if (_loading) return; Cfg.ShowPlayer = _showPlayer.Checked; _app.ConfigChanged(this); };
         _hot.CheckedChanged += (_, _) => { if (_loading) return; Cfg.HotkeysOn = _hot.Checked; ShowKeyOptions(); _app.ConfigChanged(this); };
         _gameOnly.CheckedChanged += (_, _) => { if (_loading) return; Cfg.HotkeysGameOnly = _gameOnly.Checked; _app.SaveSoon(); };
         var bottom = Theme.Flow(); bottom.Dock = DockStyle.Bottom;
@@ -133,6 +135,7 @@ internal sealed class SettingsForm : Form
 
     private void ShowKeyOptions()
     {
+        _showPlayer.Checked = Cfg.ShowPlayer;
         _hot.Checked = Cfg.HotkeysOn; _gameOnly.Checked = Cfg.HotkeysGameOnly; _gameOnly.Enabled = Cfg.HotkeysOn;
         _gameOnly.Text = "只在遊戲裡觸發" + (Cfg.Game.Exe == "" ? "（還沒選遊戲，請到「調整遊戲視窗」選擇）" : $"（{Cfg.Game.Exe}）");
     }
@@ -219,7 +222,7 @@ internal sealed class SettingsForm : Form
 
     private void RenameBoss()
     {
-        if (_boss.SelectedIndex <= 0) { _hint.Text = "角色技能不能改名。"; return; }
+        if (_boss.SelectedIndex <= 0) { _hint.Text = "通用技能不能改名。"; return; }
         var b = Cfg.Bosses[_boss.SelectedIndex - 1];
         if (AskBossName("改名", b.Name, b) is not { } name) return;
         if (Cfg.CurrentBoss == b.Name) Cfg.CurrentBoss = name;
@@ -228,7 +231,7 @@ internal sealed class SettingsForm : Form
 
     private void DeleteBoss()
     {
-        if (_boss.SelectedIndex <= 0) { _hint.Text = "角色技能不能刪除；不想看到可以取消勾選「顯示」。"; return; }
+        if (_boss.SelectedIndex <= 0) { _hint.Text = "通用技能不能刪除；不想看到可以取消勾選「顯示通用技能」。"; return; }
         var b = Cfg.Bosses[_boss.SelectedIndex - 1];
         if (!Ask($"確定要刪除「{b.Name}」和它的 {b.Skills.Count} 個技能嗎？")) return;
         Cfg.Bosses.Remove(b); Cfg.Normalize(); _app.ConfigChanged(this); LoadBosses(Cfg.CurrentBoss);
@@ -389,6 +392,8 @@ internal sealed class SettingsForm : Form
     /// <summary>其他地方改了設定（例如在計時視窗換順序）時重新整理</summary>
     public void Reload()
     {
+        // 正在表格裡打字時不重做表格，但上面的勾選框還是要跟著變
+        _loading = true; ShowKeyOptions(); _loading = false;
         if (_grid.IsCurrentCellInEditMode && ContainsFocus) return;
         LoadBosses(_boss.SelectedIndex <= 0 ? null : _boss.SelectedItem as string);
         BuildOthers();

@@ -85,6 +85,11 @@ jobs:
         shell: pwsh
         run: ./desktop/tests/capture-flow.ps1 -Exe $env:EXE -Out capture-test
 
+      - name: 走一次「通用技能」開關（只在手動執行時）
+        if: github.event_name == 'workflow_dispatch'
+        shell: pwsh
+        run: ./desktop/tests/timer-flow.ps1 -Exe $env:EXE
+
       - name: 走一次「調整遊戲視窗」（只在手動執行時）
         if: github.event_name == 'workflow_dispatch'
         shell: pwsh

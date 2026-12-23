@@ -12,6 +12,7 @@ public static class CardLayout
 {
     public const double CardW = 100, CardH = 122, Gap = 8, Pad = 8, Header = 28;
     public const double MinWidth = CardW + Pad * 2;
+    public const double TimerMin = 290; // 計時視窗最窄的寬度：標題列的按鈕都放得下，還留得下王的名稱
 
     /// <summary>大小取到 1%，只會變小不會變大。加上極小的數是因為 1.15 × 100 會算成 114.99…，每套用一次就會多縮 1%</summary>
     public static double FloorZoom(double zoom) => Math.Floor(zoom * 100 + 1e-6) / 100;

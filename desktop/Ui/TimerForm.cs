@@ -63,7 +63,7 @@ internal sealed class TimerForm : OverlayForm
         }
         _cards = Cfg.VisibleSkills().Select(s => _state.TryGetValue(s.Id, out var c) ? c : _state[s.Id] = new TimerCard(s)).ToList();
 
-        double w = Math.Max(Cfg.TimerWidth, 252);
+        double w = Math.Max(Cfg.TimerWidth, CardLayout.TimerMin);
         (_boxes, double h) = CardLayout.Arrange(_cards.Count, w);
         Size = new Size((int)Math.Round(w * Scale1), (int)Math.Round(h * Scale1));
 
@@ -80,6 +80,7 @@ internal sealed class TimerForm : OverlayForm
         Btn(22, "－", "縮小", () => SetZoom(Cfg.Zoom - 0.1));
         Btn(38, "重置", "全部歸零", ResetAll);
         Btn(38, "語音", "開關語音提醒", () => { Cfg.VoiceOn = !Cfg.VoiceOn; _app.ConfigChanged(); }, Cfg.VoiceOn);
+        Btn(38, "通用", "開關通用技能（每隻王都顯示的卡片）", () => { Cfg.ShowPlayer = !Cfg.ShowPlayer; _app.ConfigChanged(); }, Cfg.ShowPlayer);
         _bossBox = new Box(6, 4, Math.Max(40, x - 10), CardLayout.Header - 6);
         Render();
     }
@@ -106,7 +107,7 @@ internal sealed class TimerForm : OverlayForm
         double zoom = Math.Min(Cfg.Zoom, Math.Min(room / (h * Dpi), work.W / (oneRow * Dpi)));
         if (zoom < 0.5) return false;
         Cfg.Zoom = CardLayout.FloorZoom(zoom);
-        Cfg.TimerWidth = (int)Math.Ceiling(Math.Max(oneRow, 252));
+        Cfg.TimerWidth = (int)Math.Ceiling(Math.Max(oneRow, CardLayout.TimerMin));
         Rebuild();
         Location = new Point(work.L + (work.W - Width) / 2, game.B + (room - Height) / 2);
         SavePlace(); Render();
@@ -169,7 +170,7 @@ internal sealed class TimerForm : OverlayForm
         {
             case Drag.Move: Location = _origin + d; Render(); break;
             case Drag.Resize:
-                int w = (int)Math.Clamp(_widthAtDown + d.Width / Scale1, 252, 6000);
+                int w = (int)Math.Clamp(_widthAtDown + d.Width / Scale1, CardLayout.TimerMin, 6000);
                 if (w != Cfg.TimerWidth) { Cfg.TimerWidth = w; Rebuild(); }
                 break;
             case Drag.Card:
@@ -236,8 +237,6 @@ internal sealed class TimerForm : OverlayForm
         var m = new ContextMenuStrip();
         foreach (var b in Cfg.Bosses)
             m.Items.Add(new ToolStripMenuItem(b.Name.Replace("&", "&&"), null, (_, _) => { Cfg.CurrentBoss = b.Name; _app.ConfigChanged(); }) { Checked = b == Cfg.Current });
-        m.Items.Add(new ToolStripSeparator());
-        m.Items.Add(new ToolStripMenuItem("顯示角色技能", null, (_, _) => { Cfg.ShowPlayer = !Cfg.ShowPlayer; _app.ConfigChanged(); }) { Checked = Cfg.ShowPlayer });
         Popup(m);
     }
 

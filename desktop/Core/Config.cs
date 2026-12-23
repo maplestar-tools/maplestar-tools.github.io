@@ -55,9 +55,9 @@ public class AppConfig
 {
     public int Version { get; set; } = 1;
     public List<Boss> Bosses { get; set; } = [];
-    public List<Skill> Player { get; set; } = []; // 角色技能：每隻王都顯示，排在最前面
+    public List<Skill> Player { get; set; } = []; // 通用技能：每隻王都顯示，排在最前面
     public string CurrentBoss { get; set; } = "";
-    public bool ShowPlayer { get; set; } = true;
+    public bool ShowPlayer { get; set; } = true;   // 顯示通用技能（計時右上角的「通用」和設定裡的勾選框）
 
     public int? TimerX { get; set; }
     public int? TimerY { get; set; }
@@ -108,7 +108,7 @@ public class AppConfig
     /// <summary>血條刻度現在要用的標記</summary>
     public List<int> MarksFor(bool timerOpen) => MarkBoss(timerOpen)?.Marks ?? Ruler.Marks;
 
-    /// <summary>畫面上要顯示的卡片：角色技能在前，再接目前這隻王的技能</summary>
+    /// <summary>畫面上要顯示的卡片：通用技能在前，再接目前這隻王的技能</summary>
     public IEnumerable<Skill> VisibleSkills() =>
         (ShowPlayer ? Player : []).Concat(Current?.Skills ?? []).Where(s => !s.Hidden);
 
@@ -117,7 +117,7 @@ public class AppConfig
     {
         skill.Key = key;
         if (key == 0) return [];
-        // 角色技能和每隻王都會同時出現；王的技能只和同一隻王、角色技能衝突
+        // 通用技能和每隻王都會同時出現；王的技能只和同一隻王、通用技能衝突
         var scope = Player.Contains(skill)
             ? Player.Concat(Bosses.SelectMany(b => b.Skills))
             : Player.Concat(Bosses.FirstOrDefault(b => b.Skills.Contains(skill))?.Skills ?? []);
