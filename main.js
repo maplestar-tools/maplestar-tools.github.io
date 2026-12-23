@@ -1438,9 +1438,17 @@ function onPasteDropsShortcut(e) {
 
 // 辨識服務的錯誤 → 給使用者看的說明（quota exceeded、OCR timeout 是 Worker 回傳的固定文字）
 function getOcrErrorText(error) {
-    if (error === 'quota exceeded') return '辨識次數已用完，請稍後再試，或手動新增。';
-    if (error === 'OCR timeout')    return '辨識逾時，請再試一次，或手動新增。';
-    return '辨識服務暫時無法使用，請手動新增。';
+    const reason = getOcrErrorReason(error);
+    if (error === 'quota exceeded') return `${reason}，請稍後再試，或手動新增。`;
+    if (error === 'OCR timeout')    return `${reason}，請再試一次，或手動新增。`;
+    return `${reason}，請手動新增。`;
+}
+
+// 失敗原因（經驗計算與團隊分紅共用）
+function getOcrErrorReason(error) {
+    if (error === 'quota exceeded') return '辨識次數已用完';
+    if (error === 'OCR timeout')    return '辨識逾時';
+    return '辨識服務暫時無法使用';
 }
 
 async function importDropsFromImage(blob) {
@@ -3508,6 +3516,7 @@ async function recaptureEnd() {
 
 // 解析截圖：有勾楓幣時四張 Promise.all 同時送，否則只送兩張
 let ocrCooldown = false;
+let ocrFailReason = ''; // 這次解析時辨識服務出錯的原因，空字串 = 服務正常（只是沒讀到數字）
 async function parseScreenshots() {
     if (ocrCooldown) return;
     if (!startCanvas || !endCanvas) { showToast('⚠️ 請先完成截圖！'); return; }
@@ -3515,6 +3524,7 @@ async function parseScreenshots() {
     const btn = document.getElementById('btn-ocr');
     btn.disabled = true;
     btn.innerText = '解析中...';
+    ocrFailReason = '';
 
     try {
         // 組合要解析的任務（有勾楓幣才加入楓幣兩張）
@@ -3568,7 +3578,7 @@ function tryAutoCalculate() {
     const fields = [['ocr-start-val', '起始經驗'], ['ocr-end-val', '結束經驗']];
     if (captureWithMeso) fields.push(['ocr-start-val-meso', '起始楓幣'], ['ocr-end-val-meso', '結束楓幣']);
     const missing = fields.filter(([id]) => !val(id)).map(([, name]) => name);
-    if (missing.length > 0) { showExpNotice(`讀不到${missing.join('、')}，請手動輸入後按「確認並計算」`); return; }
+    if (missing.length > 0) { showExpNotice(`${ocrFailReason ? ocrFailReason + '，' : ''}讀不到${missing.join('、')}，請手動輸入後按「確認並計算」`); return; }
 
     const start = parseFloat(val('ocr-start-val')) || 0, end = parseFloat(val('ocr-end-val')) || 0;
     if (end === start) { showExpNotice('經驗沒有增加，無法計算'); return; }
@@ -3611,6 +3621,7 @@ async function requestOcr(canvas) {
 async function ocrCanvas(canvas) {
     try {
         const data = await requestOcr(canvas);
+        if (typeof data.text !== 'string') throw new Error(data.error || 'no text'); // 服務出錯時沒有 text
         console.log('PaddleOCR結果：', data.text);
         // 取開頭連續數字（含逗號），去掉逗號後回傳純數字字串
         // 經驗值：:123456789[12.34%] → match "123456789"
@@ -3619,7 +3630,9 @@ async function ocrCanvas(canvas) {
         console.log('解析數字：', match);
         return match ? match[0].replace(/,/g, '') : '';
     } catch (e) {
-        showToast('⚠️ 解析失敗，請手動輸入數值');
+        // 原因由 tryAutoCalculate 顯示在計時器下方（會一直留著，從遊戲切回來也看得到）
+        console.error("截圖解析失敗：", e);
+        ocrFailReason = getOcrErrorReason(e.message);
         return '';
     }
 }
