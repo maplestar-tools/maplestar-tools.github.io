@@ -4,11 +4,14 @@ using MapleToolbox.Core;
 
 namespace MapleToolbox.Ui;
 
-/// <summary>截遊戲畫面：框住販售畫面後交給網頁辨識，只會送出框起來的部分</summary>
+/// <summary>這次框選要做什麼。Done 收到：框起來的圖（PNG）、範圍（比例）、遊戲畫面的寬高比</summary>
+internal sealed record CaptureJob(string Title, string Hint, string Ok, double[]? Box, Action<byte[], double[], double> Done);
+
+/// <summary>截遊戲畫面並框選（販售截圖、練功計時共用），只會用到框起來的部分</summary>
 internal sealed class CaptureForm : Form
 {
     private readonly App _app;
-    private readonly Action<byte[]> _send;
+    private readonly CaptureJob _job;
     private readonly ComboBox _win = Theme.Combo();
     private readonly Label _msg = Theme.Label("");
     private readonly Button _ok, _again;
@@ -20,16 +23,16 @@ internal sealed class CaptureForm : Form
 
     private sealed class Canvas : Panel { public Canvas() { DoubleBuffered = ResizeRedraw = true; } }
 
-    public CaptureForm(App app, Action<byte[]> send)
+    public CaptureForm(App app, CaptureJob job)
     {
-        _app = app; _send = send;
-        Theme.Apply(this, "截遊戲畫面", new Size(1000, 680));
+        _app = app; _job = job;
+        Theme.Apply(this, job.Title, new Size(1000, 680));
         MinimumSize = new Size(520, 360); MinimizeBox = false; ShowInTaskbar = false; StartPosition = FormStartPosition.CenterParent;
-        _box = Crop.Valid(app.Config.Game.SaleBox) ? app.Config.Game.SaleBox : null;
+        _box = Crop.Valid(job.Box) ? job.Box : null;
 
         var bar = Theme.Flow(); bar.Dock = DockStyle.Top; bar.Padding = new Padding(8, 4, 8, 4); bar.BackColor = Theme.Panel;
         _win.Width = 300;
-        _ok = Theme.Button("辨識", Send, true); _again = Theme.Button("重新截圖", () => _ = Shoot());
+        _ok = Theme.Button(job.Ok, Send, true); _again = Theme.Button("重新截圖", () => _ = Shoot());
         bar.Controls.AddRange([Theme.Label("遊戲視窗"), _win, _again, _ok]);
         _msg.ForeColor = Theme.Accent; _msg.UseMnemonic = false;
         var note = Theme.Flow(); note.Dock = DockStyle.Top; note.Padding = new Padding(8, 0, 8, 0); note.Controls.Add(_msg);
@@ -43,7 +46,7 @@ internal sealed class CaptureForm : Form
         _view.Paint += (_, e) => Draw(e.Graphics);
         _view.MouseDown += (_, e) => { if (e.Button == MouseButtons.Left && _img != null && !_busy) { _from = ToImage(e.Location); _box = null; ShowState(); } };
         _view.MouseMove += (_, e) => { if (_from is { } a && _img != null) { var b = ToImage(e.Location); _box = Crop.FromDrag(a.X, a.Y, b.X, b.Y, _img.Width, _img.Height); _view.Invalidate(); } };
-        _view.MouseUp += (_, _) => { _from = null; ShowState(); };
+        _view.MouseUp += (_, _) => { _from = null; ShowState(); if (_ok.Enabled) _ok.Focus(); }; // 框完按 Enter 就是確定
         ShowState();
     }
 
@@ -77,10 +80,10 @@ internal sealed class CaptureForm : Form
             else if (Native.IsMinimized(t.Handle)) error = "遊戲縮到最小了。請先打開遊戲視窗，再按「重新截圖」。";
             else
             {
-                var bmp = await Grab(t.Handle, this);
+                var bmp = await Grab(t.Handle);
                 if (IsDisposed) { bmp?.Dispose(); return; }
                 _img = bmp;
-                if (bmp == null) error = "截不到遊戲畫面。請改用 Win + Shift + S 框選，再按「貼上販售截圖」。";
+                if (bmp == null) error = "截不到遊戲畫面。請確認選到的是遊戲視窗，再按「重新截圖」。";
             }
         }
         catch (Exception ex) { error = "截圖失敗：" + ex.Message; }
@@ -92,8 +95,8 @@ internal sealed class CaptureForm : Form
         }
     }
 
-    /// <summary>截一個視窗；截不到回傳 null。back = 需要切換視窗時，截完要切回來的視窗</summary>
-    private static async Task<Bitmap?> Grab(IntPtr h, Form back)
+    /// <summary>截一個視窗；截不到回傳 null。需要切換視窗時，截完會切回原本的</summary>
+    public static async Task<Bitmap?> Grab(IntPtr h)
     {
         // 遊戲沒有回應時截圖會卡住，所以在背景截，最多等 3 秒
         var shot = Task.Run(() => Native.CaptureWindow(h));
@@ -103,32 +106,36 @@ internal sealed class CaptureForm : Form
         if (bmp != null && !Blank(bmp)) return bmp;
         bmp?.Dispose();
         // 有些電腦截不到被擋住的遊戲：先把遊戲切到最上層，從螢幕上截，再切回來
+        var back = Native.Foreground();
         Native.SetForegroundWindow(h);
         await Task.Delay(400);
         bmp = Native.IsForeground(h) ? Native.CaptureScreen(h) : null;
-        if (!back.IsDisposed) back.Activate();
+        if (back != h && Native.IsWindow(back)) Native.SetForegroundWindow(back);
         if (bmp != null && Blank(bmp)) { bmp.Dispose(); bmp = null; }
         return bmp;
     }
 
+    /// <summary>找上次框選時選的遊戲；要是同一個程式才算，避免截到別的視窗</summary>
+    public static Native.WindowInfo? FindGame(GameWindowConfig g) =>
+        Native.FindGame(Native.ListWindows(), g) is { } t && t.Exe == g.Exe && (t.Exe != "" || t.Title == g.Title) ? t : null;
+
     /// <summary>框過一次之後直接截，不開視窗；需要使用者處理時（找不到遊戲、縮到最小、比例變了、截不到）回傳 null</summary>
-    public static async Task<byte[]?> Direct(GameWindowConfig g, Form back)
+    public static async Task<byte[]?> Direct(GameWindowConfig g)
     {
         if (!Crop.Valid(g.SaleBox)) return null;
         try
         {
-            // 要是上次框的那個程式才直接截，避免截到別的視窗
-            if (Native.FindGame(Native.ListWindows(), g) is not { } t || t.Exe != g.Exe || (t.Exe == "" && t.Title != g.Title) || Native.IsMinimized(t.Handle)) return null;
+            if (FindGame(g) is not { } t || Native.IsMinimized(t.Handle)) return null;
             var c = Native.Geometry(t.Handle).Client;
             if (!Crop.SameShape(g.SaleAspect, c.W, c.H)) return null;
-            using var img = await Grab(t.Handle, back);
+            using var img = await Grab(t.Handle);
             return img == null ? null : Cut(img, g.SaleBox!);
         }
         catch (Exception) { return null; } // 改開框選視窗，由那邊顯示原因
     }
 
     /// <summary>剪下框起來的部分，存成 PNG</summary>
-    private static byte[]? Cut(Bitmap img, double[] box)
+    public static byte[]? Cut(Bitmap img, double[] box)
     {
         var r = Crop.ToPixels(box, img.Width, img.Height);
         if (r.W < 1 || r.H < 1) return null;
@@ -150,7 +157,7 @@ internal sealed class CaptureForm : Form
     private void ShowState(string? text = null)
     {
         _ok.Enabled = !_busy && _img != null && _box != null; _again.Enabled = !_busy;
-        _msg.Text = text ?? (_box == null ? "用滑鼠框住販售畫面，要包含物品名稱、銷售完畢和價格。" : "範圍正確就按「辨識」（Enter）；不對的話直接重新框選。範圍會記住，之後不會再跳出這個視窗。");
+        _msg.Text = text ?? (_box == null ? _job.Hint : $"範圍正確就按「{_job.Ok}」（Enter）；不對的話直接重新框選。範圍會記住，之後不會再跳出這個視窗。");
         _view.Invalidate();
     }
 
@@ -183,9 +190,10 @@ internal sealed class CaptureForm : Form
         if (_busy || _img == null || _box == null || Target is not { } t) return;
         if (Cut(_img, _box) is not { } png) return;
         var g = _app.Config.Game;
-        (g.Exe, g.Title, g.SaleBox, g.SaleAspect) = (t.Exe, t.Title, _box, (double)_img.Width / _img.Height);
+        (g.Exe, g.Title) = (t.Exe, t.Title);
+        double aspect = (double)_img.Width / _img.Height;
         _app.SaveSoon();
         Close();
-        _send(png);
+        _job.Done(png, _box, aspect);
     }
 }

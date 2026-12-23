@@ -39,6 +39,12 @@
 
     // 程式傳來截好的圖（PNG 的 base64）
     host.addEventListener('message', e => {
+        // 練功計時「填到網頁」：由網站的 main.js 接收
+        if (e.data?.type === 'exp-result') {
+            if (window.dispatchEvent(new CustomEvent('desktop-exp-result', { detail: e.data, cancelable: true })))
+                alert('網站還沒有更新到可以接收練功計時的版本，請按上方的「重新整理」再試一次。');
+            return;
+        }
         if (e.data?.type !== 'sale-image') return;
         const bytes = Uint8Array.from(atob(e.data.png), c => c.charCodeAt(0));
         const data = new DataTransfer();

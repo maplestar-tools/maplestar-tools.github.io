@@ -13,7 +13,8 @@ internal sealed class MainForm : Form
     private readonly App _app;
     private readonly WebView2 _web = new() { Dock = DockStyle.Fill, DefaultBackgroundColor = Color.FromArgb(18, 18, 18) };
     private readonly Label _msg = new() { Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleCenter, Text = "載入中…" };
-    private bool _ready;
+    private bool _ready, _loaded;   // WebView2 準備好了、網站載入完成
+    private string? _pending;       // 等網站載入完要送的資料
     private CaptureForm? _capture;
     private bool _shooting; // 正在直接截圖，避免連按
     // 更新提示列：平常不顯示
@@ -28,7 +29,7 @@ internal sealed class MainForm : Form
         MinimumSize = new Size(480, 400);
         var bar = Theme.Flow(); bar.Dock = DockStyle.Top; bar.Padding = new Padding(6, 4, 6, 4); bar.BackColor = Theme.Panel;
         bar.Controls.AddRange([
-            Theme.Button("打王計時", app.ToggleTimer, true), Theme.Button("血條刻度", app.ToggleRuler), Theme.Button("調整遊戲視窗", app.ShowGameWindow),
+            Theme.Button("打王計時", app.ToggleTimer, true), Theme.Button("練功計時", app.ToggleFarm), Theme.Button("血條刻度", app.ToggleRuler), Theme.Button("調整遊戲視窗", app.ShowGameWindow),
             Theme.Button("設定", () => app.ShowSettings()), Theme.Button("重新整理", Reload)]);
         _web.Visible = false;
         _upBar.Dock = DockStyle.Top; _upBar.Padding = new Padding(8, 3, 6, 3); _upBar.BackColor = Color.FromArgb(58, 48, 34); _upBar.Visible = false;
@@ -81,14 +82,15 @@ internal sealed class MainForm : Form
             if (IsDisposed) return;
             var core = _web.CoreWebView2;
             // 工具箱以外的網址用平常的瀏覽器開，不在程式裡開
-            core.NavigationStarting += (_, a) => { if (!IsSite(a.Uri)) { a.Cancel = true; OpenOutside(a.Uri); } };
+            core.NavigationStarting += (_, a) => { if (!IsSite(a.Uri)) { a.Cancel = true; OpenOutside(a.Uri); } else _loaded = false; };
             core.NewWindowRequested += (_, a) => { a.Handled = true; if (IsSite(a.Uri)) core.Navigate(a.Uri); else OpenOutside(a.Uri); };
             // 「貼上販售截圖」要讀剪貼簿，只有工具箱網站可以直接用
             core.PermissionRequested += (_, a) => { if (a.PermissionKind == CoreWebView2PermissionKind.ClipboardRead && IsSite(a.Uri)) a.State = CoreWebView2PermissionState.Allow; };
             core.NavigationCompleted += (_, a) =>
             {
                 if (!a.IsSuccess && a.WebErrorStatus == CoreWebView2WebErrorStatus.OperationCanceled) return;
-                _web.Visible = a.IsSuccess;
+                _web.Visible = _loaded = a.IsSuccess;
+                if (_loaded && _pending is { } p) { _pending = null; core.PostWebMessageAsJson(p); }
                 _msg.Text = "網站連不上，請確認網路後按「重新整理」。\n打王計時、血條刻度和調整遊戲視窗不用網路，可以照常使用。";
             };
             // 團隊分紅的「截遊戲畫面」按鈕
@@ -121,18 +123,27 @@ internal sealed class MainForm : Form
         {
             _shooting = true;
             byte[]? png;
-            try { png = await CaptureForm.Direct(_app.Config.Game, this); } finally { _shooting = false; }
+            try { png = await CaptureForm.Direct(_app.Config.Game); } finally { _shooting = false; }
             if (IsDisposed) return;
             if (png != null) { SendImage(png); return; }
         }
-        _capture = new CaptureForm(_app, png => { SendImage(png); if (!IsDisposed) Activate(); });
+        _capture = new CaptureForm(_app, new("截遊戲畫面", "用滑鼠框住販售畫面，要包含物品名稱、銷售完畢和價格。", "辨識", _app.Config.Game.SaleBox, (png, box, aspect) =>
+        {
+            (_app.Config.Game.SaleBox, _app.Config.Game.SaleAspect) = (box, aspect);
+            _app.SaveSoon();
+            SendImage(png); if (!IsDisposed) Activate();
+        }));
         _capture.Show(this);
     }
 
-    private void SendImage(byte[] png)
+    private void SendImage(byte[] png) => Post(new { type = "sale-image", png = Convert.ToBase64String(png) });
+
+    /// <summary>把資料交給網頁；網頁還沒載入好就等載入完再送（只留最後一筆）</summary>
+    public void Post(object data)
     {
-        if (IsDisposed || !IsSite(_web.CoreWebView2.Source)) return;
-        _web.CoreWebView2.PostWebMessageAsJson(JsonSerializer.Serialize(new { type = "sale-image", png = Convert.ToBase64String(png) }));
+        if (IsDisposed) return;
+        string json = JsonSerializer.Serialize(data);
+        if (_loaded && IsSite(_web.CoreWebView2.Source)) _web.CoreWebView2.PostWebMessageAsJson(json); else _pending = json;
     }
 
     private void Reload()

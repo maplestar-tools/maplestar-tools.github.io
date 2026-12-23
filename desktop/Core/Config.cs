@@ -50,6 +50,19 @@ public class GameWindowConfig
     public double SaleAspect { get; set; }        // 框選當時遊戲畫面的寬高比，變了就要重新確認
 }
 
+/// <summary>練功計時</summary>
+public class FarmConfig
+{
+    public int? X { get; set; }
+    public int? Y { get; set; }
+    public int Minutes { get; set; } = 10;     // 0 = 不限時間
+    public bool Meso { get; set; }             // 同時計算楓幣
+    public double[]? ExpBox { get; set; }      // 框選範圍，格式和 SaleBox 相同
+    public double ExpAspect { get; set; }
+    public double[]? MesoBox { get; set; }
+    public double MesoAspect { get; set; }
+}
+
 public class AppConfig
 {
     public int Version { get; set; } = 1;
@@ -74,6 +87,7 @@ public class AppConfig
 
     public RulerConfig Ruler { get; set; } = new();
     public GameWindowConfig Game { get; set; } = new();
+    public FarmConfig Farm { get; set; } = new();
 
     // ----- 預設值 -----
     // 王與技能的初始資料來自 MapleStarTool（MIT 授權，見 THIRD_PARTY.md），秒數請自行核對
@@ -148,6 +162,7 @@ public class AppConfig
         Player ??= [];
         Ruler ??= new();
         Game ??= new();
+        Farm ??= new();
         var ids = new HashSet<string>();
         foreach (var b in Bosses) { b.Name = b.Name.Trim(); b.Skills = Clean(b.Skills, ids); }
         Player = Clean(Player, ids);
@@ -166,6 +181,9 @@ public class AppConfig
         Ruler.Color ??= "#FFD21F"; Ruler.LineColor ??= "#FFFFFF";
         Game.Exe ??= ""; Game.Title ??= ""; Game.Ratio ??= "21:9"; Game.Position ??= "top";
         if (!Crop.Valid(Game.SaleBox)) Game.SaleBox = null;
+        if (!Core.Farm.MinuteChoices.Contains(Farm.Minutes)) Farm.Minutes = 10;
+        if (!Crop.Valid(Farm.ExpBox)) Farm.ExpBox = null;
+        if (!Crop.Valid(Farm.MesoBox)) Farm.MesoBox = null;
     }
 
     private static List<Skill> Clean(List<Skill>? list, HashSet<string> ids)
