@@ -428,6 +428,12 @@ function bindEvents() {
     });
     document.getElementById('btn-add-admin')?.addEventListener('click', addAdminKeycode);
     document.getElementById('modal-boss-filter')?.addEventListener('change', renderModalItemList);
+    // 新增／修改掉落物視窗
+    document.getElementById('btn-drop-item-new').addEventListener('click', () => openDropItemModal());
+    document.getElementById('btn-drop-item-all').addEventListener('click', toggleAllDropItemBosses);
+    document.getElementById('btn-drop-item-save').addEventListener('click', saveDropItemModal);
+    document.getElementById('btn-drop-item-cancel').addEventListener('click', closeDropItemModal);
+    document.getElementById('modal-drop-item').addEventListener('click', (e) => { if (e.target.id === 'modal-drop-item') closeDropItemModal(); });
 
     // 管理員 Modal 分頁切換
     document.querySelectorAll('.admin-tab-btn').forEach(btn => {
@@ -1081,16 +1087,18 @@ function renderBossSelect() {
     const kc = document.getElementById('userKeyCode')?.value.trim();
     if (addNew) addNew.style.display = kc ? 'block' : 'none';
 
-    if (bossList.length === 0) {
+    // 舊紀錄的王已改名或刪除時，仍列出當時的名稱（重新儲存才不會變成「未知」）
+    const bosses = [...bossList, ...selectedBosses.filter(b => !bossList.includes(b))];
+    if (bosses.length === 0) {
         list.innerHTML = '<div style="padding:10px;font-size:13px;color:#666;">尚無王名單</div>';
         updateDropButtons();
         return;
     }
 
-    list.innerHTML = bossList.map(boss => `
+    list.innerHTML = bosses.map(boss => `
         <label style="display:flex;align-items:center;gap:8px;padding:8px 12px;cursor:pointer;font-size:13px;color:#e0e0e0;" onmouseover="this.style.background='#333'" onmouseout="this.style.background=''">
             <input type="checkbox" data-boss="${escapeHtml(boss)}" ${selectedBosses.includes(boss) ? 'checked' : ''} style="width:14px;height:14px;cursor:pointer;">
-            ${escapeHtml(boss)}
+            ${escapeHtml(boss)}${bossList.includes(boss) ? '' : '（舊名稱）'}
         </label>
     `).join('');
 
@@ -1137,6 +1145,8 @@ function buildItemOptions(selected = '') {
     const kc    = document.getElementById('userKeyCode')?.value.trim();
     const items = getCurrentBossItems();
     let html = '<option value="">— 選擇物品 —</option>';
+    // 舊紀錄的物品已改名或刪除時，選單仍保留當時的名稱
+    if (selected && !items.includes(selected)) html += `<option value="${escapeHtml(selected)}" selected>${escapeHtml(selected)}</option>`;
     items.forEach(item => { html += `<option value="${escapeHtml(item)}" ${selected === item ? 'selected' : ''}>${escapeHtml(item)}</option>`; });
     if (kc) html += `<option value="__add_new__">＋ 新增物品...</option>`;
     return html;
@@ -1157,7 +1167,7 @@ async function handleAddNew(type, selectEl) {
     if (!name || !name.trim()) { selectEl.value = row?.item || ''; return; } // 取消時還原成原本選的物品
     const trimmed = name.trim();
     // 新物品加到所有已勾選的王
-    selectedBosses.forEach(boss => {
+    selectedBosses.filter(b => bossList.includes(b)).forEach(boss => {
         if (!bossItemMap[boss]) bossItemMap[boss] = [];
         if (!bossItemMap[boss].includes(trimmed)) bossItemMap[boss].push(trimmed);
     });
@@ -1183,6 +1193,7 @@ async function saveSharedLists() {
         bossItemMap    = base.bossItemMap    || {};
         adminKeycodes  = base.adminKeycodes  || [];
         extraCostItems = base.extraCostItems || [];
+        itemAliases    = base.itemAliases    || {};
         renderTeamData();
         alert('❌ 儲存失敗，變更未生效：' + e.message);
         return false;
@@ -1614,6 +1625,8 @@ function buildExtraItemOptions(selected = '') {
     let html = '<option value="">— 選擇項目 —</option>';
     html += `<option value="__fancy__"   ${selected === '__fancy__'   ? 'selected' : ''}>神奇剪刀</option>`;
     html += `<option value="__platinum__"${selected === '__platinum__'? 'selected' : ''}>白金神奇剪刀</option>`;
+    // 舊紀錄的項目已改名或刪除時，選單仍保留當時的名稱
+    if (selected && !selected.startsWith('__') && !extraCostItems.includes(selected)) html += `<option value="${escapeHtml(selected)}" selected>${escapeHtml(selected)}</option>`;
     if (extraCostItems.length > 0) {
         html += '<option disabled>──────────</option>';
         extraCostItems.forEach(item => {
@@ -1722,6 +1735,12 @@ function resetSettlementUI() {
     document.getElementById('btn-delete-record').disabled      = true;
     currentHistoryIndex  = -1;
     lastSettlementResult = null;
+    // 離開舊紀錄後，不留下已改名或刪除的王
+    if (bossList.length > 0 && selectedBosses.some(b => !bossList.includes(b))) {
+        selectedBosses = selectedBosses.filter(b => bossList.includes(b));
+        renderBossSelect();
+        renderAllDropItemSelects();
+    }
 }
 
 function clearDrops() {
@@ -2381,8 +2400,8 @@ function loadHistoryRecord() {
     }
 
     if (record.boss) {
-        // 還原多選王狀態（舊紀錄可能是單一字串，新紀錄是頓號分隔）
-        selectedBosses = record.boss.split('、').filter(b => bossList.includes(b));
+        // 還原多選王狀態（舊紀錄可能是單一字串，新紀錄是頓號分隔）；已改名或刪除的王保留當時的名稱
+        selectedBosses = record.boss === '未知' ? [] : record.boss.split('、');
         renderBossSelect();
         updateDropButtons();
     }
@@ -2548,6 +2567,8 @@ function renderModalBossList() {
                 delete bossItemMap[oldName];
             }
             if (!(await saveSharedLists())) return;
+            // 登記中的王一起改（正在看舊紀錄時保留當時的名稱）
+            if (currentHistoryIndex < 0) selectedBosses = selectedBosses.map(b => (b === oldName ? trimmed : b));
             renderBossSelect();
             renderModalBossList();
             renderModalBossFilter();
@@ -2578,24 +2599,48 @@ function renderModalBossFilter() {
     const sel = document.getElementById('modal-boss-filter');
     if (!sel) return;
     const cur = sel.value;
-    sel.innerHTML = '<option value="">— 選擇王查看物品 —</option>';
+    sel.innerHTML = '<option value="">— 選擇王查看物品 —</option>' + `<option value="${ALL_BOSSES}" ${cur === ALL_BOSSES ? 'selected' : ''}>全部物品</option>`;
     bossList.forEach(b => { sel.innerHTML += `<option value="${escapeHtml(b)}" ${cur === b ? 'selected' : ''}>${escapeHtml(b)}</option>`; });
 }
 
+const ALL_BOSSES = '__all__'; // 篩選選單的「全部物品」
+
+// 所有掉落物（依王的順序、去重複）
+function getAllDropItems() {
+    return [...new Set(bossList.flatMap(b => bossItemMap[b] || []))];
+}
+
+// 哪些王會掉這個物品
+function getItemBosses(item) {
+    return bossList.filter(b => (bossItemMap[b] || []).includes(item));
+}
+
+// 掉落物清單：同一個物品只存名稱，好幾隻王都有時一起改名、刪除
 function renderModalItemList() {
     const el   = document.getElementById('modal-item-list');
     const boss = document.getElementById('modal-boss-filter')?.value;
     if (!el) return;
     if (!boss) { el.innerHTML = '<div style="color:#666;font-size:13px;">請先選擇王</div>'; return; }
-    const items = bossItemMap[boss] || [];
-    if (items.length === 0) { el.innerHTML = '<div style="color:#666;font-size:13px;">此王尚無掉落物</div>'; return; }
-    el.innerHTML = items.map((item, i) => `
-        <div class="modal-list-item" draggable="true" data-index="${i}" style="cursor:grab;">
-            <span style="color:#aaa;margin-right:8px;">☰</span>
+    const isAll = boss === ALL_BOSSES;
+    const items = isAll ? getAllDropItems() : (bossItemMap[boss] || []);
+    if (items.length === 0) { el.innerHTML = `<div style="color:#666;font-size:13px;">${isAll ? '尚無掉落物' : '此王尚無掉落物'}</div>`; return; }
+    // 選了某隻王才能拖曳排序（每隻王的順序各自獨立）
+    el.innerHTML = items.map((item, i) => {
+        const bosses = getItemBosses(item);
+        const label  = bosses.length > 1 ? `${bosses.length} 隻王` : (isAll ? bosses[0] : '');
+        return `
+        <div class="modal-list-item" ${isAll ? '' : 'draggable="true" style="cursor:grab;"'} data-index="${i}">
+            ${isAll ? '' : '<span class="modal-item-drag">☰</span>'}
             <span>${escapeHtml(item)}</span>
-            <button class="del-btn modal-del-item" data-boss="${escapeHtml(boss)}" data-index="${i}" style="margin:0;">✕</button>
-        </div>
-    `).join('');
+            <span class="modal-item-bosses" title="${escapeHtml(bosses.join('、'))}">${escapeHtml(label)}</span>
+            <button class="edit-btn modal-edit-item" data-index="${i}" style="margin:0;">✏️</button>
+            <button class="del-btn modal-del-item" data-index="${i}" style="margin:0;">✕</button>
+        </div>`;
+    }).join('');
+
+    el.querySelectorAll('.modal-edit-item').forEach(btn => btn.addEventListener('click', () => openDropItemModal(items[btn.dataset.index])));
+    el.querySelectorAll('.modal-del-item').forEach(btn => btn.addEventListener('click', () => deleteDropItem(items[btn.dataset.index])));
+    if (isAll) return;
 
     let dragIdx = null;
     el.querySelectorAll('.modal-list-item').forEach(item => {
@@ -2615,23 +2660,90 @@ function renderModalItemList() {
             showToast('✅ 排序已儲存');
         });
     });
-
-    el.querySelectorAll('.modal-del-item').forEach(btn => {
-        btn.addEventListener('click', async (e) => {
-            e.stopPropagation();
-            const b   = btn.dataset.boss;
-            const idx = parseInt(btn.dataset.index);
-            if (!confirm(`確定要刪除「${bossItemMap[b][idx]}」嗎？`)) return;
-            bossItemMap[b].splice(idx, 1);
-            if (!(await saveSharedLists())) return;
-            renderAllDropItemSelects();
-            renderModalItemList();
-            showToast("🗑 已刪除物品");
-        });
-    });
 }
 
-// 額外花費項目管理（排序、刪除）
+// ----- 新增／修改掉落物視窗 -----
+let editingDropItem = null; // 正在修改的物品名稱，null = 新增
+
+function openDropItemModal(item = null) {
+    if (!isAdmin) return;
+    editingDropItem = item;
+    const filter  = document.getElementById('modal-boss-filter').value;
+    const checked = item ? getItemBosses(item) : [filter]; // 新增時先勾目前篩選的王
+    document.getElementById('drop-item-title').innerText = item ? '修改掉落物' : '新增掉落物';
+    document.getElementById('drop-item-name').value = item || '';
+    document.getElementById('drop-item-bosses').innerHTML = bossList.map(b => `
+        <label><input type="checkbox" data-boss="${escapeHtml(b)}" ${checked.includes(b) ? 'checked' : ''}> ${escapeHtml(b)}</label>
+    `).join('');
+    document.getElementById('modal-drop-item').classList.add('active');
+    if (!item) document.getElementById('drop-item-name').focus();
+}
+
+function closeDropItemModal() {
+    document.getElementById('modal-drop-item').classList.remove('active');
+    editingDropItem = null;
+}
+
+// 全選；已經全選時改成全部取消
+function toggleAllDropItemBosses() {
+    const boxes = [...document.querySelectorAll('#drop-item-bosses input')];
+    const on = boxes.some(c => !c.checked);
+    boxes.forEach(c => { c.checked = on; });
+}
+
+async function saveDropItemModal() {
+    if (!isAdmin) return;
+    const oldName = editingDropItem;
+    const newName = document.getElementById('drop-item-name').value.trim();
+    const bosses  = [...document.querySelectorAll('#drop-item-bosses input:checked')].map(c => c.dataset.boss);
+    if (!newName) { alert('請輸入物品名稱！'); return; }
+    if (bosses.length === 0) { alert('請至少勾選一隻會掉這個物品的王！'); return; }
+    const isMerge = newName !== oldName && getAllDropItems().includes(newName);
+    if (isMerge && !oldName) { alert(`「${newName}」已存在，請在清單按 ✏️ 修改！`); return; }
+    if (isMerge && !confirm(`「${newName}」已存在，要把「${oldName}」合併進去嗎？`)) return;
+
+    bossList.forEach(b => {
+        const list = bossItemMap[b] || [];
+        const want = bosses.includes(b) || (isMerge && list.includes(newName)); // 合併時保留原本就有的王
+        const at   = oldName ? list.indexOf(oldName) : -1;
+        // 改名時留在原來的位置
+        let next = at >= 0 && want && !list.includes(newName) ? list.map((v, i) => (i === at ? newName : v)) : list.filter(v => v !== oldName || (v === newName && want));
+        if (want && !next.includes(newName)) next = [...next, newName];
+        if (bossItemMap[b] || next.length > 0) bossItemMap[b] = next;
+    });
+    if (oldName && oldName !== newName) renameItemAliases(oldName, newName);
+
+    if (!(await saveSharedLists())) return;
+    // 登記中的物品一起改名（正在看舊紀錄時保留當時的名稱）
+    if (oldName && currentHistoryIndex < 0) dropRows.forEach(row => { if (row.item === oldName) row.item = newName; });
+    closeDropItemModal();
+    rerenderDropTable();
+    renderModalItemList();
+    showToast(!oldName ? `✅ 已新增「${newName}」` : isMerge ? `✅ 已合併到「${newName}」` : '✅ 已儲存');
+}
+
+// 物品改名時，截圖名稱的對應跟著改；截圖上如果就是舊名稱，也對應到新名稱
+function renameItemAliases(oldName, newName) {
+    Object.keys(itemAliases).forEach(k => { if (itemAliases[k] === oldName) itemAliases[k] = newName; });
+    const oldKey = normalizeItemName(oldName);
+    if (!Object.hasOwn(itemAliases, oldKey)) itemAliases[oldKey] = newName;
+    // 和新名稱同名的不用記
+    if (itemAliases[normalizeItemName(newName)] === newName) delete itemAliases[normalizeItemName(newName)];
+}
+
+async function deleteDropItem(item) {
+    if (!isAdmin) return;
+    const bosses = getItemBosses(item);
+    const note   = bosses.length > 1 ? `\n以下 ${bosses.length} 隻王都會移除：${bosses.join('、')}\n\n只想從其中幾隻移除，請按 ✏️ 取消勾選。` : '';
+    if (!confirm(`確定要刪除「${item}」嗎？${note}`)) return;
+    bosses.forEach(b => { bossItemMap[b] = bossItemMap[b].filter(v => v !== item); });
+    if (!(await saveSharedLists())) return;
+    renderAllDropItemSelects();
+    renderModalItemList();
+    showToast('🗑 已刪除物品');
+}
+
+// 額外花費項目管理（排序、改名、刪除）
 function renderModalExtraItemList() {
     const el = document.getElementById('modal-extra-item-list');
     if (!el) return;
@@ -2640,6 +2752,7 @@ function renderModalExtraItemList() {
         <div class="modal-list-item" draggable="true" data-index="${i}" style="cursor:grab;">
             <span style="color:#aaa;margin-right:8px;">☰</span>
             <span style="flex:1;">${escapeHtml(item)}</span>
+            <button class="edit-btn modal-edit-extra-item" data-index="${i}" style="margin:0;">✏️</button>
             <button class="del-btn modal-del-extra-item" data-index="${i}" style="margin:0;">✕</button>
         </div>
     `).join('');
@@ -2659,6 +2772,24 @@ function renderModalExtraItemList() {
             if (!(await saveSharedLists())) return;
             renderModalExtraItemList();
             showToast('✅ 排序已儲存');
+        });
+    });
+
+    el.querySelectorAll('.modal-edit-extra-item').forEach(btn => {
+        btn.addEventListener('click', async (e) => {
+            e.stopPropagation();
+            const idx     = parseInt(btn.dataset.index);
+            const oldName = extraCostItems[idx];
+            const trimmed = prompt('請輸入新的項目名稱：', oldName)?.trim();
+            if (!trimmed || trimmed === oldName) return;
+            if (extraCostItems.includes(trimmed)) { alert(`「${trimmed}」已存在！`); return; }
+            extraCostItems[idx] = trimmed;
+            if (!(await saveSharedLists())) return;
+            // 登記中的項目一起改名（正在看舊紀錄時保留當時的名稱）
+            if (currentHistoryIndex < 0) extraCostRows.forEach(row => { if (row.item === oldName) row.item = trimmed; });
+            rerenderExtraCostTable();
+            renderModalExtraItemList();
+            showToast(`✅ 已將「${oldName}」改為「${trimmed}」`);
         });
     });
 
