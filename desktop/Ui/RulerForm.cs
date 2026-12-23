@@ -47,7 +47,7 @@ internal sealed class RulerForm : OverlayForm
             g.DrawString("×", f, w, RectangleF.Inflate(CloseBox, 4 * d, 1), Center);
         }
 
-        Color mark; try { mark = ColorTranslator.FromHtml(Cfg.Color); } catch { mark = Color.Gold; }
+        Color mark = Theme.Html(Cfg.Color, Color.Gold), line = Theme.Html(Cfg.LineColor, Color.White);
         using var font = new Font("Arial", 11 * d, FontStyle.Bold, GraphicsUnit.Pixel);
         using var halo = new SolidBrush(Color.FromArgb(200, 0, 0, 0));
         for (int i = 0; i <= 40; i++)
@@ -56,7 +56,7 @@ internal sealed class RulerForm : OverlayForm
             float len = (i % 4 == 0 ? 24 : i % 2 == 0 ? 16 : 9) * d, x = TickX(i), tw = (on ? 3.4f : 1.4f) * d;
             if (on) len = Math.Max(len, 24 * d);
             g.FillRectangle(halo, x - tw / 2 - d, top, tw + 2 * d, len + d);
-            using var br = new SolidBrush(on ? mark : Color.White);
+            using var br = new SolidBrush(on ? mark : line);
             g.FillRectangle(br, x - tw / 2, top, tw, len);
             if (i % 4 != 0) continue;
             var r = new RectangleF(x - 20 * d, top + 25 * d, 40 * d, 14 * d);
@@ -93,6 +93,7 @@ internal sealed class RulerForm : OverlayForm
 
     protected override void OnMouseUp(MouseEventArgs e)
     {
+        if (e.Button == MouseButtons.Right) { _app.ShowSettings("血條刻度"); return; }
         if (e.Button != MouseButtons.Left) return;
         var drag = _drag; _drag = Drag.None; Capture = false;
         if (drag == Drag.Pending)

@@ -46,6 +46,8 @@ internal sealed class GameWindowForm : Form
         _place.Checked = g.PlaceTimer;
         LoadWindows();
         // 點開選單時抓最新的視窗；還沒選到遊戲時，切回這個視窗也會自動再找一次
+        // 選好就記住，快捷鍵才知道哪個是遊戲
+        _win.SelectionChangeCommitted += (_, _) => { if (Target is { } t) { (_app.Config.Game.Exe, _app.Config.Game.Title) = (t.Exe, t.Title); _app.ConfigChanged(); } };
         _win.DropDown += (_, _) => LoadWindows();
         Activated += (_, _) => { if (Target is not { } t || !Native.IsWindow(t.Handle)) LoadWindows(); };
         _win.SelectedIndexChanged += (_, _) => { if (_loading) return; _msg.Text = ""; FillMax(); };
@@ -110,7 +112,7 @@ internal sealed class GameWindowForm : Form
 
             var g = _app.Config.Game;
             (g.Exe, g.Title, g.Ratio, g.Position, g.PlaceTimer) = (t.Exe, t.Title, WindowPlan.Ratios[_ratio.SelectedIndex].Key, pos, _place.Checked);
-            _app.SaveSoon();
+            _app.ConfigChanged();
 
             var after = Native.Geometry(t.Handle);
             string msg = Math.Abs(after.Client.W - (int)_w.Value) <= 2 && Math.Abs(after.Client.H - (int)_h.Value) <= 2

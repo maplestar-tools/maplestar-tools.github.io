@@ -26,7 +26,7 @@ internal sealed class MainForm : Form
         var bar = Theme.Flow(); bar.Dock = DockStyle.Top; bar.Padding = new Padding(6, 4, 6, 4); bar.BackColor = Theme.Panel;
         bar.Controls.AddRange([
             Theme.Button("打王計時", app.ToggleTimer, true), Theme.Button("血條刻度", app.ToggleRuler), Theme.Button("調整遊戲視窗", app.ShowGameWindow),
-            Theme.Button("計時設定", app.ShowSettings), Theme.Button("重新整理", Reload)]);
+            Theme.Button("設定", () => app.ShowSettings()), Theme.Button("重新整理", Reload)]);
         _web.Visible = false;
         _upBar.Dock = DockStyle.Top; _upBar.Padding = new Padding(8, 3, 6, 3); _upBar.BackColor = Color.FromArgb(58, 48, 34); _upBar.Visible = false;
         _upText.UseMnemonic = false; _upText.ForeColor = Theme.Accent;

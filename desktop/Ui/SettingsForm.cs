@@ -2,12 +2,20 @@ using MapleToolbox.Core;
 
 namespace MapleToolbox.Ui;
 
-/// <summary>設定：技能、語音、外觀、備份。改了馬上生效並自動存檔</summary>
+/// <summary>所有設定都在這裡，用分頁分開。改了馬上生效並自動存檔</summary>
 internal sealed class SettingsForm : Form
 {
     private const string PlayerLabel = "角色技能（每隻王都顯示）";
     private readonly App _app;
-    private readonly TabControl _tabs = new() { Dock = DockStyle.Fill };
+    // 分頁自己做：內建的分頁列是白色，和視窗標題分不出來
+    private static readonly string[] Tabs = ["打王技能", "語音", "計時外觀", "血條刻度", "備份"];
+    private readonly FlowLayoutPanel _nav = Theme.Flow();
+    private readonly Panel _body = new() { Dock = DockStyle.Fill };
+    private readonly Dictionary<string, Button> _navBtn = [];
+    private readonly Dictionary<string, Panel> _pages = [];
+    private string _tab = Tabs[0];
+    private bool _scaled;
+    private readonly CheckBox _hot = Theme.Check("使用快捷鍵"), _gameOnly = Theme.Check("");
     private readonly ComboBox _boss = Theme.Combo();
     private readonly DataGridView _grid = new();
     private readonly Label _hint = new() { AutoSize = true, ForeColor = Theme.Accent, Margin = new Padding(6, 8, 3, 3) };
@@ -19,37 +27,55 @@ internal sealed class SettingsForm : Form
     public SettingsForm(App app)
     {
         _app = app;
-        Theme.Apply(this, "打王計時設定", new Size(900, 520));
-        MinimumSize = new Size(640, 400);
-        Controls.Add(_tabs);
-        BuildAll();
+        Theme.Apply(this, "設定", new Size(940, 540));
+        MinimumSize = new Size(560, 400);
+        _nav.Dock = DockStyle.Top; _nav.Padding = new Padding(8, 8, 8, 0); _nav.BackColor = Color.FromArgb(16, 17, 21);
+        foreach (var t in Tabs)
+        {
+            var b = _navBtn[t] = Theme.Button(t, () => SelectTab(t));
+            b.Margin = new Padding(0, 0, 4, 0); b.Padding = new Padding(12, 5, 12, 5); b.FlatAppearance.BorderSize = 0;
+            _nav.Controls.Add(b);
+        }
+        Controls.Add(_body); Controls.Add(_nav);
+        SkillTab(); BuildOthers(); LoadBosses(Cfg.Current?.Name); SelectTab(_tab);
     }
 
-    private void BuildAll()
+    protected override void OnLoad(EventArgs e) { base.OnLoad(e); _scaled = true; }
+
+    /// <summary>除了技能以外的分頁，設定被別的地方改掉時整頁重做</summary>
+    private void BuildOthers()
     {
-        int tab = Math.Max(0, _tabs.SelectedIndex);
-        foreach (TabPage p in _tabs.TabPages.Cast<TabPage>().ToList()) { if (p.Text != "技能") p.Dispose(); }
-        if (_tabs.TabPages.Count == 0) SkillTab();
-        LoadBosses(Cfg.Current?.Name);
-        VoiceTab(); LookTab(); BackupTab();
-        _tabs.SelectedIndex = tab;
+        foreach (var t in Tabs.Skip(1)) if (_pages.Remove(t, out var old)) old.Dispose();
+        VoiceTab(); LookTab(); RulerTab(); BackupTab();
+        // 開啟之後才做的分頁，要自己照螢幕縮放比例放大
+        if (_scaled) foreach (var t in Tabs.Skip(1)) _pages[t].Scale(new SizeF(DeviceDpi / 96f, DeviceDpi / 96f));
     }
 
-    private TabPage Page(string title)
+    public void SelectTab(string tab)
     {
-        var p = new TabPage(title) { BackColor = Theme.Back, ForeColor = Theme.Fore, Padding = new Padding(10) };
-        _tabs.TabPages.Add(p);
+        _tab = tab;
+        foreach (var (t, p) in _pages) p.Visible = t == tab;
+        foreach (var (t, b) in _navBtn) { b.BackColor = t == tab ? Color.FromArgb(214, 96, 48) : Theme.Panel; b.ForeColor = t == tab ? Color.White : Color.FromArgb(180, 185, 196); }
+    }
+
+    private Panel Page(string title)
+    {
+        var p = new Panel { Dock = DockStyle.Fill, BackColor = Theme.Back, ForeColor = Theme.Fore, Padding = new Padding(10), Visible = title == _tab };
+        _pages[title] = p; _body.Controls.Add(p);
         return p;
     }
 
     // ===== 技能 =====
     private void SkillTab()
     {
-        var page = Page("技能");
+        var page = Page(Tabs[0]);
         _boss.Width = 230;
         _boss.SelectedIndexChanged += (_, _) => { if (!_loading) LoadSkills(); };
         var top = Theme.Flow(); top.Dock = DockStyle.Top;
         top.Controls.AddRange([_boss, Theme.Button("新增王", AddBoss), Theme.Button("改名", RenameBoss), Theme.Button("刪除王", DeleteBoss)]);
+        var keys = Theme.Flow(); keys.Dock = DockStyle.Top; keys.Controls.AddRange([_hot, _gameOnly]);
+        _hot.CheckedChanged += (_, _) => { if (_loading) return; Cfg.HotkeysOn = _hot.Checked; ShowKeyOptions(); _app.ConfigChanged(this); };
+        _gameOnly.CheckedChanged += (_, _) => { if (_loading) return; Cfg.HotkeysGameOnly = _gameOnly.Checked; _app.SaveSoon(); };
         var bottom = Theme.Flow(); bottom.Dock = DockStyle.Bottom;
         bottom.Controls.AddRange([Theme.Button("＋ 新增技能", AddSkill, true), Theme.Button("刪除技能", DeleteSkill), Theme.Button("↑ 上移", () => MoveSkill(-1)), Theme.Button("↓ 下移", () => MoveSkill(1)), _hint]);
 
@@ -58,31 +84,40 @@ internal sealed class SettingsForm : Form
         _grid.SelectionMode = DataGridViewSelectionMode.CellSelect; _grid.EditMode = DataGridViewEditMode.EditOnEnter;
         _grid.AutoSizeRowsMode = DataGridViewAutoSizeRowsMode.AllCells; _grid.ColumnHeadersHeightSizeMode = DataGridViewColumnHeadersHeightSizeMode.AutoSize;
         _grid.DefaultCellStyle = new DataGridViewCellStyle { BackColor = Theme.Panel, ForeColor = Theme.Fore, SelectionBackColor = Color.FromArgb(70, 80, 104), SelectionForeColor = Color.White, Padding = new Padding(2, 4, 2, 4) };
-        _grid.ColumnHeadersDefaultCellStyle = new DataGridViewCellStyle { BackColor = Theme.Back, ForeColor = Theme.Accent, SelectionBackColor = Theme.Back, WrapMode = DataGridViewTriState.True };
+        _grid.ColumnHeadersDefaultCellStyle = new DataGridViewCellStyle { BackColor = Theme.Back, ForeColor = Theme.Accent, SelectionBackColor = Theme.Back, WrapMode = DataGridViewTriState.False, Padding = new Padding(2, 4, 2, 4) };
 
-        void Col(DataGridViewColumn c, string name, string head, float weight, string tip)
+        // fill = 0：寬度剛好放得下標題和內容；其他：分剩下的空間，不夠時可以左右捲動
+        void Col(DataGridViewColumn c, string name, string head, float fill, int min, string tip)
         {
-            c.Name = name; c.HeaderText = head; c.FillWeight = weight; c.AutoSizeMode = DataGridViewAutoSizeColumnMode.Fill; c.ToolTipText = tip; c.SortMode = DataGridViewColumnSortMode.NotSortable;
+            c.Name = name; c.HeaderText = head; c.MinimumWidth = min; if (fill > 0) c.FillWeight = fill;
+            c.AutoSizeMode = fill > 0 ? DataGridViewAutoSizeColumnMode.Fill : DataGridViewAutoSizeColumnMode.AllCells; c.ToolTipText = tip; c.SortMode = DataGridViewColumnSortMode.NotSortable;
             _grid.Columns.Add(c);
         }
-        Col(new DataGridViewCheckBoxColumn(), "show", "顯示", 40, "不需要的技能可以取消顯示");
-        Col(new DataGridViewTextBoxColumn { MaxInputLength = 20 }, "name", "名稱", 120, "卡片上的名稱");
-        Col(new DataGridViewComboBoxColumn { FlatStyle = FlatStyle.Flat, DataSource = new[] { "倒數", "計次" } }, "type", "類型", 66, "倒數：計時；計次：點一下加 1");
-        Col(new DataGridViewTextBoxColumn { MaxInputLength = 4 }, "value", "秒數／次數", 62, "倒數的秒數，或計次的目標次數");
-        Col(new DataGridViewButtonColumn { FlatStyle = FlatStyle.Flat }, "key", "快捷鍵", 86, "點一下再按要用的按鍵");
-        Col(new DataGridViewCheckBoxColumn(), "restart", "再按重來", 56, "倒數中再按快捷鍵就重新倒數");
-        Col(new DataGridViewCheckBoxColumn(), "loop", "巡迴", 40, "結束後自動重新開始");
-        Col(new DataGridViewCheckBoxColumn(), "voice", "語音", 40, "這個技能要不要念");
-        Col(new DataGridViewTextBoxColumn { MaxInputLength = 40 }, "text", "念的內容", 120, "空白就念「技能名稱＋快好了」");
-        Col(new DataGridViewTextBoxColumn { MaxInputLength = 4 }, "lead", "提前秒數", 56, "空白就用語音分頁的設定");
+        Col(new DataGridViewCheckBoxColumn(), "show", "顯示", 0, 40, "不需要的技能可以取消顯示");
+        Col(new DataGridViewTextBoxColumn { MaxInputLength = 20 }, "name", "名稱", 100, 130, "卡片上的名稱");
+        Col(new DataGridViewComboBoxColumn { FlatStyle = FlatStyle.Flat, DataSource = new[] { "倒數", "計次" } }, "type", "類型", 0, 76, "倒數：計時；計次：點一下加 1");
+        Col(new DataGridViewTextBoxColumn { MaxInputLength = 4 }, "value", "秒數／次數", 0, 60, "倒數的秒數，或計次的目標次數");
+        Col(new DataGridViewButtonColumn { FlatStyle = FlatStyle.Flat }, "key", "快捷鍵", 0, 90, "點一下再按要用的按鍵；倒數中再按會重新倒數");
+        Col(new DataGridViewCheckBoxColumn(), "loop", "自動重來", 0, 40, "倒數結束後自動再倒數一次，適合固定時間會放的技能");
+        Col(new DataGridViewCheckBoxColumn(), "voice", "語音", 0, 40, "這個技能要不要念");
+        Col(new DataGridViewTextBoxColumn { MaxInputLength = 40 }, "text", "念的內容", 120, 150, "空白就念「技能名稱＋快好了」");
+        Col(new DataGridViewTextBoxColumn { MaxInputLength = 4 }, "lead", "提前幾秒念", 0, 90, "結束前幾秒先念；空白就用「語音」分頁的設定，0 = 結束時才念");
 
         _grid.CellContentClick += (_, e) => { if (e.RowIndex >= 0 && _grid.Columns[e.ColumnIndex].Name == "key") SetKey(e.RowIndex); };
         // 勾選與下拉選單：點了馬上生效
         _grid.CurrentCellDirtyStateChanged += (_, _) => { if (_grid.CurrentCell is DataGridViewCheckBoxCell or DataGridViewComboBoxCell && _grid.IsCurrentCellDirty) _grid.CommitEdit(DataGridViewDataErrorContexts.Commit); };
         _grid.CellValueChanged += (_, e) => { if (!_loading && e.RowIndex >= 0) SaveCell(e.RowIndex, _grid.Columns[e.ColumnIndex].Name); };
+        // 「提前幾秒念」留空時，用灰字顯示共用的秒數
+        _grid.CellPainting += (_, e) =>
+        {
+            if (e.RowIndex < 0 || e.ColumnIndex != _grid.Columns["lead"]!.Index || (e.Value as string ?? "") != "") return;
+            e.Paint(e.ClipBounds, e.PaintParts);
+            TextRenderer.DrawText(e.Graphics!, $"{Cfg.VoiceLead}（共用）", _grid.Font, e.CellBounds, Color.FromArgb(130, 136, 150), TextFormatFlags.VerticalCenter | TextFormatFlags.Left);
+            e.Handled = true;
+        };
         _grid.DataError += (_, e) => e.ThrowException = false;
 
-        page.Controls.Add(_grid); page.Controls.Add(top); page.Controls.Add(bottom);
+        page.Controls.Add(_grid); page.Controls.Add(keys); page.Controls.Add(top); page.Controls.Add(bottom);
     }
 
     private void LoadBosses(string? select)
@@ -95,12 +130,19 @@ internal sealed class SettingsForm : Form
         LoadSkills();
     }
 
+    private void ShowKeyOptions()
+    {
+        _hot.Checked = Cfg.HotkeysOn; _gameOnly.Checked = Cfg.HotkeysGameOnly; _gameOnly.Enabled = Cfg.HotkeysOn;
+        _gameOnly.Text = "只在遊戲裡觸發" + (Cfg.Game.Exe == "" ? "（還沒選遊戲，請到「調整遊戲視窗」選擇）" : $"（{Cfg.Game.Exe}）");
+    }
+
     private void LoadSkills(int row = -1)
     {
         _loading = true;
+        ShowKeyOptions();
         _grid.Rows.Clear();
         foreach (var s in Skills)
-            _grid.Rows.Add(!s.Hidden, s.Name, s.IsCounter ? "計次" : "倒數", s.Value.ToString(), s.Key == 0 ? "設定" : KeyNames.Of(s.Key), s.KeyRestart, s.Loop, s.Voice, s.VoiceText, s.VoiceLead?.ToString() ?? "");
+            _grid.Rows.Add(!s.Hidden, s.Name, s.IsCounter ? "計次" : "倒數", s.Value.ToString(), s.Key == 0 ? "設定" : KeyNames.Of(s.Key), s.Loop, s.Voice, s.VoiceText, s.VoiceLead?.ToString() ?? "");
         if (row >= 0 && row < _grid.RowCount) _grid.CurrentCell = _grid.Rows[row].Cells["name"];
         _loading = false;
         _hint.Text = "";
@@ -123,14 +165,13 @@ internal sealed class SettingsForm : Form
                 if (int.TryParse(text, out int v) && v is >= 1 and <= 3600) s.Value = v;
                 else _hint.Text = "秒數／次數請填 1～3600 的整數。";
                 Put(cell, s.Value.ToString()); break;
-            case "restart": s.KeyRestart = on; break;
             case "loop": s.Loop = on; break;
             case "voice": s.Voice = on; break;
             case "text": s.VoiceText = text; break;
             case "lead":
                 if (text == "") s.VoiceLead = null;
                 else if (int.TryParse(text, out int l) && l is >= 0 and <= 3600) s.VoiceLead = l;
-                else _hint.Text = "提前秒數請填整數，或留空。";
+                else _hint.Text = "提前幾秒念請填整數，或留空。";
                 Put(cell, s.VoiceLead?.ToString() ?? ""); break;
         }
         _app.ConfigChanged(this);
@@ -208,7 +249,7 @@ internal sealed class SettingsForm : Form
     // ===== 語音 =====
     private void VoiceTab()
     {
-        var t = Table(Page("語音"));
+        var t = Table(Page(Tabs[1]));
         var on = Theme.Check("開啟語音提醒"); on.Checked = Cfg.VoiceOn;
         on.CheckedChanged += (_, _) => { Cfg.VoiceOn = on.Checked; _app.ConfigChanged(this); };
         Wide(t, on);
@@ -218,9 +259,9 @@ internal sealed class SettingsForm : Form
         _ = LoadVoices(voice);
 
         var lead = Theme.Number(0, 60); lead.Value = Cfg.VoiceLead;
-        lead.ValueChanged += (_, _) => { Cfg.VoiceLead = (int)lead.Value; _app.SaveSoon(); };
-        var lf = Theme.Flow(); lf.Controls.AddRange([lead, Theme.Label("秒前提醒（0 = 結束時才念）")]);
-        Row(t, "提前", lf);
+        lead.ValueChanged += (_, _) => { Cfg.VoiceLead = (int)lead.Value; _grid.Invalidate(); _app.SaveSoon(); };
+        var lf = Theme.Flow(); lf.Controls.AddRange([lead, Theme.Label("秒（0 = 結束時才念）；個別技能可以另外設定")]);
+        Row(t, "提前幾秒念", lf);
         Row(t, "語速", Slider(-5, 10, Cfg.VoiceRate, v => { Cfg.VoiceRate = v; _app.SaveSoon(); }, v => v.ToString("+0;-0;0")));
         Wide(t, Theme.Button("試聽", () => _app.Voice.Say("反盾快好了", Cfg.VoiceId, Cfg.VoiceRate, true)));
     }
@@ -231,7 +272,8 @@ internal sealed class SettingsForm : Form
     {
         if (box.IsDisposed) return;
         box.Items.Clear();
-        if (list.Count == 0) { box.Items.Add("找不到語音，會改用提示音"); box.SelectedIndex = 0; return; }
+        // 最後一項固定是提示音；電腦沒有語音時就只有這一項
+        list = [.. list, new(Voice.Beep, list.Count == 0 ? "提示音（這台電腦沒有語音）" : "只用提示音，不念字")];
         box.Items.AddRange([.. list]);
         box.SelectedItem = list.FirstOrDefault(v => v.Id == Cfg.VoiceId) ?? list[0];
         box.Enabled = true;
@@ -241,29 +283,44 @@ internal sealed class SettingsForm : Form
     // ===== 外觀 =====
     private void LookTab()
     {
-        var t = Table(Page("外觀"));
+        var t = Table(Page(Tabs[2]));
         Row(t, "卡片大小", Slider(5, 25, (int)Math.Round(Cfg.Zoom * 10), v => { Cfg.Zoom = v / 10.0; _app.ConfigChanged(this); }, v => v * 10 + "%"));
-        Row(t, "背景", Slider(0, 100, Cfg.BgAlpha, v => { Cfg.BgAlpha = v; _app.ConfigChanged(this); }, v => v == 0 ? "全透明" : v + "%"));
-        Row(t, "卡片", Slider(30, 100, Cfg.CardAlpha, v => { Cfg.CardAlpha = v; _app.ConfigChanged(this); }, v => v + "%"));
-        var hot = Theme.Check("使用快捷鍵（關掉就只能用滑鼠點）"); hot.Checked = Cfg.HotkeysOn;
-        hot.CheckedChanged += (_, _) => { Cfg.HotkeysOn = hot.Checked; _app.ConfigChanged(this); };
-        Wide(t, hot);
-        Wide(t, new Label { Text = "血條刻度", AutoSize = true, ForeColor = Theme.Accent, Margin = new Padding(3, 18, 3, 3) });
-        Row(t, "底色", Slider(1, 100, Cfg.Ruler.BaseAlpha, v => { Cfg.Ruler.BaseAlpha = v; _app.ConfigChanged(this); }, v => v + "%"));
-        var color = Theme.Button("選擇標記顏色", () =>
+        Row(t, "背景深淺", Slider(0, 100, Cfg.BgAlpha, v => { Cfg.BgAlpha = v; _app.ConfigChanged(this); }, v => v == 0 ? "全透明" : v + "%"));
+        Row(t, "卡片深淺", Slider(30, 100, Cfg.CardAlpha, v => { Cfg.CardAlpha = v; _app.ConfigChanged(this); }, v => v + "%"));
+    }
+
+    // ===== 血條刻度 =====
+    private void RulerTab()
+    {
+        var t = Table(Page(Tabs[3]));
+        Row(t, "底色深淺", Slider(1, 100, Cfg.Ruler.BaseAlpha, v => { Cfg.Ruler.BaseAlpha = v; _app.ConfigChanged(this); }, v => v + "%"));
+        Row(t, "刻度顏色", ColorButton(() => Cfg.Ruler.LineColor, c => Cfg.Ruler.LineColor = c, "整把尺的線和數字"));
+        Row(t, "標記顏色", ColorButton(() => Cfg.Ruler.Color, c => Cfg.Ruler.Color = c, "在刻度上點一下，那一格會變成這個顏色"));
+        var f = Theme.Flow(); f.Margin = new Padding(0, 12, 0, 0);
+        f.Controls.AddRange([Theme.Button("開啟／關閉刻度", _app.ToggleRuler, true), Theme.Button("清除標記", () => { Cfg.Ruler.Marks.Clear(); _app.ConfigChanged(this); })]);
+        Wide(t, f);
+    }
+
+    /// <summary>按鈕本身就是目前的顏色</summary>
+    private FlowLayoutPanel ColorButton(Func<string> get, Action<string> set, string note)
+    {
+        Button b = null!;
+        void Show() { b.BackColor = Theme.Html(get(), Color.White); b.ForeColor = b.BackColor.GetBrightness() > 0.5 ? Color.Black : Color.White; }
+        b = Theme.Button("更換", () =>
         {
-            using var d = new ColorDialog { FullOpen = true };
-            try { d.Color = ColorTranslator.FromHtml(Cfg.Ruler.Color); } catch { }
-            if (d.ShowDialog(this) == DialogResult.OK) { Cfg.Ruler.Color = $"#{d.Color.R:X2}{d.Color.G:X2}{d.Color.B:X2}"; _app.ConfigChanged(this); }
+            using var d = new ColorDialog { FullOpen = true, Color = Theme.Html(get(), Color.White) };
+            if (d.ShowDialog(this) != DialogResult.OK) return;
+            set($"#{d.Color.R:X2}{d.Color.G:X2}{d.Color.B:X2}"); Show(); _app.ConfigChanged(this);
         });
-        var rf = Theme.Flow(); rf.Controls.AddRange([color, Theme.Button("清除標記", () => { Cfg.Ruler.Marks.Clear(); _app.ConfigChanged(this); })]);
-        Wide(t, rf);
+        Show();
+        var f = Theme.Flow(); f.Controls.AddRange([b, Theme.Label(note)]);
+        return f;
     }
 
     // ===== 備份 =====
     private void BackupTab()
     {
-        var t = Table(Page("備份"));
+        var t = Table(Page(Tabs[4]));
         Wide(t, Theme.Label("匯出成檔案，傳給隊員匯入，就不用每個人重新設定。\n視窗位置和遊戲視窗的設定不會被別人的檔案改掉。"));
         var f = Theme.Flow();
         f.Controls.AddRange([Theme.Button("匯出設定", Export), Theme.Button("匯入設定", Import), Theme.Button("恢復預設", ResetDefault)]);
@@ -272,7 +329,7 @@ internal sealed class SettingsForm : Form
 
     private void Export()
     {
-        using var d = new SaveFileDialog { Filter = "設定檔 (*.json)|*.json", FileName = "打王計時設定.json" };
+        using var d = new SaveFileDialog { Filter = "設定檔 (*.json)|*.json", FileName = "楓星工具箱設定.json" };
         if (d.ShowDialog(this) != DialogResult.OK) return;
         try { File.WriteAllText(d.FileName, Cfg.ToJson()); MessageBox.Show(this, "已匯出。", Text); }
         catch (Exception ex) { MessageBox.Show(this, "匯出失敗：" + ex.Message, Text); }
@@ -287,7 +344,7 @@ internal sealed class SettingsForm : Form
             var other = AppConfig.Parse(File.ReadAllText(d.FileName));
             if (other.Bosses.Count == 0) throw new InvalidDataException("檔案裡沒有王的資料");
             if (!Ask($"會用檔案裡的 {other.Bosses.Count} 隻王取代目前的技能設定，確定嗎？")) return;
-            Cfg.ImportFrom(other); _app.ConfigChanged(this); BuildAll();
+            Cfg.ImportFrom(other); _app.ConfigChanged(this); BuildOthers(); LoadBosses(Cfg.CurrentBoss);
         }
         catch (Exception ex) { MessageBox.Show(this, "這個檔案不能匯入：" + ex.Message, Text); }
     }
@@ -295,15 +352,16 @@ internal sealed class SettingsForm : Form
     private void ResetDefault()
     {
         if (!Ask("所有技能、秒數、快捷鍵和外觀都會變回一開始的樣子，確定嗎？\n想保留的話，請先匯出。")) return;
-        Cfg.ImportFrom(AppConfig.CreateDefault()); _app.ConfigChanged(this); BuildAll();
+        Cfg.ImportFrom(AppConfig.CreateDefault()); _app.ConfigChanged(this); BuildOthers(); LoadBosses(Cfg.CurrentBoss);
     }
 
     // ===== 共用 =====
     private bool Ask(string msg) => MessageBox.Show(this, msg, Text, MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes;
 
-    private static TableLayoutPanel Table(TabPage p)
+    private static TableLayoutPanel Table(Panel p)
     {
-        var t = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, AutoScroll = true };
+        var t = new TableLayoutPanel { Dock = DockStyle.Top, ColumnCount = 2, AutoSize = true }; // 填滿的話最後一列會被拉高
+        p.AutoScroll = true;
         t.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize)); t.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         p.Controls.Add(t);
         return t;
@@ -325,6 +383,7 @@ internal sealed class SettingsForm : Form
     {
         if (_grid.IsCurrentCellInEditMode && ContainsFocus) return;
         LoadBosses(_boss.SelectedIndex <= 0 ? null : _boss.SelectedItem as string);
+        BuildOthers();
     }
 
     protected override void OnFormClosing(FormClosingEventArgs e) { _grid.EndEdit(); base.OnFormClosing(e); }

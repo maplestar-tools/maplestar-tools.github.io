@@ -15,13 +15,13 @@ Eq("一開始 READY", c.Running, false);
 c.Click(100); Eq("點一下開始", c.DisplaySeconds(100), 80);
 Eq("過 0.5 秒仍顯示 80", c.DisplaySeconds(100.5), 80);
 c.Click(110); Eq("倒數中點一下不重來", c.DisplaySeconds(110), 70);
-c.Hotkey(110); Eq("快捷鍵預設不重來", c.DisplaySeconds(110), 70);
+c.Hotkey(110); Eq("倒數中按快捷鍵會重來", c.DisplaySeconds(110), 80);
+c.Restart(100);
 c.Restart(110); Eq("點兩下重來", c.DisplaySeconds(110), 80);
 Eq("還沒到不念", c.Tick(184.9, 5), null);
 Eq("剩 5 秒念", c.Tick(185, 5), "反盾快好了");
 Eq("只念一次", c.Tick(186, 5), null);
 c.Tick(190, 5); Eq("結束回到 READY", c.Running, false);
-c.Skill.KeyRestart = true; c.Click(200); c.Hotkey(230); Eq("勾選後快捷鍵會重來", c.DisplaySeconds(230), 80);
 c.Reset(); Eq("重置", c.Running, false);
 
 var v = new TimerCard(new Skill { Name = "短", Value = 3 });
@@ -80,6 +80,13 @@ Eq("目前的王改成存在的", bad.CurrentBoss, "A");
 bool threw = false; try { AppConfig.Parse("不是設定檔"); } catch (System.Text.Json.JsonException) { threw = true; } Eq("壞檔會丟例外", threw, true);
 var mine = AppConfig.CreateDefault(); mine.TimerX = 5; mine.Game.Exe = "game.exe"; bad.TimerX = 999;
 mine.ImportFrom(bad); Eq("匯入保留自己的位置", mine.TimerX, 5); Eq("匯入保留遊戲視窗", mine.Game.Exe, "game.exe"); Eq("匯入技能", mine.Bosses.Count, 1);
+
+// ----- 快捷鍵只在遊戲裡觸發 -----
+var hk = AppConfig.CreateDefault();
+Eq("沒選過遊戲不擋", hk.HotkeyAllowed("Discord.exe"), true);
+hk.Game.Exe = "Game.exe"; Eq("別的程式會擋", hk.HotkeyAllowed("Discord.exe"), false); Eq("遊戲可以用，不分大小寫", hk.HotkeyAllowed("game.EXE"), true); Eq("查不到就不擋", hk.HotkeyAllowed(""), true);
+hk.HotkeysGameOnly = false; Eq("關掉就不擋", hk.HotkeyAllowed("Discord.exe"), true);
+Eq("舊版設定檔讀得進來", AppConfig.Parse("""{"Bosses":[{"Name":"A","Skills":[{"Name":"x","KeyRestart":true}]}]}""").Ruler.LineColor, "#FFFFFF");
 
 // ----- 更新 -----
 string Rel(string tag, string url, string digest, string body = "修正語音\\r\\n第二行") =>

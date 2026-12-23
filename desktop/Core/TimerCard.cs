@@ -29,9 +29,8 @@ public class TimerCard(Skill skill)
     /// <summary>點兩下：倒數中也直接重新倒數</summary>
     public void Restart(double now) { if (!Skill.IsCounter) Start(now); }
 
-    /// <summary>按快捷鍵：和點一下相同，有勾「再按重新倒數」時倒數中也會重來</summary>
-    public void Hotkey(double now) { if (Skill.KeyRestart) RestartOrCount(now); else Click(now); }
-    private void RestartOrCount(double now) { if (Skill.IsCounter) Click(now); else Start(now); }
+    /// <summary>按快捷鍵：倒數中再按就重新倒數；計次卡 +1</summary>
+    public void Hotkey(double now) { if (Skill.IsCounter) Click(now); else Start(now); }
 
     public void Reset() { _end = null; Count = 0; _spoken = false; }
 

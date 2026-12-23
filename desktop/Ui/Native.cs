@@ -48,6 +48,9 @@ internal static partial class Native
         return pid == (uint)Environment.ProcessId;
     }
 
+    /// <summary>目前最上層的視窗是哪個程式；查不到回傳空白</summary>
+    public static string ForegroundExe() { GetWindowThreadProcessId(GetForegroundWindow(), out uint pid); return ExeName(pid); }
+
     public record WindowInfo(IntPtr Handle, string Title, string Exe)
     {
         public override string ToString() => Exe == "" ? Title : $"{Title}（{Exe}）";

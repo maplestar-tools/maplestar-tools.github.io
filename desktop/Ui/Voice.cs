@@ -7,6 +7,7 @@ namespace MapleToolbox.Ui;
 internal sealed class Voice : IDisposable
 {
     public record VoiceInfo(string Id, string Name) { public override string ToString() => Name; }
+    public const string Beep = "beep"; // 只用提示音，不念字
     private record Job(string Text, string VoiceId, int Rate, long At, bool Force);
 
     private static readonly string[] Roots = [@"HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Speech_OneCore\Voices", @"HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Speech\Voices"];
@@ -65,7 +66,7 @@ internal sealed class Voice : IDisposable
             if (!job.Force && Environment.TickCount64 - job.At > 5000) continue; // 排隊太久，已經過時
             try
             {
-                if (sp == null || tokens.Count == 0) { System.Media.SystemSounds.Exclamation.Play(); continue; } // 沒有語音就用提示音
+                if (job.VoiceId == Beep || sp == null || tokens.Count == 0) { System.Media.SystemSounds.Exclamation.Play(); continue; } // 沒有語音就用提示音
                 string id = tokens.ContainsKey(job.VoiceId) ? job.VoiceId : _voices.Task.Result.FirstOrDefault()?.Id ?? "";
                 if (tokens.TryGetValue(id, out var token)) sp.GetType().InvokeMember("Voice", BindingFlags.PutRefDispProperty, null, sp, [token]);
                 sp.GetType().InvokeMember("Rate", BindingFlags.SetProperty, null, sp, [job.Rate]);

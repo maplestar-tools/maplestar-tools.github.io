@@ -12,7 +12,6 @@ public class Skill
     public string Type { get; set; } = "timer";
     public int Value { get; set; } = 60;          // 倒數的秒數，或計次的目標次數
     public int Key { get; set; }                  // 快捷鍵（Windows 虛擬鍵碼，0 = 沒有）
-    public bool KeyRestart { get; set; }          // 倒數中再按快捷鍵：重新倒數
     public bool Loop { get; set; }                // 倒數結束自動重新開始
     public bool Hidden { get; set; }
     public bool Voice { get; set; } = true;
@@ -34,6 +33,7 @@ public class RulerConfig
     public int? Y { get; set; }
     public int Width { get; set; } = 620;
     public int BaseAlpha { get; set; } = 35;      // 底色不透明度 %
+    public string LineColor { get; set; } = "#FFFFFF"; // 整把尺的線和數字
     public string Color { get; set; } = "#FFD21F"; // 標記的顏色
     public List<int> Marks { get; set; } = [];    // 已標記的刻度（0～40，每格 2.5%）
 }
@@ -63,6 +63,7 @@ public class AppConfig
     public int CardAlpha { get; set; } = 95;      // 卡片不透明度 %
 
     public bool HotkeysOn { get; set; } = true;
+    public bool HotkeysGameOnly { get; set; } = true; // 只有遊戲在最上層時才觸發（要先選過遊戲視窗）
     public bool VoiceOn { get; set; } = true;
     public int VoiceLead { get; set; } = 5;
     public string VoiceId { get; set; } = "";
@@ -115,6 +116,10 @@ public class AppConfig
         return cleared;
     }
 
+    /// <summary>快捷鍵現在能不能用。沒選過遊戲，或查不到最上層是哪個程式時，不擋</summary>
+    public bool HotkeyAllowed(string foregroundExe) =>
+        !HotkeysGameOnly || Game.Exe == "" || foregroundExe == "" || string.Equals(foregroundExe, Game.Exe, StringComparison.OrdinalIgnoreCase);
+
     // ----- 讀寫 -----
     private static readonly JsonSerializerOptions Json = new()
     {
@@ -154,7 +159,7 @@ public class AppConfig
         Ruler.Width = Math.Clamp(Ruler.Width, 200, 6000);
         Ruler.BaseAlpha = Math.Clamp(Ruler.BaseAlpha, 1, 100);
         Ruler.Marks = (Ruler.Marks ?? []).Where(m => m is >= 0 and <= 40).Distinct().ToList();
-        Ruler.Color ??= "#FFD21F";
+        Ruler.Color ??= "#FFD21F"; Ruler.LineColor ??= "#FFFFFF";
         Game.Exe ??= ""; Game.Title ??= ""; Game.Ratio ??= "21:9"; Game.Position ??= "top";
     }
 
@@ -179,8 +184,8 @@ public class AppConfig
     {
         Bosses = other.Bosses; Player = other.Player; CurrentBoss = other.CurrentBoss; ShowPlayer = other.ShowPlayer;
         Zoom = other.Zoom; BgAlpha = other.BgAlpha; CardAlpha = other.CardAlpha;
-        HotkeysOn = other.HotkeysOn; VoiceOn = other.VoiceOn; VoiceLead = other.VoiceLead; VoiceRate = other.VoiceRate;
-        Ruler.BaseAlpha = other.Ruler.BaseAlpha; Ruler.Color = other.Ruler.Color; Ruler.Marks = other.Ruler.Marks;
+        HotkeysOn = other.HotkeysOn; HotkeysGameOnly = other.HotkeysGameOnly; VoiceOn = other.VoiceOn; VoiceLead = other.VoiceLead; VoiceRate = other.VoiceRate;
+        Ruler.BaseAlpha = other.Ruler.BaseAlpha; Ruler.Color = other.Ruler.Color; Ruler.LineColor = other.Ruler.LineColor; Ruler.Marks = other.Ruler.Marks;
         Normalize();
     }
 }

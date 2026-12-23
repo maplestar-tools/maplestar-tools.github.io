@@ -2,7 +2,7 @@ using MapleToolbox.Core;
 
 namespace MapleToolbox.Ui;
 
-/// <summary>管理所有視窗與設定檔。主視窗關掉後，計時或刻度還開著就繼續執行（省下網頁的記憶體）</summary>
+/// <summary>管理所有視窗與設定檔。關掉主視窗就全部結束；用 --timer 只開計時的話，最後一個視窗關掉才結束</summary>
 internal sealed class App : ApplicationContext
 {
     public static readonly string DataDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "MapleToolbox");
@@ -15,7 +15,7 @@ internal sealed class App : ApplicationContext
     private MainForm? _main; private TimerForm? _timer; private RulerForm? _ruler; private SettingsForm? _settings; private GameWindowForm? _game;
     private readonly NotifyIcon _tray;
     private readonly System.Windows.Forms.Timer _save = new() { Interval = 600 };
-    private bool _dirty, _saveFailed;
+    private bool _dirty, _saveFailed, _quitting;
 
     public App(string[] args)
     {
@@ -26,7 +26,7 @@ internal sealed class App : ApplicationContext
         menu.Items.Add("打王計時", null, (_, _) => ToggleTimer());
         menu.Items.Add("血條刻度", null, (_, _) => ToggleRuler());
         menu.Items.Add("調整遊戲視窗", null, (_, _) => ShowGameWindow());
-        menu.Items.Add("計時設定", null, (_, _) => ShowSettings());
+        menu.Items.Add("設定", null, (_, _) => ShowSettings());
         menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add("結束", null, (_, _) => Quit());
         _tray = new NotifyIcon { Icon = Theme.TrayIcon, Text = "楓星工具箱", ContextMenuStrip = menu, Visible = true };
@@ -45,8 +45,9 @@ internal sealed class App : ApplicationContext
         return f;
     }
 
-    public void ShowMain() => _main = Open(_main, () => new MainForm(this), () => _main = null);
-    public void ShowSettings() => _settings = Open(_settings, () => new SettingsForm(this), () => _settings = null);
+    public void ShowMain() => _main = Open(_main, () => new MainForm(this), () => { _main = null; Quit(); });
+    /// <summary>tab = 直接切到哪個分頁，不填就停在目前的</summary>
+    public void ShowSettings(string? tab = null) { _settings = Open(_settings, () => new SettingsForm(this), () => _settings = null); if (tab != null) _settings.SelectTab(tab); }
     public void ShowGameWindow() => _game = Open(_game, () => new GameWindowForm(this), () => _game = null);
     public void ToggleTimer() { if (_timer != null) _timer.Close(); else _timer = Open(_timer, () => new TimerForm(this), () => _timer = null); }
     public void ToggleRuler() { if (_ruler != null) _ruler.Close(); else _ruler = Open(_ruler, () => new RulerForm(this), () => _ruler = null); }
@@ -60,11 +61,15 @@ internal sealed class App : ApplicationContext
 
     private void ExitIfIdle()
     {
-        if (_main == null && _timer == null && _ruler == null && _settings == null && _game == null) Quit();
+        if (!_quitting && _main == null && _timer == null && _ruler == null && _settings == null && _game == null) Quit();
     }
 
     private void Quit()
     {
+        if (_quitting) return;
+        _quitting = true;
+        // 設定視窗關閉時會收下還在輸入的內容，要在存檔前關
+        foreach (var f in new Form?[] { _settings, _game, _timer, _ruler, _main }) f?.Close();
         SaveNow();
         _tray.Visible = false; _tray.Dispose(); Voice.Dispose(); Updater.Dispose();
         ExitThread();

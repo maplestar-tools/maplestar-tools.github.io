@@ -75,7 +75,7 @@ internal sealed class TimerForm : OverlayForm
             x -= bw; _buttons.Add((new Box(x, 4, bw - 2, CardLayout.Header - 6), text, tip, click, on));
         }
         Btn(22, "×", "關閉打王計時", Close);
-        Btn(38, "設定", "技能、秒數、快捷鍵、語音、外觀", () => _app.ShowSettings());
+        Btn(38, "設定", "技能、秒數、快捷鍵、語音、外觀", () => _app.ShowSettings("打王技能"));
         Btn(22, "＋", "放大", () => SetZoom(Cfg.Zoom + 0.1));
         Btn(22, "－", "縮小", () => SetZoom(Cfg.Zoom - 0.1));
         Btn(38, "重置", "全部歸零", ResetAll);
@@ -134,12 +134,14 @@ internal sealed class TimerForm : OverlayForm
     {
         if (!Cfg.HotkeysOn) return false;
         bool any = false, mine = Native.ForegroundIsMe();
+        bool? allowed = null; // 真的有按鍵時才查
         foreach (var c in _cards)
         {
             int vk = c.Skill.Key;
             if (vk == 0) continue;
             if (!Native.KeyPressed(vk)) { _down.Remove(vk); continue; }
             if (!_down.Add(vk) || mine) continue;
+            if (!(allowed ??= Cfg.HotkeyAllowed(Native.ForegroundExe()))) continue; // 在別的程式打字時不觸發
             c.Hotkey(now); any = true;
         }
         return any;
@@ -254,7 +256,7 @@ internal sealed class TimerForm : OverlayForm
             var c = _cards[i];
             m.Items.Add("重置", null, (_, _) => { c.Reset(); Render(); });
             if (!c.Skill.IsCounter)
-                m.Items.Add(new ToolStripMenuItem("巡迴（結束後自動重來）", null, (_, _) => { c.Skill.Loop = !c.Skill.Loop; _app.ConfigChanged(); }) { Checked = c.Skill.Loop });
+                m.Items.Add(new ToolStripMenuItem("自動重來（倒數結束後再倒數一次）", null, (_, _) => { c.Skill.Loop = !c.Skill.Loop; _app.ConfigChanged(); }) { Checked = c.Skill.Loop });
             m.Items.Add("隱藏這張（可在設定裡恢復）", null, (_, _) => { c.Reset(); c.Skill.Hidden = true; _app.ConfigChanged(); });
             m.Items.Add(new ToolStripSeparator());
         }

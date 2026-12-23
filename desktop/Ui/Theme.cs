@@ -30,6 +30,7 @@ internal static class Theme
         b.Click += (_, _) => click();
         return b;
     }
+    public static Color Html(string s, Color fallback) { try { return ColorTranslator.FromHtml(s); } catch { return fallback; } }
     public static Label Label(string t) => new() { Text = t, AutoSize = true, Anchor = AnchorStyles.Left, Margin = new Padding(3, 7, 6, 7) };
     public static CheckBox Check(string t) => new() { Text = t, AutoSize = true, Margin = new Padding(3, 6, 3, 6) };
     public static ComboBox Combo() => new() { DropDownStyle = ComboBoxStyle.DropDownList, FlatStyle = FlatStyle.Flat, BackColor = Panel, ForeColor = Fore, Margin = new Padding(3, 5, 3, 5) };
