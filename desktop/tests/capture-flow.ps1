@@ -1,0 +1,72 @@
+# 在真正的 Windows 上走一次「截遊戲畫面」：開一個假的遊戲視窗 → 網頁按鈕 → 框選視窗 → 圖片交回網頁
+# 只在 GitHub 手動產生測試檔時執行。圖片在網頁端攔下來，不會送去辨識，也不會寫入資料
+param([string]$Exe, [string]$Out = "capture-test")
+$ErrorActionPreference = "Stop"
+New-Item -ItemType Directory -Force $Out | Out-Null
+Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+
+# 假遊戲：左半紅、右半藍，另一個程式開的，之後會被主視窗蓋住
+$fake = @'
+Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+$f = New-Object Windows.Forms.Form; $f.Text = "MapleStory Test"; $f.StartPosition = "Manual"; $f.Location = "40,40"; $f.ClientSize = "800,600"; $f.BackColor = "Red"
+$p = New-Object Windows.Forms.Panel; $p.Dock = "Right"; $p.Width = 400; $p.BackColor = "Blue"; $f.Controls.Add($p)
+[Windows.Forms.Application]::Run($f)
+'@
+Set-Content "$Out/fake.ps1" $fake
+$game = Start-Process powershell -ArgumentList "-NoProfile -ExecutionPolicy Bypass -File $Out/fake.ps1" -PassThru
+Start-Sleep 5
+
+# 先存好上次框的範圍：畫面右半的上半部，應該整塊是藍色
+$dir = "$env:APPDATA\MapleToolbox"; New-Item -ItemType Directory -Force $dir | Out-Null
+Set-Content "$dir\config.json" '{"Bosses":[{"Name":"A"}],"Game":{"SaleBox":[0.5,0,0.5,0.5]}}'
+$env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = "--remote-debugging-port=9222 --remote-allow-origins=*"
+$app = Start-Process $Exe -PassThru
+
+function Shot($name) {
+    $b = [Windows.Forms.Screen]::PrimaryScreen.Bounds; $bmp = New-Object Drawing.Bitmap $b.Width, $b.Height
+    $g = [Drawing.Graphics]::FromImage($bmp); $g.CopyFromScreen(0, 0, 0, 0, $bmp.Size); $bmp.Save("$PWD/$Out/$name.png"); $g.Dispose(); $bmp.Dispose()
+}
+$script:id = 0
+function Js($code) {
+    $script:id++
+    $msg = @{ id = $script:id; method = "Runtime.evaluate"; params = @{ expression = $code; returnByValue = $true; awaitPromise = $true } } | ConvertTo-Json -Depth 5 -Compress
+    $ct = [Threading.CancellationTokenSource]::new(15000).Token
+    $ws.SendAsync([Text.Encoding]::UTF8.GetBytes($msg), "Text", $true, $ct).Wait()
+    $buf = New-Object byte[] 65536; $sb = New-Object Text.StringBuilder
+    do { $r = $ws.ReceiveAsync([ArraySegment[byte]]$buf, $ct).Result; [void]$sb.Append([Text.Encoding]::UTF8.GetString($buf, 0, $r.Count)) } until ($r.EndOfMessage)
+    $o = $sb.ToString() | ConvertFrom-Json
+    if ($o.result.exceptionDetails) { throw "網頁錯誤：$($o.result.exceptionDetails | ConvertTo-Json -Depth 6)" }
+    $o.result.result.value
+}
+
+try {
+    $page = $null
+    for ($i = 0; $i -lt 40 -and !$page; $i++) {
+        Start-Sleep 1
+        try { $page = (Invoke-RestMethod http://127.0.0.1:9222/json) | Where-Object { $_.type -eq "page" -and $_.url -like "https://maplestar-tools.github.io/*" } | Select-Object -First 1 } catch { }
+    }
+    if (!$page) { throw "網站沒有載入" }
+    $ws = [Net.WebSockets.ClientWebSocket]::new()
+    $ws.ConnectAsync($page.webSocketDebuggerUrl, [Threading.CancellationToken]::None).Wait()
+    Start-Sleep 3
+    if (!(Js "!!document.getElementById('btn-capture-drops')")) { throw "團隊分紅沒有「截遊戲畫面」按鈕" }
+    # 攔下貼上事件，量圖片的大小和顏色
+    Js @'
+window.addEventListener('paste', async e => { e.stopImmediatePropagation(); e.preventDefault();
+  const bmp = await createImageBitmap(e.clipboardData.files[0]), c = document.createElement('canvas'); c.width = bmp.width; c.height = bmp.height;
+  const x = c.getContext('2d'); x.drawImage(bmp, 0, 0); window.__got = [bmp.width, bmp.height, ...x.getImageData(20, 20, 1, 1).data].join(','); }, true);
+document.getElementById('btn-tab-money').click(); const b = document.getElementById('btn-capture-drops'); b.disabled = false; b.scrollIntoView({ block: 'center' }); 0
+'@ | Out-Null
+    Start-Sleep 1; Shot "1-網頁"
+    Js "document.getElementById('btn-capture-drops').click(); 0" | Out-Null
+    Start-Sleep 5; Shot "2-框選"
+    [Windows.Forms.SendKeys]::SendWait("{ENTER}")
+    Start-Sleep 3; Shot "3-送出後"
+    $got = Js "window.__got || ''"
+    Write-Host "網頁收到：$got（應該是 400,300,0,0,255,255）"
+    if ($got -ne "400,300,0,0,255,255") { throw "截圖不正確" }
+}
+finally {
+    Shot "4-結束"
+    foreach ($p in $app, $game) { if (!$p.HasExited) { Stop-Process -Id $p.Id -Force } }
+}

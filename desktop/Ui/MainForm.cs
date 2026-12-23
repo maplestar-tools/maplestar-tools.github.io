@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Text.Json;
 using MapleToolbox.Core;
 using Microsoft.Web.WebView2.Core;
 using Microsoft.Web.WebView2.WinForms;
@@ -13,6 +14,7 @@ internal sealed class MainForm : Form
     private readonly WebView2 _web = new() { Dock = DockStyle.Fill, DefaultBackgroundColor = Color.FromArgb(18, 18, 18) };
     private readonly Label _msg = new() { Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleCenter, Text = "載入中…" };
     private bool _ready;
+    private CaptureForm? _capture;
     // 更新提示列：平常不顯示
     private readonly FlowLayoutPanel _upBar = Theme.Flow();
     private readonly Label _upText = Theme.Label("");
@@ -88,6 +90,14 @@ internal sealed class MainForm : Form
                 _web.Visible = a.IsSuccess;
                 _msg.Text = "網站連不上，請確認網路後按「重新整理」。\n打王計時、血條刻度和調整遊戲視窗不用網路，可以照常使用。";
             };
+            // 團隊分紅的「截遊戲畫面」按鈕
+            using (var js = new StreamReader(typeof(MainForm).Assembly.GetManifestResourceStream("site.js")!)) await core.AddScriptToExecuteOnDocumentCreatedAsync(await js.ReadToEndAsync());
+            core.WebMessageReceived += (_, a) =>
+            {
+                if (!IsSite(a.Source)) return;
+                string msg; try { msg = a.TryGetWebMessageAsString(); } catch (ArgumentException) { return; }
+                if (msg == "capture-sale") BeginInvoke(ShowCapture); // 等網頁的事件處理完再開視窗
+            };
             _ready = true;
             core.Navigate(SiteUrl);
         }
@@ -99,6 +109,18 @@ internal sealed class MainForm : Form
                 OpenOutside("https://developer.microsoft.com/microsoft-edge/webview2/");
         }
         catch (Exception ex) { _msg.Text = "網站無法顯示：" + ex.Message + "\n打王計時等其他功能可以照常使用。"; }
+    }
+
+    private void ShowCapture()
+    {
+        if (_capture is { IsDisposed: false }) { _capture.Activate(); return; }
+        _capture = new CaptureForm(_app, png =>
+        {
+            if (IsDisposed || !IsSite(_web.CoreWebView2.Source)) return;
+            _web.CoreWebView2.PostWebMessageAsJson(JsonSerializer.Serialize(new { type = "sale-image", png = Convert.ToBase64String(png) }));
+            Activate();
+        });
+        _capture.Show(this);
     }
 
     private void Reload()

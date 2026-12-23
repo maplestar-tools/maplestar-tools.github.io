@@ -5,7 +5,7 @@ using MapleToolbox.Core;
 
 namespace MapleToolbox.Ui;
 
-/// <summary>用到的 Windows API。只有讀按鍵狀態、列出與移動視窗，不讀取遊戲的資料，也不會送出按鍵</summary>
+/// <summary>用到的 Windows API。只有讀按鍵狀態、列出與移動視窗、使用者按下時截視窗畫面，不讀取遊戲的資料，也不會送出按鍵</summary>
 internal static partial class Native
 {
     // ----- 按鍵狀態 -----
@@ -71,6 +71,44 @@ internal static partial class Native
             return true;
         }, IntPtr.Zero);
         return list;
+    }
+
+    /// <summary>從清單找遊戲：優先選上次的程式，再找標題像遊戲的</summary>
+    public static WindowInfo? FindGame(List<WindowInfo> list, GameWindowConfig g) =>
+        list.FirstOrDefault(w => g.Exe != "" && w.Exe == g.Exe && w.Title == g.Title) ?? list.FirstOrDefault(w => g.Exe != "" && w.Exe == g.Exe)
+        ?? list.FirstOrDefault(w => (w.Title.Contains("MapleStory", StringComparison.OrdinalIgnoreCase) || w.Title.Contains("楓星")) && !w.Title.Contains("工具箱")); // 用瀏覽器開的工具箱不是遊戲
+
+    // ----- 截圖 -----
+    [DllImport("user32.dll")] private static extern bool PrintWindow(IntPtr h, IntPtr dc, uint flags);
+    public static bool IsMinimized(IntPtr h) => IsIconic(h);
+    public static bool IsForeground(IntPtr h) => GetForegroundWindow() == h;
+
+    /// <summary>截視窗的內容（不含標題列），被其他視窗擋住也可以；失敗回傳 null</summary>
+    public static Bitmap? CaptureWindow(IntPtr h)
+    {
+        var c = Geometry(h).Client;
+        if (c.W < 1 || c.H < 1) return null;
+        var bmp = new Bitmap(c.W, c.H, System.Drawing.Imaging.PixelFormat.Format32bppRgb);
+        bool ok;
+        using (var g = Graphics.FromImage(bmp))
+        {
+            var dc = g.GetHdc();
+            try { ok = PrintWindow(h, dc, 3); } // 只要遊戲畫面，且包含顯示卡畫的內容
+            finally { g.ReleaseHdc(dc); }
+        }
+        if (ok) return bmp;
+        bmp.Dispose(); return null;
+    }
+
+    /// <summary>從螢幕上截遊戲所在的位置（遊戲要在最上層）</summary>
+    public static Bitmap? CaptureScreen(IntPtr h)
+    {
+        var c = Geometry(h).Client;
+        if (c.W < 1 || c.H < 1) return null;
+        var bmp = new Bitmap(c.W, c.H, System.Drawing.Imaging.PixelFormat.Format32bppRgb);
+        using var g = Graphics.FromImage(bmp);
+        g.CopyFromScreen(c.L, c.T, 0, 0, bmp.Size);
+        return bmp;
     }
 
     private static string ExeName(uint pid)

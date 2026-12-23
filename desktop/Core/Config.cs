@@ -46,6 +46,7 @@ public class GameWindowConfig
     public string Ratio { get; set; } = "21:9";
     public string Position { get; set; } = "top"; // top / center / bottom
     public bool PlaceTimer { get; set; } = true;  // 套用後把計時放到遊戲下方
+    public double[]? SaleBox { get; set; }        // 銷售截圖上次框的範圍（左、上、寬、高，0～1）
 }
 
 public class AppConfig
@@ -163,6 +164,7 @@ public class AppConfig
         Ruler.Marks = (Ruler.Marks ?? []).Where(m => m is >= 0 and <= 40).Distinct().ToList();
         Ruler.Color ??= "#FFD21F"; Ruler.LineColor ??= "#FFFFFF";
         Game.Exe ??= ""; Game.Title ??= ""; Game.Ratio ??= "21:9"; Game.Position ??= "top";
+        if (!Crop.Valid(Game.SaleBox)) Game.SaleBox = null;
     }
 
     private static List<Skill> Clean(List<Skill>? list, HashSet<string> ids)

@@ -84,6 +84,15 @@ mine.ImportFrom(bad); Eq("匯入保留自己的位置", mine.TimerX, 5); Eq("匯
 
 Eq("舊設定檔沒有刻度高度時用預設", bad.Ruler.Height, 40);
 
+// ----- 截圖框選 -----
+var box = Crop.FromDrag(300, 400, 100, 200, 1000, 800)!;
+Eq("反方向拖也可以", Crop.ToPixels(box, 1000, 800), new Rc(100, 200, 300, 400));
+Eq("遊戲變大時照比例", Crop.ToPixels(box, 2000, 1600), new Rc(200, 400, 600, 800));
+Eq("拖到圖外只算圖內", Crop.ToPixels(Crop.FromDrag(-50, -50, 5000, 5000, 1000, 800)!, 1000, 800), new Rc(0, 0, 1000, 800));
+Eq("只點一下不算", Crop.FromDrag(100, 100, 105, 300, 1000, 800) == null, true);
+Eq("設定檔的框超出範圍不用", AppConfig.Parse("""{"Game":{"SaleBox":[0.5,0,0.9,1]}}""").Game.SaleBox == null, true);
+Eq("設定檔的框會留著", AppConfig.Parse(new AppConfig { Game = new() { SaleBox = box } }.ToJson()).Game.SaleBox?[2], 0.2);
+
 // ----- 快捷鍵只在遊戲裡觸發 -----
 var hk = AppConfig.CreateDefault();
 Eq("沒選過遊戲不擋", hk.HotkeyAllowed("Discord.exe"), true);

@@ -74,6 +74,20 @@ jobs:
           Write-Host "執行中，視窗標題：$($p.MainWindowTitle)"
           Stop-Process -Id $p.Id -Force
 
+      - name: 走一次「截遊戲畫面」（只在手動執行時）
+        if: github.event_name == 'workflow_dispatch'
+        shell: pwsh
+        run: ./desktop/tests/capture-flow.ps1 -Exe $env:EXE -Out capture-test
+
+      - name: 留下過程畫面
+        if: always() && github.event_name == 'workflow_dispatch'
+        uses: actions/upload-artifact@v7
+        with:
+          name: capture-test
+          path: capture-test/*.png
+          if-no-files-found: ignore
+          retention-days: 14
+
       - name: 留一份測試檔（在執行結果頁面下載）
         if: github.event_name == 'workflow_dispatch'
         uses: actions/upload-artifact@v7

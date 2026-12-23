@@ -64,10 +64,8 @@ internal sealed class GameWindowForm : Form
         var g = _app.Config.Game;
         var old = Target;
         var list = Native.ListWindows();
-        // 優先選上次的程式，再找標題像遊戲的
         var pick = (old == null ? null : list.FirstOrDefault(w => w.Handle == old.Handle)) // 已經選好的不要換掉
-            ?? list.FirstOrDefault(w => g.Exe != "" && w.Exe == g.Exe && w.Title == g.Title) ?? list.FirstOrDefault(w => g.Exe != "" && w.Exe == g.Exe)
-            ?? list.FirstOrDefault(w => w.Title.Contains("MapleStory", StringComparison.OrdinalIgnoreCase) || w.Title.Contains("楓星"));
+            ?? Native.FindGame(list, g);
         _loading = true;
         _win.Items.Clear(); _win.Items.AddRange([.. list]); _win.SelectedItem = pick;
         _loading = false;
