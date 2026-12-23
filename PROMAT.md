@@ -40,13 +40,12 @@
 - 舊紀錄保留當時的王、掉落物、額外花費名稱，不回頭改；開啟時選單仍列出舊名稱
 
 ## 桌面版（`desktop/`）
-- 主視窗用 WebView2 顯示線上的網站，分紅等功能不重寫；打王計時、練功計時、血條刻度、調整遊戲視窗是程式自己畫的視窗（只有練功計時的辨識要用網路）
+- 主視窗用 WebView2 顯示線上的網站，分紅等功能不重寫；打王計時、血條刻度、調整遊戲視窗是程式自己畫的視窗，不用網路
 - `Core/`：設定、計時、排版、視窗位置的計算，不碰畫面，可以單獨測試；`Ui/`：各個視窗
 - 所有設定都在「設定」視窗用分頁分開；關掉主視窗就全部結束
 - 設定只存在自己的電腦：`%AppData%\MapleToolbox\config.json`
 - 只讀取「有設定成快捷鍵的鍵」有沒有按下，不攔截、不送出按鍵，也不讀取遊戲資料（截圖只看畫面）；選過遊戲視窗後，預設只有遊戲在最上層時才觸發
 - 截遊戲畫面（`Ui/CaptureForm.cs`、`Assets/site.js`）：網站載入時由程式加上按鈕，截好的圖當成 Ctrl+V 貼上，網站本身不用改。所以網站改 `#btn-paste-drops`、`#btn-tab-money`、`#money-split` 或貼上的處理時，要一起檢查 `site.js`。只在使用者按下時截一次，只送出框起來的部分。框過一次後直接截，找不到遊戲、縮到最小、比例變了或截不到時才開框選視窗
-- 練功計時（`Ui/FarmForm.cs`、`Core/Farm.cs`、`Ui/Ocr.cs`）：開始和結束各截一次經驗，直接叫用和網站相同的辨識服務。取數字和換算的規則要和 `main.js` 的 `extractOcrNumber`、`calculateExpResult` 一致，改一邊要改另一邊。「填到網頁」由 `site.js` 發出 `desktop-exp-result` 事件，`main.js` 接收後照原本的流程計算和儲存
 - 測試：`dotnet run --project desktop/tests`；截圖流程要在真正的 Windows 上測，在分支手動執行 GitHub 的「發布桌面版」（`desktop/tests/capture-flow.ps1`）
 - 產生 exe：`dotnet publish desktop/MapleToolbox.csproj -c Release -o desktop/publish -p:PublishSingleFile=true`
 - 一鍵更新（`Core/Update.cs`、`Ui/Updater.cs`）：開程式時查 GitHub 最新的 Release，核對 SHA-256 後才換檔。標籤要用 `desktop-v版本`（例如 `desktop-v1.1.0`），檔名固定 `MapleToolbox.exe`，說明第一行會顯示在提示列

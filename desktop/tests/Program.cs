@@ -94,15 +94,6 @@ Eq("等比例放大可以直接截", Crop.SameShape(1000 / 800.0, 2001, 1600), t
 Eq("設定檔的框超出範圍不用", AppConfig.Parse("""{"Game":{"SaleBox":[0.5,0,0.9,1]}}""").Game.SaleBox == null, true);
 Eq("設定檔的框會留著", AppConfig.Parse(new AppConfig { Game = new() { SaleBox = box } }.ToJson()).Game.SaleBox?[2], 0.2);
 
-// ----- 練功計時（和網站的 extractOcrNumber、calculateExpResult 相同） -----
-foreach (var (t, want) in new (string, long?)[] { ("123456789[12.34%]", 123456789), (":123456789[12.34%]", 123456789), ("EXP 123456789[12.34%]", 123456789), ("LV 250 EXP 123456789 [12.34%]", 123456789),
-    ("楓幣 1,123,456,789", 1123456789), ("1,123,456,789", 1123456789), ("LV 250 EXP 123456789", null), (": 12.34%", null), ("abc", null), ("", null), (",", null), ("：123456789［12.34％］", 123456789) })
-    Eq("取數字 " + t, Farm.Number(t), want);
-Eq("每 10 分鐘", Farm.Per(2000001, 300, 600), 4000002); Eq("四捨五入", Farm.Per(1, 1200, 600), 1); Eq("沒有秒數", Farm.Per(5, 0, 600), 0);
-Eq("可以計算", Farm.Problem(1, 2), null); Eq("讀不到", Farm.Problem(null, null), "讀不到起始經驗、結束經驗"); Eq("沒增加", Farm.Problem(2, 2), "經驗沒有增加"); Eq("變少", Farm.Problem(3, 2) != null, true);
-Eq("時間", Farm.Clock(605.9), "10:05"); Eq("超過一小時", Farm.Clock(3661), "61:01");
-Eq("設定檔的分鐘不在選項內", AppConfig.Parse("""{"Farm":{"Minutes":7}}""").Farm.Minutes, 10); Eq("舊設定檔沒有練功計時", AppConfig.Parse("{}").Farm.Minutes, 10);
-
 // ----- 快捷鍵只在遊戲裡觸發 -----
 var hk = AppConfig.CreateDefault();
 Eq("沒選過遊戲不擋", hk.HotkeyAllowed("Discord.exe"), true);

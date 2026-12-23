@@ -12,7 +12,7 @@ internal sealed class App : ApplicationContext
     public AppConfig Config { get; private set; }
     public Voice Voice { get; } = new();
     public Updater Updater { get; } = new();
-    private MainForm? _main; private TimerForm? _timer; private FarmForm? _farm; private RulerForm? _ruler; private SettingsForm? _settings; private GameWindowForm? _game;
+    private MainForm? _main; private TimerForm? _timer; private RulerForm? _ruler; private SettingsForm? _settings; private GameWindowForm? _game;
     private readonly NotifyIcon _tray;
     private readonly System.Windows.Forms.Timer _save = new() { Interval = 600 };
     private bool _dirty, _saveFailed, _quitting;
@@ -24,7 +24,6 @@ internal sealed class App : ApplicationContext
         var menu = new ContextMenuStrip();
         menu.Items.Add("開啟工具箱", null, (_, _) => ShowMain());
         menu.Items.Add("打王計時", null, (_, _) => ToggleTimer());
-        menu.Items.Add("練功計時", null, (_, _) => ToggleFarm());
         menu.Items.Add("血條刻度", null, (_, _) => ToggleRuler());
         menu.Items.Add("調整遊戲視窗", null, (_, _) => ShowGameWindow());
         menu.Items.Add("設定", null, (_, _) => ShowSettings());
@@ -51,10 +50,6 @@ internal sealed class App : ApplicationContext
     public void ShowSettings(string? tab = null) { _settings = Open(_settings, () => new SettingsForm(this), () => _settings = null); if (tab != null) _settings.SelectTab(tab); }
     public void ShowGameWindow() => _game = Open(_game, () => new GameWindowForm(this), () => _game = null);
     public void ToggleTimer() { if (_timer != null) _timer.Close(); else _timer = Open(_timer, () => new TimerForm(this), () => _timer = null); }
-    /// <summary>開關練功計時；計時中不會因為再按一次就關掉</summary>
-    public void ToggleFarm() { if (_farm != null) _farm.TryCloseFromMenu(); else _farm = Open(_farm, () => new FarmForm(this), () => _farm = null); }
-    /// <summary>打開主視窗並把資料交給網頁</summary>
-    public void SendToSite(object data) { ShowMain(); _main!.Post(data); }
     public void ToggleRuler() { if (_ruler != null) _ruler.Close(); else _ruler = Open(_ruler, () => new RulerForm(this), () => _ruler = null); }
 
     /// <summary>把計時放到遊戲下方（還沒開就先開）</summary>
@@ -66,7 +61,7 @@ internal sealed class App : ApplicationContext
 
     private void ExitIfIdle()
     {
-        if (!_quitting && _main == null && _timer == null && _farm == null && _ruler == null && _settings == null && _game == null) Quit();
+        if (!_quitting && _main == null && _timer == null && _ruler == null && _settings == null && _game == null) Quit();
     }
 
     private void Quit()
@@ -74,7 +69,7 @@ internal sealed class App : ApplicationContext
         if (_quitting) return;
         _quitting = true;
         // 設定視窗關閉時會收下還在輸入的內容，要在存檔前關
-        foreach (var f in new Form?[] { _settings, _game, _timer, _farm, _ruler, _main }) f?.Close();
+        foreach (var f in new Form?[] { _settings, _game, _timer, _ruler, _main }) f?.Close();
         SaveNow();
         _tray.Visible = false; _tray.Dispose(); Voice.Dispose(); Updater.Dispose();
         ExitThread();

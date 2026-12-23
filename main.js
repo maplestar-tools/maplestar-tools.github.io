@@ -4245,48 +4245,6 @@ function calculateExpResult(silent = false) {
     }
 }
 
-// 桌面版「練功計時」按「填到網頁」：接收截圖、數值和秒數，接著照原本的流程計算、設定加成、儲存紀錄
-// （由桌面版的 desktop/Assets/site.js 發出；用瀏覽器開網站不會觸發）
-window.addEventListener('desktop-exp-result', async e => {
-    e.preventDefault(); // 讓桌面版知道網站有接收
-    const d = e.detail;
-    if (timerWorker || timerCountingDown) { alert('網頁的經驗計算正在計時，請先停止再填入。'); return; }
-
-    const toCanvas = async png => {
-        if (!png) return null;
-        const bitmap = await createImageBitmap(new Blob([Uint8Array.from(atob(png), c => c.charCodeAt(0))], { type: 'image/png' }));
-        const canvas = document.createElement('canvas');
-        canvas.width = bitmap.width; canvas.height = bitmap.height;
-        canvas.getContext('2d').drawImage(bitmap, 0, 0);
-        return canvas;
-    };
-    [startCanvas, endCanvas, startCanvasMeso, endCanvasMeso] = await Promise.all([d.images.start, d.images.end, d.images.startMeso, d.images.endMeso].map(toCanvas));
-
-    // 這次有沒有算楓幣，以桌面版為準
-    captureWithMeso = !!d.meso;
-    document.getElementById('meso-enabled').checked = captureWithMeso;
-    applyMesoEnabledUI(captureWithMeso);
-
-    // 清掉上一次的結果，再填入這次的
-    ['exp-total', 'exp-per10', 'exp-per30', 'exp-per8h', 'exp-per16h', 'exp-per20h', 'meso-total', 'meso-per10', 'meso-per30'].forEach(id => { document.getElementById(id).innerText = '—'; });
-    resetExpBase();
-    [['ocr-start-img', startCanvas], ['ocr-end-img', endCanvas], ['ocr-start-img-meso', startCanvasMeso], ['ocr-end-img-meso', endCanvasMeso]].forEach(([id, canvas]) => {
-        document.getElementById(id).innerHTML = '';
-        showCanvasInEl(canvas, id);
-    });
-    [['ocr-start-val', d.start], ['ocr-end-val', d.end], ['ocr-start-val-meso', d.startMeso], ['ocr-end-val-meso', d.endMeso]].forEach(([id, v]) => { document.getElementById(id).value = v ?? ''; });
-    timerSeconds  = d.seconds;
-    timedMinutes  = d.minutes;
-    ocrFailReason = '';
-    document.getElementById('timer-display').innerText   = formatTime(timerSeconds);
-    document.getElementById('exp-total-label').innerText = `總獲得經驗（${formatTime(timerSeconds)}）`;
-    updateOcrBtnState();
-
-    switchTab('exp-calc');
-    tryAutoCalculate();
-    document.getElementById('timer-display').scrollIntoView({ block: 'center' });
-});
-
 // ==========================================================================
 // 📋 效率紀錄
 // ==========================================================================

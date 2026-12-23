@@ -3,7 +3,7 @@ namespace MapleToolbox.Core;
 /// <summary>截圖要框選的範圍，用比例（0～1）記住，遊戲視窗大小改變後位置仍大致相同</summary>
 public static class Crop
 {
-    public const int Min = 8; // 太小的框當成不小心點到（像素）
+    public const int Min = 20; // 太小的框當成不小心點到（像素）
 
     /// <summary>設定檔讀進來的框是否可用</summary>
     public static bool Valid(double[]? r) =>

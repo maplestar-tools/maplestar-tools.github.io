@@ -82,7 +82,6 @@ internal static partial class Native
     [DllImport("user32.dll")] private static extern bool PrintWindow(IntPtr h, IntPtr dc, uint flags);
     public static bool IsMinimized(IntPtr h) => IsIconic(h);
     public static bool IsForeground(IntPtr h) => GetForegroundWindow() == h;
-    public static IntPtr Foreground() => GetForegroundWindow();
 
     /// <summary>截視窗的內容（不含標題列），被其他視窗擋住也可以；失敗回傳 null</summary>
     public static Bitmap? CaptureWindow(IntPtr h)
