@@ -75,6 +75,11 @@ jobs:
           Write-Host "執行中，視窗標題：$($p.MainWindowTitle)"
           Stop-Process -Id $p.Id -Force
 
+      - name: 畫倒數圓環（只在手動執行時）
+        if: github.event_name == 'workflow_dispatch'
+        shell: pwsh
+        run: ./desktop/tests/ring-flow.ps1
+
       - name: 走一次「截遊戲畫面」（只在手動執行時）
         if: github.event_name == 'workflow_dispatch'
         shell: pwsh
