@@ -293,6 +293,7 @@ internal sealed class SettingsForm : Form
     private void RulerTab()
     {
         var t = Table(Page(Tabs[3]));
+        Row(t, "刻度高度", Slider(20, 120, Cfg.Ruler.Height, v => { Cfg.Ruler.Height = v; _app.ConfigChanged(this); }, v => v.ToString()));
         Row(t, "底色深淺", Slider(1, 100, Cfg.Ruler.BaseAlpha, v => { Cfg.Ruler.BaseAlpha = v; _app.ConfigChanged(this); }, v => v + "%"));
         Row(t, "刻度顏色", ColorButton(() => Cfg.Ruler.LineColor, c => Cfg.Ruler.LineColor = c, "整把尺的線和數字"));
         Row(t, "標記顏色", ColorButton(() => Cfg.Ruler.Color, c => Cfg.Ruler.Color = c, "在刻度上點一下，那一格會變成這個顏色"));

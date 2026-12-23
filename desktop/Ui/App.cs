@@ -86,7 +86,7 @@ internal sealed class App : ApplicationContext
     /// <summary>設定改變：更新畫面並存檔。from = 改設定的視窗，不用再叫它重新整理</summary>
     public void ConfigChanged(Form? from = null)
     {
-        _timer?.Rebuild(); _ruler?.Render();
+        _timer?.Rebuild(); _ruler?.ApplyHeight();
         if (_settings != null && _settings != from) _settings.Reload();
         SaveSoon();
     }

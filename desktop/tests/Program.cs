@@ -82,6 +82,8 @@ bool threw = false; try { AppConfig.Parse("不是設定檔"); } catch (System.Te
 var mine = AppConfig.CreateDefault(); mine.TimerX = 5; mine.Game.Exe = "game.exe"; bad.TimerX = 999;
 mine.ImportFrom(bad); Eq("匯入保留自己的位置", mine.TimerX, 5); Eq("匯入保留遊戲視窗", mine.Game.Exe, "game.exe"); Eq("匯入技能", mine.Bosses.Count, 1);
 
+Eq("舊設定檔沒有刻度高度時用預設", bad.Ruler.Height, 40);
+
 // ----- 快捷鍵只在遊戲裡觸發 -----
 var hk = AppConfig.CreateDefault();
 Eq("沒選過遊戲不擋", hk.HotkeyAllowed("Discord.exe"), true);

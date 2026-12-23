@@ -32,6 +32,7 @@ public class RulerConfig
     public int? X { get; set; }
     public int? Y { get; set; }
     public int Width { get; set; } = 620;
+    public int Height { get; set; } = 40;         // 高度（縮放 100% 時的像素）
     public int BaseAlpha { get; set; } = 35;      // 底色不透明度 %
     public string LineColor { get; set; } = "#FFFFFF"; // 整把尺的線和數字
     public string Color { get; set; } = "#FFD21F"; // 標記的顏色
@@ -157,6 +158,7 @@ public class AppConfig
         VoiceRate = Math.Clamp(VoiceRate, -10, 10);
         VoiceId ??= "";
         Ruler.Width = Math.Clamp(Ruler.Width, 200, 6000);
+        Ruler.Height = Math.Clamp(Ruler.Height, 20, 120);
         Ruler.BaseAlpha = Math.Clamp(Ruler.BaseAlpha, 1, 100);
         Ruler.Marks = (Ruler.Marks ?? []).Where(m => m is >= 0 and <= 40).Distinct().ToList();
         Ruler.Color ??= "#FFD21F"; Ruler.LineColor ??= "#FFFFFF";
@@ -185,7 +187,7 @@ public class AppConfig
         Bosses = other.Bosses; Player = other.Player; CurrentBoss = other.CurrentBoss; ShowPlayer = other.ShowPlayer;
         Zoom = other.Zoom; BgAlpha = other.BgAlpha; CardAlpha = other.CardAlpha;
         HotkeysOn = other.HotkeysOn; HotkeysGameOnly = other.HotkeysGameOnly; VoiceOn = other.VoiceOn; VoiceLead = other.VoiceLead; VoiceRate = other.VoiceRate;
-        Ruler.BaseAlpha = other.Ruler.BaseAlpha; Ruler.Color = other.Ruler.Color; Ruler.LineColor = other.Ruler.LineColor; Ruler.Marks = other.Ruler.Marks;
+        Ruler.Height = other.Ruler.Height; Ruler.BaseAlpha = other.Ruler.BaseAlpha; Ruler.Color = other.Ruler.Color; Ruler.LineColor = other.Ruler.LineColor; Ruler.Marks = other.Ruler.Marks;
         Normalize();
     }
 }
