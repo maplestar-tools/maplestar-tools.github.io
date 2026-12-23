@@ -21,6 +21,9 @@ $f = New-Object Windows.Forms.Form; $f.Text = "MapleStory Test"; $f.StartPositio
 '@
 Set-Content "$Out/fake2.ps1" $fake.Replace("OUTDIR", "$PWD/$Out")
 $game = Start-Process powershell -ArgumentList "-NoProfile -ExecutionPolicy Bypass -File $Out/fake2.ps1" -PassThru
+# 測試機預設 4:3，改成一般的寬螢幕，16:9 才會先碰到高度上限
+if (Get-Command Set-DisplayResolution -ErrorAction SilentlyContinue) { Set-DisplayResolution -Width 1920 -Height 1080 -Force; Start-Sleep 2 }
+Write-Host "螢幕：$([Windows.Forms.SystemInformation]::PrimaryMonitorSize)"
 $dir = "$env:APPDATA\MapleToolbox"; New-Item -ItemType Directory -Force $dir | Out-Null
 Set-Content "$dir\config.json" '{"Bosses":[{"Name":"A"}],"Game":{"Ratio":"32:9","PlaceTimer":true},"Zoom":1.15}'
 Start-Sleep 5
@@ -73,10 +76,15 @@ try {
             $app = Start-Process $Exe -PassThru; $main = $null
             for ($i = 0; $i -lt 30 -and !$main; $i++) { Start-Sleep 1; $app.Refresh(); if ($app.MainWindowHandle -ne 0) { $main = $AE::FromHandle($app.MainWindowHandle) } }
             Press $main "調整遊戲視窗"
-            Press (Find $AE::RootElement "Children" "調整遊戲視窗" $app.Id) "套用"
-            $got += State
+            $form = Find $AE::RootElement "Children" "調整遊戲視窗" $app.Id
+            $start = State; $n = @(Get-Content "$Out/resize.txt").Count
+            Press $form "套用"; $s = State; $got += $s; $n2 = @(Get-Content "$Out/resize.txt").Count
+            Write-Host "$ratio 起點 $start → $s，變動 $($n2 - $n) 次"
+            if ($cmd -eq 3 -and $s -like "*最大化=True*" -and $n2 - $n -ne 1) { throw "原本就最大化時，只應該改一次大小" }
+            Press $form "還原"; $u = State; if ($u -ne $start) { throw "還原不正確：$u" }
         }
         Write-Host "$ratio 從一般視窗：$($got[0])；從最大化：$($got[1])"
+        if ($ratio -eq "32:9" -and $got[1] -notlike "*最大化=True*") { throw "32:9 應該是最大化狀態" }
         if ($got[0] -ne $got[1]) { throw "$ratio 套用前是不是最大化，結果不一樣" }
     }
 }

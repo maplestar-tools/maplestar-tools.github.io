@@ -133,8 +133,22 @@ internal static partial class Native
         return (w.ToRc(), vis, new Rc(p.X, p.Y, p.X + c.R, p.Y + c.B));
     }
 
+    [StructLayout(LayoutKind.Sequential)] private struct PLACEMENT { public int Length, Flags, Show; public POINT Min, Max; public RECT Normal; }
+    [DllImport("user32.dll")] private static extern bool GetWindowPlacement(IntPtr h, ref PLACEMENT p);
+
+    /// <summary>取消最大化後會回到的位置與大小，不用真的把視窗還原就能知道</summary>
+    public static Rc NormalRect(IntPtr h)
+    {
+        var p = new PLACEMENT { Length = Marshal.SizeOf<PLACEMENT>() };
+        if (!GetWindowPlacement(h, ref p)) return Geometry(h).Win;
+        // 這個座標從工作區算起，工作列在上面或左邊時要補回來
+        var s = Screen.FromHandle(h); int dx = s.WorkingArea.Left - s.Bounds.Left, dy = s.WorkingArea.Top - s.Bounds.Top;
+        return new Rc(p.Normal.L + dx, p.Normal.T + dy, p.Normal.R + dx, p.Normal.B + dy);
+    }
+
     public static bool IsMaximized(IntPtr h) => IsZoomed(h);
     public static void RestoreWindow(IntPtr h) { if (IsZoomed(h) || IsIconic(h)) ShowWindow(h, 9); }
+    public static void RestoreIfMinimized(IntPtr h) { if (IsIconic(h)) ShowWindow(h, 9); }
     public static void MaximizeWindow(IntPtr h) => ShowWindow(h, 3);
 
     public static void MoveWindow(IntPtr h, Rc r)

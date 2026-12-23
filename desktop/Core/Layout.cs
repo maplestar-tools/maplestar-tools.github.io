@@ -85,4 +85,7 @@ public static class WindowPlan
         int free = Math.Max(0, work.H - visH), down = position switch { "bottom" => free, "center" => free / 2, _ => 0 };
         return new Rc(win.L, top + down, win.R, top + down + win.H - client.H + clientH);
     }
+
+    /// <summary>改過高度的最大化視窗，恢復成一般最大化的樣子</summary>
+    public static Rc FullMaximized(Rc win, Rc client, Rc work) => new(win.L, work.T - (win.B - client.B), win.R, work.B + (win.B - client.B));
 }

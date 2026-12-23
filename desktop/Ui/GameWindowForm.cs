@@ -106,12 +106,11 @@ internal sealed class GameWindowForm : Form
             string pos = Positions[Math.Max(0, _pos.SelectedIndex)].Key;
             var work = WorkArea(t.Handle);
             bool wantFull = (int)_w.Value == work.W;
-            // 已經是全寬時直接調整，不要先變回小視窗再放大，否則每按一次遊戲就跳一次
-            if (!(wantFull && max && _before?.Handle == t.Handle)) Native.RestoreWindow(t.Handle);
-            var (win, vis, client) = Native.Geometry(t.Handle);
-            if (_before?.Handle != t.Handle) _before = (t.Handle, win, max);
+            if (_before?.Handle != t.Handle) _before = (t.Handle, max ? Native.NormalRect(t.Handle) : Native.Geometry(t.Handle).Win, max);
+            // 已經最大化時直接改高度，不要先還原再最大化：遊戲會跳一下，而且來不及反應時會變成一般視窗
             bool full = wantFull && FullWidth(t.Handle, work, (int)_h.Value, pos);
-            if (!full && wantFull) (win, vis, client) = Native.Geometry(t.Handle); // 退回一般視窗了，重新量
+            if (!full) Native.RestoreWindow(t.Handle);
+            var (win, vis, client) = Native.Geometry(t.Handle);
             if (!full)
             {
                 Rc Goal() => WindowPlan.Place(win, vis, client, work, (int)_w.Value, (int)_h.Value, pos);
@@ -140,6 +139,7 @@ internal sealed class GameWindowForm : Form
     /// <summary>和螢幕一樣寬：最大化後再改高度。遊戲不接受時變回一般視窗並回傳 false，改用原本的方式</summary>
     private static bool FullWidth(IntPtr h, Rc work, int clientH, string pos)
     {
+        Native.RestoreIfMinimized(h);
         if (!Native.IsMaximized(h)) Native.MaximizeWindow(h);
         if (Wait(() => Native.IsMaximized(h) && Native.Geometry(h).Client.W == work.W))
         {
@@ -156,8 +156,9 @@ internal sealed class GameWindowForm : Form
     /// <summary>遊戲可能慢一點才反應，最多等半秒</summary>
     private static bool Wait(Func<bool> ok)
     {
-        for (int i = 0; i < 25; i++) { if (ok()) return true; Thread.Sleep(20); }
-        return ok();
+        // 連續幾次都對才算，避免遊戲慢一步又改掉
+        for (int i = 0, good = 0; i < 25; i++) { good = ok() ? good + 1 : 0; if (good == 4) return true; Thread.Sleep(20); }
+        return false;
     }
 
     private void Undo()
@@ -165,9 +166,18 @@ internal sealed class GameWindowForm : Form
         if (_before is not { } b || !Native.IsWindow(b.Handle)) { _msg.Text = "沒有可以還原的視窗。"; return; }
         try
         {
-            Native.RestoreWindow(b.Handle);
-            Native.MoveWindow(b.Handle, b.Win);
-            if (b.Max) Native.MaximizeWindow(b.Handle);
+            if (b.Max && Native.IsMaximized(b.Handle))
+            {
+                // 原本就是最大化：直接拉回整個螢幕高，不用先還原
+                var (win, _, client) = Native.Geometry(b.Handle);
+                Native.MoveWindow(b.Handle, WindowPlan.FullMaximized(win, client, WorkArea(b.Handle)));
+            }
+            else
+            {
+                Native.RestoreWindow(b.Handle);
+                Native.MoveWindow(b.Handle, b.Win);
+                if (b.Max) Native.MaximizeWindow(b.Handle);
+            }
             _before = null; _msg.Text = "已還原成原本的大小。";
         }
         catch (Win32Exception ex) { ShowError(ex); }

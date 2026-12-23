@@ -70,6 +70,7 @@ Eq("全寬置中", WindowPlan.PlaceFullWidth(big, bigC, work, 540, "center").T, 
 Eq("全寬放不下時靠上", WindowPlan.PlaceFullWidth(big, bigC, work, 1080, "bottom").T, -8);
 var small = new Rc(-8, -8, 1928, 571); var smallC = new Rc(0, 23, 1920, 563);
 Eq("套用過再算位置不會變", WindowPlan.PlaceFullWidth(small, smallC, work, 540, "top"), small);
+Eq("還原成一般的最大化", WindowPlan.FullMaximized(small, smallC, work), big);
 Eq("套用過再換成靠下", WindowPlan.PlaceFullWidth(small, smallC, work, 540, "bottom").B - 8, 1032);
 Eq("計時的大小重複套用不會一直縮", Enumerable.Range(50, 201).All(z => CardLayout.FloorZoom(z / 100.0) == z / 100.0), true); Eq("計時的大小往下取", CardLayout.FloorZoom(0.879), 0.87);
 Eq("套用過再算最大不會變", WindowPlan.MaxClient(small, smallC, work, 32 / 9.0), (1920, 540));
