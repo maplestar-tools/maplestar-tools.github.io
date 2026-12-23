@@ -22,7 +22,6 @@ concurrency: desktop-release
 
 jobs:
   release:
-    if: github.ref == 'refs/heads/main'
     runs-on: windows-latest
     timeout-minutes: 20
     permissions:
@@ -32,8 +31,8 @@ jobs:
         shell: bash
     env:
       GH_TOKEN: ${{ github.token }}
-      # 只有手動執行並取消勾選時才是 false
-      WANT: ${{ github.event_name == 'push' || inputs.publish }}
+      # 只有 main 可以發布；其他分支手動執行只會產生測試檔
+      WANT: ${{ github.ref == 'refs/heads/main' && (github.event_name == 'push' || inputs.publish) }}
       EXE: desktop/publish/MapleToolbox.exe
     steps:
       - uses: actions/checkout@v7
@@ -75,8 +74,16 @@ jobs:
           Write-Host "執行中，視窗標題：$($p.MainWindowTitle)"
           Stop-Process -Id $p.Id -Force
 
+      - name: 留一份測試檔（在執行結果頁面下載）
+        if: github.event_name == 'workflow_dispatch'
+        uses: actions/upload-artifact@v7
+        with:
+          name: MapleToolbox-test
+          path: ${{ env.EXE }}
+          retention-days: 14
+
       - name: 放到下載頁
-        if: steps.ver.outputs.publish == 'true'
+        if: github.ref == 'refs/heads/main' && steps.ver.outputs.publish == 'true'
         run: |
           printf '\n%s\n\n%s\n' \
             '下載下面的 `MapleToolbox.exe`，放到桌面或文件之類的資料夾後執行（Windows 10／11 64 位元）。' \
