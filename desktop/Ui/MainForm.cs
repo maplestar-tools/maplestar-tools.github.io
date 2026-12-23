@@ -97,7 +97,7 @@ internal sealed class MainForm : Form
             {
                 if (!IsSite(a.Source)) return;
                 string msg; try { msg = a.TryGetWebMessageAsString(); } catch (ArgumentException) { return; }
-                if (msg is "capture-sale" or "capture-sale-pick") BeginInvoke(() => _ = Capture(msg == "capture-sale-pick")); // 等網頁的事件處理完再開視窗
+                if (msg is "capture-sale" or "capture-sale-pick") BeginInvoke(() => _ = CaptureSale(msg == "capture-sale-pick")); // 等網頁的事件處理完再開視窗
             };
             _ready = true;
             core.Navigate(SiteUrl);
@@ -113,7 +113,7 @@ internal sealed class MainForm : Form
     }
 
     /// <summary>截銷售畫面交給網頁。框過一次就直接截；pick = 使用者要重新框選</summary>
-    private async Task Capture(bool pick)
+    private async Task CaptureSale(bool pick)
     {
         if (_capture is { IsDisposed: false }) { _capture.Activate(); return; }
         if (_shooting) return;
