@@ -109,6 +109,7 @@ h1 {
     border-radius: 12px;
     margin-top: 20px;
     width: 100%;
+    box-sizing: border-box;
 }
 
 /* 通用輸入框 */
@@ -922,3 +923,21 @@ h1 {
 .modal-list-item .edit-btn:hover { background: #3a3a3a; }
 .modal-list-item[draggable="true"] > span:first-child { flex: none; }
 .modal-check-grid input { flex: none; }
+
+/* 共用資料還在載入、暫時不能操作的區塊（超過 0.3 秒才變淡，避免閃一下） */
+#money-split, .cloud-box { transition: opacity 0.2s; }
+#money-split[inert], .cloud-box[inert] { opacity: 0.5; transition-delay: 0.3s; }
+
+/* ==========================================================================
+   📱 19. 窄畫面：同步面板與管理員按鈕（這兩個有行內樣式，要用 !important 蓋過）
+   ========================================================================== */
+@media (max-width: 1000px) {
+    /* 同步面板改成標題上方的一列，不再蓋住分頁按鈕 */
+    #sync-panel { position: static !important; order: -1; display: flex; align-items: center; gap: 12px; padding: 6px 12px !important; }
+    #sync-panel > div { margin-bottom: 0 !important; }
+    #sync-panel #btn-manual-sync { width: auto !important; padding: 5px 10px !important; }
+    #btn-admin-panel { right: 0 !important; }
+}
+@media (max-width: 600px) {
+    #btn-admin-panel { position: relative !important; right: auto !important; left: 50%; transform: translateX(-50%); margin: 0 0 14px !important; }
+}

@@ -190,6 +190,7 @@ let currentHistoryIndex  = -1;     // 目前查看的歷史紀錄索引（-1 = �
 window.addEventListener('DOMContentLoaded', async () => {
     setLoggedOut();
     initEquip(); // 先建立裝備計算的欄位，還原個人設定時才填得進去
+    restoreLastTab();
 
     // 從 localStorage 還原個人設定
     const localData = localStorage.getItem('maple_tool_data');
@@ -213,11 +214,6 @@ window.addEventListener('DOMContentLoaded', async () => {
     if (dateEl) dateEl.value = getTodayStr();
 
     updateDynamicPrices();
-    await loadSharedData();
-    bindEvents();
-    await initExpRecords();
-    await loadPartyPlans();
-    await loadRatioItems();
 
     // 同步里程匯率到掉落物標題旁的輸入框
     const mileageVal = document.getElementById('moneyToMileage')?.value;
@@ -231,6 +227,20 @@ window.addEventListener('DOMContentLoaded', async () => {
             localStorage.setItem('maple_auto_load', autoLoadEl.checked);
         });
     }
+
+    // 先綁定按鈕，不等雲端；會用到共用名單的區塊，載入完才能操作，避免改到一半被載入的資料蓋掉
+    const moneyEl = document.getElementById('money-split');
+    const cloudEl = document.querySelector('.cloud-box');
+    moneyEl.inert = cloudEl.inert = true;
+    bindEvents();
+    // 四份共用資料同時載入；全部載完才能登入（管理員登入後可以編輯出團與比值）
+    await Promise.all([
+        loadSharedData().finally(() => { moneyEl.inert = false; }),
+        initExpRecords(),
+        loadPartyPlans(),
+        loadRatioItems(),
+    ]);
+    cloudEl.inert = false;
 
     // 自動載入：有勾選 + 有 keycode 才執行
     const shouldAutoLoad = localStorage.getItem('maple_auto_load') === 'true';
@@ -511,7 +521,16 @@ function bindEvents() {
 // ==========================================================================
 // 🗂️ 分頁切換
 // ==========================================================================
+const LAST_TAB_KEY = 'maple_last_tab';
+
+// 重新整理後回到原本的分頁（只在同一個瀏覽器分頁有效，重新開網頁還是從首頁開始）
+function restoreLastTab() {
+    const last = sessionStorage.getItem(LAST_TAB_KEY);
+    if (last && document.getElementById(last)?.classList.contains('tab-content')) switchTab(last);
+}
+
 function switchTab(tabId) {
+    sessionStorage.setItem(LAST_TAB_KEY, tabId);
     document.querySelectorAll('.tab-content').forEach(c => c.classList.remove('active'));
     document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
     document.getElementById(tabId).classList.add('active');
@@ -1067,9 +1086,11 @@ function onBossCheckChange(bossName, checked) {
     } else {
         selectedBosses = selectedBosses.filter(b => b !== bossName);
     }
-    // 有掉落物時確認是否清空
-    if (dropRows.length > 0 || snowRows.length > 0) {
-        if (confirm("變更王選擇將清空掉落物與雪花清單，是否繼續？")) {
+    // 加選王不影響已登記的內容，只有取消王才要清空；但結算結果要重算
+    if (checked) invalidateSettlement();
+    // 取消王時，有掉落物就確認是否清空
+    else if (dropRows.length > 0 || snowRows.length > 0) {
+        if (confirm("取消王將清空掉落物與雪花清單，是否繼續？")) {
             dropRows = []; snowRows = [];
             document.getElementById('drops-table-body').innerHTML = '';
             document.getElementById('snow-table-body').innerHTML  = '';
