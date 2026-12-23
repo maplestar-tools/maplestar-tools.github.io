@@ -54,13 +54,23 @@ Eq("沒有卡片也有高度", CardLayout.Arrange(0, 300).Height > 100, true);
 var work = new Rc(0, 0, 1920, 1032);
 var win = new Rc(100, 100, 1396, 859); var vis = new Rc(107, 100, 1389, 852); var client = new Rc(108, 131, 1388, 851);
 var (mw, mh) = WindowPlan.MaxClient(vis, client, work, 21 / 9.0);
-Eq("最寬", mw, 1918); Eq("高度照比例", mh, 822);
+Eq("最寬和螢幕一樣", mw, 1920); Eq("高度照比例", mh, 823);
+(mw, mh) = (1918, 822); // 自己填比較小的數字時，用一般視窗的方式放
 var p = WindowPlan.Place(win, vis, client, work, mw, mh, "top");
 Eq("看得到的左邊貼齊", p.L + 7, 0); Eq("看得到的右邊貼齊", p.R - 7, 1920); Eq("置頂", p.T, 0);
 Eq("下方留給計時的高度", work.B - (p.B - 7), 1032 - 854);
 Eq("計時一排放得下", 1032 - 854 >= CardLayout.Arrange(8, 1000).Height, true);
 Eq("置底貼齊工作列", WindowPlan.Place(win, vis, client, work, mw, mh, "bottom").B - 7, 1032);
 var wide = WindowPlan.MaxClient(vis, client, new Rc(0, 0, 3440, 1392), 16 / 9.0);
+// 和螢幕一樣寬：最大化時外框四邊各超出 8，標題列 23＋8
+var big = new Rc(-8, -8, 1928, 1040); var bigC = new Rc(0, 23, 1920, 1032);
+Eq("全寬靠上", WindowPlan.PlaceFullWidth(big, bigC, work, 540, "top"), new Rc(-8, -8, 1928, 571));
+Eq("全寬靠下貼齊工作列", WindowPlan.PlaceFullWidth(big, bigC, work, 540, "bottom").B - 8, 1032);
+Eq("全寬置中", WindowPlan.PlaceFullWidth(big, bigC, work, 540, "center").T, -8 + (1032 - 563) / 2);
+Eq("全寬放不下時靠上", WindowPlan.PlaceFullWidth(big, bigC, work, 1080, "bottom").T, -8);
+var small = new Rc(-8, -8, 1928, 571); var smallC = new Rc(0, 23, 1920, 563);
+Eq("套用過再算最大不會變", WindowPlan.MaxClient(WindowPlan.VisWhenMaximized(small, smallC), smallC, work, 32 / 9.0), (1920, 540));
+Eq("套用過再換 16:9 要留標題列", WindowPlan.MaxClient(WindowPlan.VisWhenMaximized(small, smallC), smallC, work, 16 / 9.0).H, 1032 - 23 - 1);
 Eq("帶魚螢幕以高度為準", wide.H, 1360); Eq("寬度跟著縮", wide.W, 2418);
 
 // ----- 設定檔 -----

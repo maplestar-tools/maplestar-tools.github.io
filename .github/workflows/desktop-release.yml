@@ -80,6 +80,11 @@ jobs:
         shell: pwsh
         run: ./desktop/tests/capture-flow.ps1 -Exe $env:EXE -Out capture-test
 
+      - name: 走一次「調整遊戲視窗」（只在手動執行時）
+        if: github.event_name == 'workflow_dispatch'
+        shell: pwsh
+        run: ./desktop/tests/window-flow.ps1 -Exe $env:EXE -Out capture-test
+
       - name: 留下過程畫面
         if: always() && github.event_name == 'workflow_dispatch'
         uses: actions/upload-artifact@v7

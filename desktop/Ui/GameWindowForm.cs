@@ -77,7 +77,8 @@ internal sealed class GameWindowForm : Form
     private void FillMax()
     {
         if (Target is not { } t || !Native.IsWindow(t.Handle)) return;
-        var (_, vis, client) = Native.Geometry(t.Handle);
+        var (win, vis, client) = Native.Geometry(t.Handle);
+        if (Native.IsMaximized(t.Handle)) vis = WindowPlan.VisWhenMaximized(win, client);
         var (w, h) = WindowPlan.MaxClient(vis, client, WorkArea(t.Handle), Ratio);
         _busy = true; _w.Value = Math.Clamp(w, _w.Minimum, _w.Maximum); _h.Value = Math.Clamp(h, _h.Minimum, _h.Maximum); _busy = false;
     }
@@ -106,13 +107,15 @@ internal sealed class GameWindowForm : Form
             if (_before?.Handle != t.Handle) _before = (t.Handle, win, max);
             string pos = Positions[Math.Max(0, _pos.SelectedIndex)].Key;
             var work = WorkArea(t.Handle);
-            Native.MoveWindow(t.Handle, WindowPlan.Place(win, vis, client, work, (int)_w.Value, (int)_h.Value, pos));
+            bool full = (int)_w.Value == work.W && FullWidth(t.Handle, work, (int)_h.Value, pos);
+            if (!full) Native.MoveWindow(t.Handle, WindowPlan.Place(win, vis, client, work, (int)_w.Value, (int)_h.Value, pos));
 
             var g = _app.Config.Game;
             (g.Exe, g.Title, g.Ratio, g.Position, g.PlaceTimer) = (t.Exe, t.Title, WindowPlan.Ratios[_ratio.SelectedIndex].Key, pos, _place.Checked);
             _app.ConfigChanged();
 
             var after = Native.Geometry(t.Handle);
+            if (full) after.Vis = after.Client; // 最大化的外框有一部分在螢幕外，計時改成接在遊戲畫面下面
             string msg = Math.Abs(after.Client.W - (int)_w.Value) <= 2 && Math.Abs(after.Client.H - (int)_h.Value) <= 2
                 ? "已套用。" : $"遊戲沒有照這個大小改變，目前是 {after.Client.W}×{after.Client.H}。";
             if (_place.Checked)
@@ -120,6 +123,21 @@ internal sealed class GameWindowForm : Form
             _msg.Text = msg;
         }
         catch (Win32Exception ex) { ShowError(ex); }
+    }
+
+    /// <summary>和螢幕一樣寬：最大化後再改高度。遊戲不接受時變回一般視窗並回傳 false，改用原本的方式</summary>
+    private static bool FullWidth(IntPtr h, Rc work, int clientH, string pos)
+    {
+        Native.MaximizeWindow(h);
+        var (win, _, client) = Native.Geometry(h);
+        if (Native.IsMaximized(h) && client.W == work.W)
+        {
+            Native.MoveWindow(h, WindowPlan.PlaceFullWidth(win, client, work, clientH, pos));
+            var now = Native.Geometry(h).Client;
+            if (Native.IsMaximized(h) && now.W == work.W && now.H == clientH) return true;
+        }
+        Native.RestoreWindow(h);
+        return false;
     }
 
     private void Undo()

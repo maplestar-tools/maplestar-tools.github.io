@@ -1,0 +1,56 @@
+# 在真正的 Windows 上走一次「調整遊戲視窗」：開一個假的遊戲視窗 → 套用 32:9 → 量大小 → 再套用一次 → 還原
+# 只在 GitHub 手動產生測試檔時執行
+param([string]$Exe, [string]$Out = "capture-test")
+$ErrorActionPreference = "Stop"
+New-Item -ItemType Directory -Force $Out | Out-Null
+Add-Type -AssemblyName System.Windows.Forms, System.Drawing, UIAutomationClient, UIAutomationTypes
+Add-Type @'
+using System; using System.Runtime.InteropServices;
+public static class W {
+  public struct R { public int L, T, Rt, B; }
+  [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out R r);
+  [DllImport("user32.dll")] public static extern bool GetClientRect(IntPtr h, out R r);
+  [DllImport("user32.dll")] public static extern bool IsZoomed(IntPtr h);
+}
+'@
+$fake = @'
+Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+$f = New-Object Windows.Forms.Form; $f.Text = "MapleStory Test"; $f.StartPosition = "Manual"; $f.Location = "40,40"; $f.ClientSize = "800,600"; $f.BackColor = "Red"
+[Windows.Forms.Application]::Run($f)
+'@
+Set-Content "$Out/fake2.ps1" $fake
+$game = Start-Process powershell -ArgumentList "-NoProfile -ExecutionPolicy Bypass -File $Out/fake2.ps1" -PassThru
+$dir = "$env:APPDATA\MapleToolbox"; New-Item -ItemType Directory -Force $dir | Out-Null
+Set-Content "$dir\config.json" '{"Bosses":[{"Name":"A"}],"Game":{"Ratio":"32:9","PlaceTimer":true}}'
+Start-Sleep 5
+$app = Start-Process $Exe -PassThru
+
+$AE = [Windows.Automation.AutomationElement]; $PC = [Windows.Automation.PropertyCondition]
+function Find($from, $scope, $name, $id) {
+    $c = New-Object Windows.Automation.AndCondition (New-Object $PC $AE::NameProperty, $name), (New-Object $PC $AE::ProcessIdProperty, $id)
+    for ($i = 0; $i -lt 30; $i++) { $e = $from.FindFirst($scope, $c); if ($e) { return $e }; Start-Sleep -Milliseconds 500 }
+    throw "找不到「$name」"
+}
+function Press($win, $name) { (Find $win "Descendants" $name $app.Id).GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke(); Start-Sleep 2 }
+function State { $w = New-Object W+R; $c = New-Object W+R; [void][W]::GetWindowRect($h, [ref]$w); [void][W]::GetClientRect($h, [ref]$c); "$($c.Rt)x$($c.B) 最大化=$([W]::IsZoomed($h)) 外框=$($w.L),$($w.T),$($w.Rt),$($w.B)" }
+function Shot($name) {
+    $b = [Windows.Forms.Screen]::PrimaryScreen.Bounds; $bmp = New-Object Drawing.Bitmap $b.Width, $b.Height
+    $g = [Drawing.Graphics]::FromImage($bmp); $g.CopyFromScreen(0, 0, 0, 0, $bmp.Size); $bmp.Save("$PWD/$Out/$name.png"); $g.Dispose(); $bmp.Dispose()
+}
+try {
+    $h = [IntPtr](Find $AE::RootElement "Children" "MapleStory Test" $game.Id).Current.NativeWindowHandle
+    $before = State; Write-Host "原本：$before"
+    $main = $null
+    for ($i = 0; $i -lt 30 -and !$main; $i++) { Start-Sleep 1; $app.Refresh(); if ($app.MainWindowHandle -ne 0) { $main = $AE::FromHandle($app.MainWindowHandle) } }
+    Press $main "調整遊戲視窗"
+    $form = Find $AE::RootElement "Children" "調整遊戲視窗" $app.Id
+    $work = [Windows.Forms.Screen]::PrimaryScreen.WorkingArea
+    $want = "$($work.Width)x$([int][Math]::Round($work.Width * 9 / 32)) 最大化=True"
+    Press $form "套用"; $one = State; Shot "w1-套用"; Write-Host "套用：$one（應該是 $want）"
+    if (!$one.StartsWith($want)) { throw "大小不正確" }
+    Press $form "最大"; Press $form "套用"; $two = State; Write-Host "再套用：$two"
+    if ($two -ne $one) { throw "再套用一次結果不同" }
+    Press $form "還原"; $undo = State; Shot "w2-還原"; Write-Host "還原：$undo"
+    if ($undo -ne $before) { throw "沒有還原成原本的樣子" }
+}
+finally { foreach ($p in $app, $game) { if (!$p.HasExited) { Stop-Process -Id $p.Id -Force } } }
