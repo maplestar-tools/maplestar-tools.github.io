@@ -901,6 +901,9 @@ h1 {
 .drop-paste-bar .calc-btn:disabled { opacity: 0.4; cursor: not-allowed; }
 /* 截圖沒辨識出來、需要補填的欄位 */
 .cloud-input.drop-check { border-color: #ff9f43; box-shadow: 0 0 0 1px #ff9f43; }
+/* 掉落物每列靠上對齊並統一高度，物品名稱下方多一行截圖原名時，其他欄位才會在同一條線上 */
+#drops-table-body .cloud-input { height: 32px; box-sizing: border-box; }
+#drops-table-body .drop-net { line-height: 32px; }
 /* 截圖上的原名，方便核對 */
 .drop-ocr-name { font-size: 12px; color: #888; padding: 4px 2px 0; }
 @media (max-width: 600px) {

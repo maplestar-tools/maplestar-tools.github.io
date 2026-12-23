@@ -1227,39 +1227,39 @@ function appendDropRow(i) {
     tr.id = `drop-row-${i}`;
     tr.style.borderBottom = '1px solid #2a2a2a';
     tr.innerHTML = `
-        <td style="padding:6px 4px;vertical-align:middle;">
+        <td style="padding:6px 4px;vertical-align:top;">
             <select class="cloud-input drop-item ${row.ocrName && !row.item ? 'drop-check' : ''}" data-index="${i}" style="font-size:13px;padding:6px 8px;">
                 ${buildItemOptions(row.item)}
             </select>
             ${row.ocrName ? `<div class="drop-ocr-name">截圖：${escapeHtml(row.ocrName)}</div>` : ''}
         </td>
-        <td style="padding:6px 4px;vertical-align:middle;">
+        <td style="padding:6px 4px;vertical-align:top;">
             <input type="number" class="cloud-input drop-price ${row.priceUnread ? 'drop-check' : ''}" data-index="${i}"
                 value="${escapeHtml(row.price || '')}" placeholder="0" style="font-size:13px;padding:6px 8px;">
         </td>
-        <td style="padding:6px 4px;vertical-align:middle;">
+        <td style="padding:6px 4px;vertical-align:top;">
             <select class="cloud-input drop-fee ${isSell ? '' : 'field-disabled'}" data-index="${i}" style="font-size:13px;padding:6px 8px;" ${isSell ? '' : 'disabled'}>
                 <option value="0" ${row.fee==0?'selected':''}>0%</option>
                 <option value="3" ${row.fee==3?'selected':''}>3%</option>
                 <option value="6" ${row.fee==6||(row.fee==null&&isSell)?'selected':''}>6%</option>
             </select>
         </td>
-        <td style="padding:6px 4px;vertical-align:middle;">
+        <td style="padding:6px 4px;vertical-align:top;">
             <select class="cloud-input drop-scissor ${isSell ? '' : 'field-disabled'}" data-index="${i}" style="font-size:13px;padding:6px 8px;" ${isSell ? '' : 'disabled'}>
                 <option value="none" ${!row.scissor||row.scissor==='none'?'selected':''}>無</option>
                 <option value="fancy" ${row.scissor==='fancy'?'selected':''}>神奇</option>
                 <option value="platinum" ${row.scissor==='platinum'?'selected':''}>白金</option>
             </select>
         </td>
-        <td style="padding:6px 4px;vertical-align:middle;">
+        <td style="padding:6px 4px;vertical-align:top;">
             <select class="cloud-input drop-seller" data-index="${i}" style="font-size:13px;padding:6px 8px;">
                 ${buildSellerOptions(sellerId)}
             </select>
         </td>
-        <td style="padding:6px 4px;text-align:right;vertical-align:middle;">
-            <span id="drop-net-${i}" style="color:${isSell?'#64b5f6':'#b39ddb'};font-weight:bold;font-size:13px;white-space:nowrap;">${row.net!=null?row.net.toFixed(1)+'萬':'—'}</span>
+        <td style="padding:6px 4px;text-align:right;vertical-align:top;">
+            <span class="drop-net" id="drop-net-${i}" style="color:${isSell?'#64b5f6':'#b39ddb'};font-weight:bold;font-size:13px;white-space:nowrap;">${row.net!=null?row.net.toFixed(1)+'萬':'—'}</span>
         </td>
-        <td style="padding:6px 4px;text-align:center;vertical-align:middle;">
+        <td style="padding:6px 4px;text-align:center;vertical-align:top;">
             <button class="del-btn drop-del" data-index="${i}">✕</button>
         </td>
     `;
