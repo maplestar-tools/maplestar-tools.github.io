@@ -20,6 +20,7 @@ internal sealed class SettingsForm : Form
     private readonly DataGridView _grid = new();
     private readonly Label _hint = new() { AutoSize = true, ForeColor = Theme.Accent, Margin = new Padding(6, 8, 3, 3) };
     private bool _loading;
+    private Button? _clearMarks; // 血條刻度的清除標記
 
     private AppConfig Cfg => _app.Config;
     private List<Skill> Skills => _boss.SelectedIndex <= 0 ? Cfg.Player : Cfg.Bosses[_boss.SelectedIndex - 1].Skills;
@@ -298,10 +299,15 @@ internal sealed class SettingsForm : Form
         Row(t, "刻度顏色", ColorButton(() => Cfg.Ruler.LineColor, c => Cfg.Ruler.LineColor = c, "整把尺的線和數字"));
         Row(t, "標記顏色", ColorButton(() => Cfg.Ruler.Color, c => Cfg.Ruler.Color = c, "在刻度上點一下，那一格會變成這個顏色"));
         var f = Theme.Flow(); f.Margin = new Padding(0, 12, 0, 0);
-        f.Controls.AddRange([Theme.Button("開啟／關閉刻度", _app.ToggleRuler, true), Theme.Button("清除標記", () => { Cfg.Ruler.Marks.Clear(); _app.ConfigChanged(this); })]);
+        _clearMarks = Theme.Button(_app.ClearMarksText, () => { _app.RulerMarks.Clear(); _app.ConfigChanged(this); });
+        f.Controls.AddRange([Theme.Button("開啟／關閉刻度", _app.ToggleRuler, true), _clearMarks]);
         Wide(t, f);
         Wide(t, Theme.Label("拖曳刻度可以移動，拖左右兩端可以改長度，按右鍵可以關閉。"));
+        Wide(t, Theme.Label("每隻王的標記分開記：有開打王計時就用目前這隻王的，沒開就用預設那組。"));
     }
+
+    /// <summary>換王或開關計時後，更新「清除標記」會清掉哪一組</summary>
+    public void ShowMarkTarget() { if (_clearMarks is { IsDisposed: false } b) b.Text = _app.ClearMarksText; }
 
     /// <summary>按鈕本身就是目前的顏色</summary>
     private FlowLayoutPanel ColorButton(Func<string> get, Action<string> set, string note)

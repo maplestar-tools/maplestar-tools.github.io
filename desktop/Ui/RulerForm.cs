@@ -12,6 +12,7 @@ internal sealed class RulerForm : OverlayForm
     private Point _downAt; private Rectangle _origin;
 
     private RulerConfig Cfg => _app.Config.Ruler;
+    private List<int> Marks => _app.RulerMarks; // 有開打王計時就是目前這隻王的，沒開是預設那組
 
     public RulerForm(App app)
     {
@@ -42,9 +43,10 @@ internal sealed class RulerForm : OverlayForm
         float fs = Math.Clamp(H * 0.3f, 8, 11), textH = fs * 1.3f, tick = H - textH - 1;
         using var font = new Font("Arial", fs * d, FontStyle.Bold, GraphicsUnit.Pixel);
         using var halo = new SolidBrush(Color.FromArgb(200, 0, 0, 0));
+        var marks = Marks;
         for (int i = 0; i <= 40; i++)
         {
-            bool on = Cfg.Marks.Contains(i);
+            bool on = marks.Contains(i);
             float len = tick * (i % 4 == 0 ? 1 : i % 2 == 0 ? 0.66f : 0.38f) * d, x = TickX(i), tw = (on ? 3.4f : 1.4f) * d;
             if (on) len = tick * d;
             g.FillRectangle(halo, x - tw / 2 - d, 0, tw + 2 * d, len + d);
@@ -90,7 +92,7 @@ internal sealed class RulerForm : OverlayForm
         {
             // 點刻度：切換標記
             int i = (int)Math.Round((e.X - TickX(0)) / (TickX(40) - TickX(0)) * 40);
-            if (i is >= 0 and <= 40) { if (!Cfg.Marks.Remove(i)) Cfg.Marks.Add(i); Render(); _app.SaveSoon(); }
+            if (i is >= 0 and <= 40) { if (!Marks.Remove(i)) Marks.Add(i); Render(); _app.SaveSoon(); }
             return;
         }
         Cfg.X = Left; Cfg.Y = Top; Cfg.Width = Width; _app.SaveSoon();
@@ -100,7 +102,7 @@ internal sealed class RulerForm : OverlayForm
     {
         var m = new ContextMenuStrip();
         m.Items.Add("關閉刻度", null, (_, _) => Close());
-        m.Items.Add("清除標記", null, (_, _) => { Cfg.Marks.Clear(); Render(); _app.SaveSoon(); });
+        m.Items.Add(_app.ClearMarksText, null, (_, _) => { Marks.Clear(); Render(); _app.SaveSoon(); });
         m.Items.Add("刻度設定（顏色、深淺）", null, (_, _) => _app.ShowSettings("血條刻度"));
         Popup(m);
     }

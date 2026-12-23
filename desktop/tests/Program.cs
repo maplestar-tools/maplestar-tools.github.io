@@ -84,6 +84,17 @@ mine.ImportFrom(bad); Eq("匯入保留自己的位置", mine.TimerX, 5); Eq("匯
 
 Eq("舊設定檔沒有刻度高度時用預設", bad.Ruler.Height, 40);
 
+// ----- 血條刻度：每隻王各記一組 -----
+var mk = AppConfig.Parse("""{"Bosses":[{"Name":"A"},{"Name":"B","Marks":[3,3,99,-1]},{"Name":"C","Marks":null}],"CurrentBoss":"A","Ruler":{"Marks":[8,20]}}""");
+string M(AppConfig c, bool timerOpen) => string.Join(",", c.MarksFor(timerOpen));
+Eq("舊的標記當預設", M(mk, false), "8,20"); Eq("王一開始是空白", M(mk, true), "");
+mk.MarksFor(true).Add(12); Eq("標記記在目前的王", M(mk, true), "12"); Eq("預設沒被動到", M(mk, false), "8,20");
+mk.CurrentBoss = "B"; Eq("換王換標記，超出範圍和重複的去掉", M(mk, true), "3");
+mk.CurrentBoss = "C"; Eq("標記是 null 也讀得進來", M(mk, true), "");
+mk.CurrentBoss = "A"; Eq("存檔再讀回標記還在", M(AppConfig.Parse(mk.ToJson()), true), "12");
+var mk2 = AppConfig.CreateDefault(); mk2.ImportFrom(AppConfig.Parse(mk.ToJson())); Eq("匯入包含各王的標記", M(mk2, true), "12"); Eq("匯入包含預設標記", M(mk2, false), "8,20");
+Eq("沒有王時用預設", M(AppConfig.Parse("""{"Ruler":{"Marks":[5]}}"""), true), "5");
+
 // ----- 截圖框選 -----
 var box = Crop.FromDrag(300, 400, 100, 200, 1000, 800)!;
 Eq("反方向拖也可以", Crop.ToPixels(box, 1000, 800), new Rc(100, 200, 300, 400));

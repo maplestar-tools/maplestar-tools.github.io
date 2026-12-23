@@ -25,6 +25,7 @@ public class Boss
 {
     public string Name { get; set; } = "";
     public List<Skill> Skills { get; set; } = [];
+    public List<int> Marks { get; set; } = [];    // 這隻王的血條刻度標記（0～40，每格 2.5%）
 }
 
 public class RulerConfig
@@ -36,7 +37,7 @@ public class RulerConfig
     public int BaseAlpha { get; set; } = 35;      // 底色不透明度 %
     public string LineColor { get; set; } = "#FFFFFF"; // 整把尺的線和數字
     public string Color { get; set; } = "#FFD21F"; // 標記的顏色
-    public List<int> Marks { get; set; } = [];    // 已標記的刻度（0～40，每格 2.5%）
+    public List<int> Marks { get; set; } = [];    // 已標記的刻度（0～40，每格 2.5%）；沒開打王計時的時候用這組，各王的記在 Boss.Marks
 }
 
 public class GameWindowConfig
@@ -101,6 +102,12 @@ public class AppConfig
     // ----- 目前的王 -----
     public Boss? Current => Bosses.FirstOrDefault(b => b.Name == CurrentBoss) ?? Bosses.FirstOrDefault();
 
+    /// <summary>血條刻度的標記屬於哪隻王：有開打王計時就是目前的王；沒開（或沒有王）是 null，用預設那組</summary>
+    public Boss? MarkBoss(bool timerOpen) => timerOpen ? Current : null;
+
+    /// <summary>血條刻度現在要用的標記</summary>
+    public List<int> MarksFor(bool timerOpen) => MarkBoss(timerOpen)?.Marks ?? Ruler.Marks;
+
     /// <summary>畫面上要顯示的卡片：角色技能在前，再接目前這隻王的技能</summary>
     public IEnumerable<Skill> VisibleSkills() =>
         (ShowPlayer ? Player : []).Concat(Current?.Skills ?? []).Where(s => !s.Hidden);
@@ -149,7 +156,7 @@ public class AppConfig
         Ruler ??= new();
         Game ??= new();
         var ids = new HashSet<string>();
-        foreach (var b in Bosses) { b.Name = b.Name.Trim(); b.Skills = Clean(b.Skills, ids); }
+        foreach (var b in Bosses) { b.Name = b.Name.Trim(); b.Skills = Clean(b.Skills, ids); b.Marks = CleanMarks(b.Marks); }
         Player = Clean(Player, ids);
         if (Bosses.All(b => b.Name != CurrentBoss)) CurrentBoss = Bosses.FirstOrDefault()?.Name ?? "";
         Zoom = double.IsFinite(Zoom) ? Math.Clamp(Zoom, 0.5, 2.5) : 1;
@@ -162,11 +169,13 @@ public class AppConfig
         Ruler.Width = Math.Clamp(Ruler.Width, 200, 6000);
         Ruler.Height = Math.Clamp(Ruler.Height, 20, 120);
         Ruler.BaseAlpha = Math.Clamp(Ruler.BaseAlpha, 1, 100);
-        Ruler.Marks = (Ruler.Marks ?? []).Where(m => m is >= 0 and <= 40).Distinct().ToList();
+        Ruler.Marks = CleanMarks(Ruler.Marks);
         Ruler.Color ??= "#FFD21F"; Ruler.LineColor ??= "#FFFFFF";
         Game.Exe ??= ""; Game.Title ??= ""; Game.Ratio ??= "21:9"; Game.Position ??= "top";
         if (!Crop.Valid(Game.SaleBox)) Game.SaleBox = null;
     }
+
+    private static List<int> CleanMarks(List<int>? marks) => (marks ?? []).Where(m => m is >= 0 and <= 40).Distinct().ToList();
 
     private static List<Skill> Clean(List<Skill>? list, HashSet<string> ids)
     {

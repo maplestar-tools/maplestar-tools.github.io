@@ -49,8 +49,15 @@ internal sealed class App : ApplicationContext
     /// <summary>tab = 直接切到哪個分頁，不填就停在目前的</summary>
     public void ShowSettings(string? tab = null) { _settings = Open(_settings, () => new SettingsForm(this), () => _settings = null); if (tab != null) _settings.SelectTab(tab); }
     public void ShowGameWindow() => _game = Open(_game, () => new GameWindowForm(this), () => _game = null);
-    public void ToggleTimer() { if (_timer != null) _timer.Close(); else _timer = Open(_timer, () => new TimerForm(this), () => _timer = null); }
+    public void ToggleTimer() { if (_timer != null) _timer.Close(); else _timer = Open(_timer, () => new TimerForm(this), () => { _timer = null; RefreshRuler(); }); RefreshRuler(); }
     public void ToggleRuler() { if (_ruler != null) _ruler.Close(); else _ruler = Open(_ruler, () => new RulerForm(this), () => _ruler = null); }
+
+    // ----- 血條刻度的標記：每隻王各一組，跟著打王計時；沒開計時用預設那組 -----
+    public List<int> RulerMarks => Config.MarksFor(_timer != null);
+    /// <summary>清除標記的按鈕文字，寫出會清掉哪一組（&& 才會顯示成 &）</summary>
+    public string ClearMarksText => Config.MarkBoss(_timer != null) is { } b ? $"清除「{b.Name.Replace("&", "&&")}」的標記" : "清除預設標記";
+    /// <summary>換王、開關計時或改設定後，刻度和清除按鈕換成對應的那一組</summary>
+    private void RefreshRuler() { _ruler?.ApplyHeight(); _settings?.ShowMarkTarget(); }
 
     /// <summary>把計時放到遊戲下方（還沒開就先開）</summary>
     public bool PlaceTimerBelow(Rc game, Rc work)
@@ -86,8 +93,9 @@ internal sealed class App : ApplicationContext
     /// <summary>設定改變：更新畫面並存檔。from = 改設定的視窗，不用再叫它重新整理</summary>
     public void ConfigChanged(Form? from = null)
     {
-        _timer?.Rebuild(); _ruler?.ApplyHeight();
+        _timer?.Rebuild();
         if (_settings != null && _settings != from) _settings.Reload();
+        RefreshRuler();
         SaveSoon();
     }
 
