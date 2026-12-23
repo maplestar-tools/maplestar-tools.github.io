@@ -60,7 +60,7 @@ try {
     $ws = [Net.WebSockets.ClientWebSocket]::new()
     $ws.ConnectAsync($page.webSocketDebuggerUrl, [Threading.CancellationToken]::None).Wait()
     Start-Sleep 3
-    if (!(Js "!!document.getElementById('btn-capture-drops')")) { throw "團隊分紅沒有「截遊戲畫面」按鈕" }
+    if (!(Js "!!document.getElementById('btn-capture-drops') && !!document.getElementById('btn-capture-pick')")) { throw "團隊分紅沒有「截遊戲畫面」按鈕" }
     # 攔下貼上事件，量圖片的大小和顏色
     Js @'
 window.addEventListener('paste', async e => { e.stopImmediatePropagation(); e.preventDefault();

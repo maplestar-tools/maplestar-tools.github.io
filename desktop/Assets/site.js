@@ -12,24 +12,28 @@
         btn.className = 'calc-btn btn-orange';
         btn.textContent = '📷 截遊戲畫面';
         btn.addEventListener('click', () => host.postMessage('capture-sale'));
-        // 框過一次後會直接辨識，要改範圍時按這個
+        // 框過一次後會直接辨識，要改範圍時按這個；不常用，做成說明文字裡的小連結
         const pick = document.createElement('button');
         pick.id = 'btn-capture-pick';
-        pick.className = 'calc-btn btn-gray';
+        pick.type = 'button';
         pick.textContent = '重新框選';
-        pick.style.cssText = 'white-space:nowrap;padding-left:10px;padding-right:10px;font-size:13px;';
+        pick.style.cssText = 'background:none;border:0;padding:0;margin:0;font:inherit;color:#64b5f6;text-decoration:underline;cursor:pointer;';
         pick.addEventListener('click', () => host.postMessage('capture-sale-pick'));
         // 按鈕並排，放在原本「貼上販售截圖」的位置
         const box = document.createElement('div');
-        box.style.cssText = 'display:grid;grid-template-columns:1fr auto 1fr;gap:8px;';
+        box.style.cssText = 'display:grid;grid-template-columns:1fr 1fr;gap:8px;';
         paste.replaceWith(box);
-        box.append(btn, pick, paste);
+        box.append(btn, paste);
         // 沒選王、辨識中不能按，和貼上按鈕一致
         const sync = () => { btn.disabled = pick.disabled = paste.disabled; };
         new MutationObserver(sync).observe(paste, { attributes: true, attributeFilter: ['disabled'] });
         sync();
         const desc = box.parentElement?.nextElementSibling;
-        if (desc?.classList.contains('card-desc')) desc.textContent = '先選賣家，在遊戲打開販售畫面，再按「截遊戲畫面」，物品和售價會自動填好（第一次要先框選範圍）。也可以用 Win + Shift + S 框選後按「貼上販售截圖」。別人賣的物品再到該列改賣家。';
+        if (desc?.classList.contains('card-desc')) {
+            desc.textContent = '先選賣家，在遊戲打開販售畫面，再按「截遊戲畫面」，物品和售價會自動填好。別人賣的物品再到該列改賣家。';
+            // 第二行：只框第一次，位置不對時從這裡改
+            desc.append(document.createElement('br'), '第一次要框選範圍，之後會記住；位置不對時可以', pick, '。');
+        } else box.after(pick); // 找不到說明文字時也要按得到
     };
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', setup); else setup();
 
