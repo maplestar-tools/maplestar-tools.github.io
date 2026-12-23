@@ -41,11 +41,19 @@ function Js($code) {
 
 try {
     $page = $null
-    for ($i = 0; $i -lt 40 -and !$page; $i++) {
+    for ($i = 0; $i -lt 25 -and !$page; $i++) {
         Start-Sleep 1
-        try { $page = (Invoke-RestMethod http://127.0.0.1:9222/json) | Where-Object { $_.type -eq "page" -and $_.url -like "https://maplestar-tools.github.io/*" } | Select-Object -First 1 } catch { }
+        try { $page = (Invoke-RestMethod http://127.0.0.1:9222/json) | Where-Object { $_.type -eq "page" -and $_.url -like "https://maplestar-tools.github.io/*" } | Select-Object -First 1 } catch { $why = $_ }
     }
-    if (!$page) { throw "網站沒有載入" }
+    if (!$page) {
+        # 分得出來是沒裝 WebView2、沒開除錯埠，還是網站沒開
+        Write-Host "連線錯誤：$why"
+        $app.Refresh(); Write-Host "程式還在：$(!$app.HasExited)，標題：$($app.MainWindowTitle)"
+        Write-Host "WebView2 版本：$((Get-ItemProperty 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}' -ErrorAction SilentlyContinue).pv)"
+        Get-CimInstance Win32_Process -Filter "Name='msedgewebview2.exe'" | Select-Object -First 1 | ForEach-Object { Write-Host "命令列：$($_.CommandLine)" }
+        try { Invoke-RestMethod http://127.0.0.1:9222/json | ForEach-Object { Write-Host "頁面：$($_.type) $($_.url)" } } catch { }
+        throw "網站沒有載入"
+    }
     $ws = [Net.WebSockets.ClientWebSocket]::new()
     $ws.ConnectAsync($page.webSocketDebuggerUrl, [Threading.CancellationToken]::None).Wait()
     Start-Sleep 3
