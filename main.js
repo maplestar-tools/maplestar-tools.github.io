@@ -441,9 +441,15 @@ function bindEvents() {
     document.getElementById('btn-pick-drops-save').addEventListener('click', savePickDropsModal);
     document.getElementById('btn-pick-drops-cancel').addEventListener('click', closePickDropsModal);
     closeOnBackdropClick('modal-pick-drops', closePickDropsModal);
+    // 套用順序到其他王視窗
+    document.getElementById('btn-apply-order').addEventListener('click', openApplyOrderModal);
+    document.getElementById('btn-apply-order-all').addEventListener('click', () => toggleAllChecks('apply-order-list'));
+    document.getElementById('btn-apply-order-save').addEventListener('click', saveApplyOrderModal);
+    document.getElementById('btn-apply-order-cancel').addEventListener('click', closeApplyOrderModal);
+    closeOnBackdropClick('modal-apply-order', closeApplyOrderModal);
     // 新增／修改掉落物視窗
     document.getElementById('btn-drop-item-new').addEventListener('click', () => openDropItemModal());
-    document.getElementById('btn-drop-item-all').addEventListener('click', toggleAllDropItemBosses);
+    document.getElementById('btn-drop-item-all').addEventListener('click', () => toggleAllChecks('drop-item-bosses'));
     document.getElementById('btn-drop-item-save').addEventListener('click', saveDropItemModal);
     document.getElementById('btn-drop-item-cancel').addEventListener('click', closeDropItemModal);
     closeOnBackdropClick('modal-drop-item', closeDropItemModal);
@@ -2632,6 +2638,7 @@ function renderModalItemList() {
     const boss = document.getElementById('modal-boss-filter')?.value;
     if (!el) return;
     document.getElementById('btn-pick-drops').style.display = boss && boss !== ALL_BOSSES ? '' : 'none'; // 選了某隻王才能勾選
+    document.getElementById('btn-apply-order').style.display = (bossItemMap[boss] || []).length > 1 ? '' : 'none';
     if (!boss) { el.innerHTML = '<div style="color:#666;font-size:13px;">請先選擇王</div>'; return; }
     const isAll = boss === ALL_BOSSES;
     const items = isAll ? getAllDropItems() : (bossItemMap[boss] || []);
@@ -2732,6 +2739,45 @@ async function savePickDropsModal() {
     showToast(`✅ 已儲存「${pickDropsBoss}」的掉落物`);
 }
 
+// ----- 套用順序到其他王 -----
+let applyOrderBoss = ''; // 作為範本的王
+
+// 照範本的順序重排：只對調兩邊都有的物品，那隻王自己才有的留在原位
+function applyItemOrder(list, template) {
+    const common = template.filter(item => list.includes(item));
+    let n = 0;
+    return [...new Set(list)].map(item => (common.includes(item) ? common[n++] : item));
+}
+
+function openApplyOrderModal() {
+    if (!isAdmin) return;
+    applyOrderBoss = document.getElementById('modal-boss-filter').value;
+    const template = bossItemMap[applyOrderBoss] || [];
+    // 只列出順序會改變的王
+    const targets  = bossList.filter(b => b !== applyOrderBoss && !isSameData(applyItemOrder(bossItemMap[b] || [], template), bossItemMap[b] || []));
+    if (targets.length === 0) { alert(`其他王和「${applyOrderBoss}」相同的物品，已經是這個順序了！`); return; }
+    document.getElementById('apply-order-title').innerText = `套用「${applyOrderBoss}」的順序`;
+    document.getElementById('apply-order-list').innerHTML = targets.map(b => `
+        <label><input type="checkbox" data-boss="${escapeHtml(b)}" checked> ${escapeHtml(b)}</label>
+    `).join('');
+    document.getElementById('modal-apply-order').classList.add('active');
+}
+
+function closeApplyOrderModal() { document.getElementById('modal-apply-order').classList.remove('active'); }
+
+async function saveApplyOrderModal() {
+    if (!isAdmin) return;
+    const bosses   = [...document.querySelectorAll('#apply-order-list input:checked')].map(c => c.dataset.boss).filter(b => bossItemMap[b]);
+    const template = bossItemMap[applyOrderBoss] || [];
+    if (bosses.length === 0) { alert('請至少勾選一隻王！'); return; }
+    bosses.forEach(b => { bossItemMap[b] = applyItemOrder(bossItemMap[b], template); });
+    if (!(await saveSharedLists())) return;
+    closeApplyOrderModal();
+    renderAllDropItemSelects();
+    renderModalItemList();
+    showToast(`✅ 已套用順序到 ${bosses.length} 隻王`);
+}
+
 // ----- 新增／修改掉落物視窗 -----
 let editingDropItem = null; // 正在修改的物品名稱，null = 新增
 
@@ -2755,8 +2801,8 @@ function closeDropItemModal() {
 }
 
 // 全選；已經全選時改成全部取消
-function toggleAllDropItemBosses() {
-    const boxes = [...document.querySelectorAll('#drop-item-bosses input')];
+function toggleAllChecks(listId) {
+    const boxes = [...document.querySelectorAll(`#${listId} input`)];
     const on = boxes.some(c => !c.checked);
     boxes.forEach(c => { c.checked = on; });
 }
