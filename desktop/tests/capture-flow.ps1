@@ -34,7 +34,7 @@ function Js($code) {
     $script:id++
     $msg = @{ id = $script:id; method = "Runtime.evaluate"; params = @{ expression = $code; returnByValue = $true; awaitPromise = $true } } | ConvertTo-Json -Depth 5 -Compress
     $ct = [Threading.CancellationTokenSource]::new(15000).Token
-    $ws.SendAsync([Text.Encoding]::UTF8.GetBytes($msg), "Text", $true, $ct).Wait()
+    $ws.SendAsync([ArraySegment[byte]][Text.Encoding]::UTF8.GetBytes($msg), [Net.WebSockets.WebSocketMessageType]::Text, $true, $ct).Wait()
     $buf = New-Object byte[] 65536; $sb = New-Object Text.StringBuilder
     do { $r = $ws.ReceiveAsync([ArraySegment[byte]]$buf, $ct).Result; [void]$sb.Append([Text.Encoding]::UTF8.GetString($buf, 0, $r.Count)) } until ($r.EndOfMessage)
     $o = $sb.ToString() | ConvertFrom-Json
