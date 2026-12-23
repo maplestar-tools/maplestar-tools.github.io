@@ -69,6 +69,9 @@ Eq("全寬靠下貼齊工作列", WindowPlan.PlaceFullWidth(big, bigC, work, 540
 Eq("全寬置中", WindowPlan.PlaceFullWidth(big, bigC, work, 540, "center").T, -8 + (1032 - 563) / 2);
 Eq("全寬放不下時靠上", WindowPlan.PlaceFullWidth(big, bigC, work, 1080, "bottom").T, -8);
 var small = new Rc(-8, -8, 1928, 571); var smallC = new Rc(0, 23, 1920, 563);
+Eq("套用過再算位置不會變", WindowPlan.PlaceFullWidth(small, smallC, work, 540, "top"), small);
+Eq("套用過再換成靠下", WindowPlan.PlaceFullWidth(small, smallC, work, 540, "bottom").B - 8, 1032);
+Eq("計時的大小重複套用不會一直縮", Enumerable.Range(50, 201).All(z => CardLayout.FloorZoom(z / 100.0) == z / 100.0), true); Eq("計時的大小往下取", CardLayout.FloorZoom(0.879), 0.87);
 Eq("套用過再算最大不會變", WindowPlan.MaxClient(WindowPlan.VisWhenMaximized(small, smallC), smallC, work, 32 / 9.0), (1920, 540));
 Eq("套用過再換 16:9 要留標題列", WindowPlan.MaxClient(WindowPlan.VisWhenMaximized(small, smallC), smallC, work, 16 / 9.0).H, 1032 - 23 - 1);
 Eq("帶魚螢幕以高度為準", wide.H, 1360); Eq("寬度跟著縮", wide.W, 2418);

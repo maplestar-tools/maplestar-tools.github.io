@@ -15,13 +15,13 @@ public static class W {
 '@
 $fake = @'
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing
-$f = New-Object Windows.Forms.Form; $f.Text = "MapleStory Test"; $f.StartPosition = "Manual"; $f.Location = "40,40"; $f.ClientSize = "800,600"; $f.BackColor = "Red"
+$f = New-Object Windows.Forms.Form; $f.Text = "MapleStory Test"; $f.StartPosition = "Manual"; $f.Location = "40,40"; $f.ClientSize = "800,600"; $f.BackColor = "Red"; $f.Add_Resize({ Add-Content "OUTDIR/resize.txt" "x" })
 [Windows.Forms.Application]::Run($f)
 '@
-Set-Content "$Out/fake2.ps1" $fake
+Set-Content "$Out/fake2.ps1" $fake.Replace("OUTDIR", "$PWD/$Out")
 $game = Start-Process powershell -ArgumentList "-NoProfile -ExecutionPolicy Bypass -File $Out/fake2.ps1" -PassThru
 $dir = "$env:APPDATA\MapleToolbox"; New-Item -ItemType Directory -Force $dir | Out-Null
-Set-Content "$dir\config.json" '{"Bosses":[{"Name":"A"}],"Game":{"Ratio":"32:9","PlaceTimer":true}}'
+Set-Content "$dir\config.json" '{"Bosses":[{"Name":"A"}],"Game":{"Ratio":"32:9","PlaceTimer":true},"Zoom":1.15}'
 Start-Sleep 5
 $app = Start-Process $Exe -PassThru
 
@@ -50,6 +50,15 @@ try {
     if (!$one.StartsWith($want)) { throw "大小不正確" }
     Press $form "最大"; Press $form "套用"; $two = State; Write-Host "再套用：$two"
     if ($two -ne $one) { throw "再套用一次結果不同" }
+    # 連續按：遊戲視窗不能再變動，計時也不能越來越小
+    $timer = Find $AE::RootElement "Children" "打王計時" $app.Id
+    $n = @(Get-Content "$Out/resize.txt").Count; $size = $timer.Current.BoundingRectangle.ToString()
+    $btn = (Find $form "Descendants" "套用" $app.Id).GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern)
+    1..10 | ForEach-Object { $btn.Invoke() }; Start-Sleep 2
+    1..5 | ForEach-Object { $btn.Invoke(); Start-Sleep -Milliseconds 600 }
+    $three = State; $n2 = @(Get-Content "$Out/resize.txt").Count; $size2 = $timer.Current.BoundingRectangle.ToString()
+    Write-Host "連按後：$three，變動次數 $n → $n2，計時 $size → $size2"
+    if ($three -ne $one -or $n2 -ne $n -or $size2 -ne $size) { throw "連續按套用時不穩定" }
     Press $form "還原"; $undo = State; Shot "w2-還原"; Write-Host "還原：$undo"
     if ($undo -ne $before) { throw "沒有還原成原本的樣子" }
 }

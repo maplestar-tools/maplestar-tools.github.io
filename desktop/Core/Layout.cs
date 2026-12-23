@@ -13,6 +13,9 @@ public static class CardLayout
     public const double CardW = 100, CardH = 122, Gap = 8, Pad = 8, Header = 28;
     public const double MinWidth = CardW + Pad * 2;
 
+    /// <summary>大小取到 1%，只會變小不會變大。加上極小的數是因為 1.15 × 100 會算成 114.99…，每套用一次就會多縮 1%</summary>
+    public static double FloorZoom(double zoom) => Math.Floor(zoom * 100 + 1e-6) / 100;
+
     public static (List<Box> Cards, double Height) Arrange(int count, double width)
     {
         int perRow = Math.Max(1, (int)((width - Pad * 2 + Gap) / (CardW + Gap)));
@@ -71,13 +74,15 @@ public static class WindowPlan
 
     /// <summary>
     /// 遊戲畫面和螢幕一樣寬時用：視窗先最大化，再只改高度和上下位置，左右不動。
-    /// 和 Windows + ↑ 一樣，超出螢幕的邊框由 Windows 裁掉，不會跑到隔壁的螢幕。win、client = 剛最大化時的外框和遊戲畫面
+    /// 和 Windows + ↑ 一樣，超出螢幕的邊框由 Windows 裁掉，不會跑到隔壁的螢幕。win、client = 最大化狀態的外框和遊戲畫面，改過高度也可以
     /// </summary>
     public static Rc PlaceFullWidth(Rc win, Rc client, Rc work, int clientH, string position)
     {
-        int visH = client.T - work.T + clientH; // 看得到的高度：標題列＋遊戲畫面
+        int hidden = win.B - client.B;                     // 藏在螢幕外的邊
+        int visH = client.T - win.T - hidden + clientH;    // 看得到的高度：標題列＋遊戲畫面
+        int top = work.T - hidden;
         int free = Math.Max(0, work.H - visH), down = position switch { "bottom" => free, "center" => free / 2, _ => 0 };
-        return new Rc(win.L, win.T + down, win.R, win.T + down + win.H - client.H + clientH);
+        return new Rc(win.L, top + down, win.R, top + down + win.H - client.H + clientH);
     }
 
     /// <summary>最大化時的外框含有藏在螢幕外的邊，換算成一般視窗看得到的外框，才能算出最大高度</summary>

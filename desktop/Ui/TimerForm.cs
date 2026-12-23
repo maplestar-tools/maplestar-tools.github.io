@@ -105,7 +105,7 @@ internal sealed class TimerForm : OverlayForm
         double h = CardLayout.Arrange(1, 300).Height;
         double zoom = Math.Min(Cfg.Zoom, Math.Min(room / (h * Dpi), work.W / (oneRow * Dpi)));
         if (zoom < 0.5) return false;
-        Cfg.Zoom = Math.Floor(zoom * 100) / 100;
+        Cfg.Zoom = CardLayout.FloorZoom(zoom);
         Cfg.TimerWidth = (int)Math.Ceiling(Math.Max(oneRow, 252));
         Rebuild();
         Location = new Point(work.L + (work.W - Width) / 2, game.B + (room - Height) / 2);

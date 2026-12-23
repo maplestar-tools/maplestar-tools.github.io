@@ -13,6 +13,7 @@ internal sealed class GameWindowForm : Form
     private readonly CheckBox _place = Theme.Check("套用後，把打王計時放到遊戲下方（不擋畫面）");
     private readonly Label _msg = new() { AutoSize = true, MaximumSize = new Size(440, 0), ForeColor = Theme.Accent, Margin = new Padding(3, 8, 3, 3) };
     private bool _busy, _loading;
+    private long _appliedAt; // 上次套用完的時間，連按時略過太快的
 
     private static readonly (string Key, string Label)[] Positions = [("top", "靠上（下方留給計時）"), ("center", "置中"), ("bottom", "靠下")];
 
@@ -97,17 +98,21 @@ internal sealed class GameWindowForm : Form
 
     private void Apply()
     {
+        if (Environment.TickCount64 - _appliedAt < 300) return;
         if (Target is not { } t) { _msg.Text = "請先選擇遊戲的視窗。"; return; }
         if (!Native.IsWindow(t.Handle)) { LoadWindows(); _msg.Text = "剛才選的視窗已經關閉，請重新選擇。"; return; }
         try
         {
             bool max = Native.IsMaximized(t.Handle);
-            Native.RestoreWindow(t.Handle);
-            var (win, vis, client) = Native.Geometry(t.Handle);
-            if (_before?.Handle != t.Handle) _before = (t.Handle, win, max);
             string pos = Positions[Math.Max(0, _pos.SelectedIndex)].Key;
             var work = WorkArea(t.Handle);
-            bool full = (int)_w.Value == work.W && FullWidth(t.Handle, work, (int)_h.Value, pos);
+            bool wantFull = (int)_w.Value == work.W;
+            // 已經是全寬時直接調整，不要先變回小視窗再放大，否則每按一次遊戲就跳一次
+            if (!(wantFull && max && _before?.Handle == t.Handle)) Native.RestoreWindow(t.Handle);
+            var (win, vis, client) = Native.Geometry(t.Handle);
+            if (_before?.Handle != t.Handle) _before = (t.Handle, win, max);
+            bool full = wantFull && FullWidth(t.Handle, work, (int)_h.Value, pos);
+            if (!full && wantFull) (win, vis, client) = Native.Geometry(t.Handle); // 退回一般視窗了，重新量
             if (!full) Native.MoveWindow(t.Handle, WindowPlan.Place(win, vis, client, work, (int)_w.Value, (int)_h.Value, pos));
 
             var g = _app.Config.Game;
@@ -123,21 +128,30 @@ internal sealed class GameWindowForm : Form
             _msg.Text = msg;
         }
         catch (Win32Exception ex) { ShowError(ex); }
+        finally { _appliedAt = Environment.TickCount64; }
     }
 
     /// <summary>和螢幕一樣寬：最大化後再改高度。遊戲不接受時變回一般視窗並回傳 false，改用原本的方式</summary>
     private static bool FullWidth(IntPtr h, Rc work, int clientH, string pos)
     {
-        Native.MaximizeWindow(h);
-        var (win, _, client) = Native.Geometry(h);
-        if (Native.IsMaximized(h) && client.W == work.W)
+        if (!Native.IsMaximized(h)) Native.MaximizeWindow(h);
+        if (Wait(() => Native.IsMaximized(h) && Native.Geometry(h).Client.W == work.W))
         {
-            Native.MoveWindow(h, WindowPlan.PlaceFullWidth(win, client, work, clientH, pos));
-            var now = Native.Geometry(h).Client;
-            if (Native.IsMaximized(h) && now.W == work.W && now.H == clientH) return true;
+            var (win, _, client) = Native.Geometry(h);
+            var to = WindowPlan.PlaceFullWidth(win, client, work, clientH, pos);
+            if (to == win) return true; // 已經是這個樣子，不用動
+            Native.MoveWindow(h, to);
+            if (Wait(() => Native.IsMaximized(h) && Native.Geometry(h).Client is var now && now.W == work.W && now.H == clientH)) return true;
         }
         Native.RestoreWindow(h);
         return false;
+    }
+
+    /// <summary>遊戲可能慢一點才反應，最多等半秒</summary>
+    private static bool Wait(Func<bool> ok)
+    {
+        for (int i = 0; i < 25; i++) { if (ok()) return true; Thread.Sleep(20); }
+        return ok();
     }
 
     private void Undo()
