@@ -226,7 +226,7 @@ internal sealed class FarmForm : OverlayForm
     private void Fit()
     {
         float h;
-        using (var bmp = new Bitmap(1, 1)) using (var g = Graphics.FromImage(bmp)) h = Paint(g, false);
+        using (var bmp = new Bitmap(1, 1)) using (var g = Graphics.FromImage(bmp)) h = Compose(g, false);
         Size = new Size((int)(W * Dpi), (int)Math.Ceiling(h * Dpi));
         Render();
     }
@@ -235,11 +235,11 @@ internal sealed class FarmForm : OverlayForm
     {
         g.ScaleTransform(Dpi, Dpi);
         using (var b = new SolidBrush(A(90, Bg))) using (var p = Round(new(0, 0, Width / Dpi, Height / Dpi), 16)) g.FillPath(b, p);
-        Paint(g, true);
+        Compose(g, true);
     }
 
     /// <summary>由上往下排；draw = false 只算高度</summary>
-    private float Paint(Graphics g, bool draw)
+    private float Compose(Graphics g, bool draw)
     {
         if (draw) _hits.Clear();
         void Str(string s, float px, Color c, RectangleF r, StringFormat f, FontStyle st = FontStyle.Bold)
