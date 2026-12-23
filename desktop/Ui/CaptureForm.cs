@@ -99,7 +99,12 @@ internal sealed class CaptureForm : Form
             }
         }
         catch (Exception ex) { error = "截圖失敗：" + ex.Message; }
-        finally { _busy = false; if (!IsDisposed) ShowState(error); }
+        finally
+        {
+            _busy = false;
+            // 焦點不要留在選單上，不然滾輪會不小心換掉視窗
+            if (!IsDisposed) { ShowState(error); if (ContainsFocus) (_ok.Enabled ? _ok : _again).Focus(); }
+        }
     }
 
     /// <summary>整張同一個顏色（多半是全黑），代表沒截到</summary>

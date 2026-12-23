@@ -1,6 +1,7 @@
 # 桌面版自動發布：desktop/ 有改動並合併到 main 時執行
 # - MapleToolbox.csproj 的 Version 還沒發布過 → 測試通過後自動放到下載頁（所有人會看到更新提示）
 # - 已經發布過 → 只測試，不發布
+# 手動執行時會多走一次「截遊戲畫面」的完整流程（desktop/tests/capture-flow.ps1）
 # 說明文字取自 desktop/RELEASE_NOTES.md；失敗時可以在 Actions 頁面按「Run workflow」重跑
 name: 發布桌面版
 

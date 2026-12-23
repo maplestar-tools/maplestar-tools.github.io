@@ -19,7 +19,10 @@ Start-Sleep 5
 # 先存好上次框的範圍：畫面右半的上半部，應該整塊是藍色
 $dir = "$env:APPDATA\MapleToolbox"; New-Item -ItemType Directory -Force $dir | Out-Null
 Set-Content "$dir\config.json" '{"Bosses":[{"Name":"A"}],"Game":{"SaleBox":[0.5,0,0.5,0.5]}}'
-$env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = "--remote-debugging-port=9222 --remote-allow-origins=*"
+# 開除錯埠來操作網頁。用系統管理員執行時環境變數沒有作用，要寫在登錄檔；前一步留下的 WebView2 也要先關掉
+$key = "HKLM:\SOFTWARE\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments"
+New-Item -Force $key | Out-Null; Set-ItemProperty $key "MapleToolbox.exe" "--remote-debugging-port=9222 --remote-allow-origins=*"
+Get-Process msedgewebview2 -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue; Start-Sleep 2
 $app = Start-Process $Exe -PassThru
 
 function Shot($name) {
