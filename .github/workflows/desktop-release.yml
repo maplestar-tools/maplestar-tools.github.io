@@ -1,0 +1,76 @@
+# 桌面版自動發布：在 Actions 頁面手動按「Run workflow」才會執行，推送程式碼不會觸發
+# 版本號碼取自 desktop/MapleToolbox.csproj 的 Version
+name: 發布桌面版
+
+on:
+  workflow_dispatch:
+    inputs:
+      notes:
+        description: 這版改了什麼（會顯示在更新提示上，一行就好）
+        required: true
+        type: string
+      publish:
+        description: 放到下載頁（取消勾選＝只測試，不發布）
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency: desktop-release
+
+jobs:
+  release:
+    if: github.ref == 'refs/heads/main'
+    runs-on: windows-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write
+    defaults:
+      run:
+        shell: bash
+    env:
+      GH_TOKEN: ${{ github.token }}
+      # 使用者輸入的文字只透過環境變數傳入，不直接寫進指令
+      NOTES: ${{ inputs.notes }}
+      EXE: desktop/publish/MapleToolbox.exe
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+
+      - name: 確認版本號碼沒有發布過
+        run: |
+          v=$(sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' desktop/MapleToolbox.csproj)
+          [[ $v =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::版本號碼格式不對：$v"; exit 1; }
+          echo "TAG=desktop-v$v" >> "$GITHUB_ENV"
+          echo "SHOW=${v%.0}" >> "$GITHUB_ENV"
+          if git ls-remote --exit-code --tags origin "refs/tags/desktop-v$v" > /dev/null; then
+            if [ "${{ inputs.publish }}" = true ]; then echo "::error::$v 已經發布過，要先改 csproj 的 Version"; exit 1; fi
+            echo "$v 已經發布過，這次只測試"
+          fi
+
+      - name: 測試
+        run: dotnet run --project desktop/tests
+
+      - name: 產生 exe
+        run: dotnet publish desktop/MapleToolbox.csproj -c Release -o desktop/publish -p:PublishSingleFile=true
+
+      - name: 確認 exe 開得起來
+        shell: pwsh
+        run: |
+          $p = Start-Process $env:EXE -PassThru
+          Start-Sleep 15
+          $p.Refresh()
+          if ($p.HasExited) { Write-Host "::error::程式開啟後就結束了，代碼 $($p.ExitCode)"; exit 1 }
+          Write-Host "執行中，視窗標題：$($p.MainWindowTitle)"
+          Stop-Process -Id $p.Id -Force
+
+      - name: 放到下載頁
+        if: inputs.publish
+        run: |
+          printf '%s\n\n%s\n\n%s\n' "$NOTES" \
+            '下載下面的 `MapleToolbox.exe`，放到桌面或文件之類的資料夾後執行（Windows 10／11 64 位元）。' \
+            '第一次開啟時 Windows 可能會跳出警告，按「其他資訊」→「仍要執行」。' > notes.md
+          gh release create "$TAG" "$EXE" --target "$GITHUB_SHA" --title "楓星工具箱 桌面版 $SHOW" --notes-file notes.md --latest

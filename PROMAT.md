@@ -9,6 +9,7 @@
 - `style.css`：樣式
 - `timer-worker.js`：經驗計算的計時器，在獨立執行緒跑
 - `desktop/`：Windows 桌面版（C# WinForms），見「桌面版」
+- `.github/workflows/`：GitHub 自動發布桌面版
 - `CLAUDE.md`：Claude 開新對話時自動讀取，會載入這份說明
 
 ## 資料存放
@@ -46,7 +47,7 @@
 - 測試：`dotnet run --project desktop/tests`
 - 產生 exe：`dotnet publish desktop/MapleToolbox.csproj -c Release -o desktop/publish -p:PublishSingleFile=true`
 - 一鍵更新（`Core/Update.cs`、`Ui/Updater.cs`）：開程式時查 GitHub 最新的 Release，核對 SHA-256 後才換檔。標籤要用 `desktop-v版本`（例如 `desktop-v1.1.0`），檔名固定 `MapleToolbox.exe`，說明第一行會顯示在提示列
-- 發布新版：改 csproj 的 `Version` → 傳測試檔給使用者試 → 使用者同意後才建立 Release（一發布所有人就會看到更新提示）
+- 發布新版：改 csproj 的 `Version` → 傳測試檔給使用者試 → 使用者同意後合併到 `main` → 使用者到 GitHub 的 Actions「發布桌面版」按 Run workflow（`.github/workflows/desktop-release.yml`）。一發布所有人就會看到更新提示；取消勾選「放到下載頁」則只測試
 
 ## 裝備計算
 ### 公式（`main.js` 的「計算核心」）
