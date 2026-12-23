@@ -175,7 +175,7 @@ let members              = [];     // [{ id, name, checked, ratio }]
 let bossList             = [];     // 王名稱陣列
 let bossItemMap          = {};     // { 王名稱: [物品名稱, ...] }
 let itemAliases          = {};     // 截圖上的名稱對應到清單物品 { 截圖名稱: 物品名稱 }（共用雲端，例如各職業武器都對應到「武器」）
-let defaultSellerId      = '';     // 本次賣家：新增（賣出）的掉落物自動帶入
+let defaultSellerId      = '';     // 本次賣家：新增（賣出）的掉落物自動帶入，記在個人設定
 let dropRows             = [];     // 掉落物表格資料
 let snowRows             = [];     // 雪花消耗表格資料
 let extraCostRows        = [];     // 額外花費表格資料
@@ -778,6 +778,7 @@ function getFormValues() {
 
     const checkedFee = document.querySelector('input[name="defaultFee"]:checked');
     if (checkedFee) data.defaultFee = checkedFee.value;
+    data.defaultSeller = defaultSellerId; // 存選過的人，不讀選單（那個人這次沒勾選參加時，選單會是空白）
 
     // checkbox 狀態：含楓幣勾選、祈禱/加倍卷/休息獎勵加成勾選
     ['meso-enabled','bonus-prayer','bonus-2x','bonus-rest','bonus-teach'].forEach(id => {
@@ -820,6 +821,8 @@ function fillValues(obj) {
         const radio = document.getElementById(`defaultFee${obj.defaultFee}`);
         if (radio) radio.checked = true;
     }
+    // 本次賣家（隊員名單載入後會再更新一次選單）
+    if (typeof obj.defaultSeller === 'string') { defaultSellerId = obj.defaultSeller; refreshSellerOptions(); }
     // 裝備計算：換成載入的角色（填到一半的「更新角色」會關掉，避免填到別的角色）
     if (obj['eq-chars']) eqRestoreChars();
     else { if (!eqIsDrafting()) eqEditing = false; renderEquip(); }
@@ -1205,6 +1208,7 @@ function onDropTableChange(e) {
         const selectedId = e.target.value;
         const member = members.find(m => m.id === selectedId);
         dropRows[i].seller = member ? { id: member.id, name: member.name } : null;
+        dropRows[i].sellerAuto = false;
     }
 }
 
@@ -1214,7 +1218,7 @@ function addDropRow(type) {
     const i = dropRows.length;
     const defaultFee = parseInt(document.querySelector('input[name="defaultFee"]:checked')?.value ?? 6);
     invalidateSettlement();
-    dropRows.push({ type, item: '', price: 0, fee: type === 'sell' ? defaultFee : 0, scissor: 'none', seller: type === 'sell' ? getDefaultSeller() : null, net: 0 });
+    dropRows.push({ type, item: '', price: 0, fee: type === 'sell' ? defaultFee : 0, scissor: 'none', seller: type === 'sell' ? getDefaultSeller() : null, sellerAuto: type === 'sell', net: 0 });
     appendDropRow(i);
     expandSection('drops-section');
 }
@@ -1310,19 +1314,20 @@ function getDefaultSeller() {
     return m ? { id: m.id, name: m.name } : null;
 }
 
-// 更換本次賣家：只更新還沒選賣家、或原本就是跟著本次賣家的列，個別改過的人和自用的不動
+// 更換本次賣家：只更新還沒選賣家、或自動帶入（sellerAuto）的列，個別改過的人和自用的不動
 function onDefaultSellerChange(e) {
-    const prevId = defaultSellerId;
     defaultSellerId = e.target.value;
     const seller = getDefaultSeller();
     let changed = false;
     dropRows.forEach(row => {
-        if (row.type !== 'sell' || (row.seller && row.seller.id !== prevId)) return;
+        if (row.type !== 'sell' || (row.seller && !row.sellerAuto)) return;
         row.seller = seller ? { ...seller } : null;
+        row.sellerAuto = true;
         changed = true;
     });
     if (changed) invalidateSettlement();
     refreshSellerOptions();
+    triggerAutoSave();
 }
 
 // ==========================================================================
@@ -1492,7 +1497,7 @@ function addSoldDrops(sales) {
         const i = dropRows.length;
         const item = matchDropItem(name);
         if (!item || priceUnread) todo++;
-        dropRows.push({ type: 'sell', item, price, fee, scissor: 'none', seller: getDefaultSeller(), net: 0, ocrName: name, priceUnread });
+        dropRows.push({ type: 'sell', item, price, fee, scissor: 'none', seller: getDefaultSeller(), sellerAuto: true, net: 0, ocrName: name, priceUnread });
         appendDropRow(i);
         recalcDropRow(i);
     });
@@ -2384,9 +2389,8 @@ function loadHistoryRecord() {
 
     if (record.date) document.getElementById('settlement-date').value = record.date;
 
-    defaultSellerId = ''; // 讀取舊紀錄時清掉本次賣家，避免之後選賣家時改到紀錄裡的人
-    refreshSellerOptions();
     dropRows = cloneData(record.drops || []); // 複製一份，避免在表格上修改時直接改到原紀錄
+    dropRows.forEach(row => { row.sellerAuto = false; }); // 舊紀錄的賣家固定，之後更換本次賣家時不要改到
     rerenderDropTable();
 
     snowRows = cloneData(record.snows || []);
