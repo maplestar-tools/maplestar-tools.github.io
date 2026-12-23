@@ -263,7 +263,7 @@ internal sealed class SettingsForm : Form
         var lf = Theme.Flow(); lf.Controls.AddRange([lead, Theme.Label("秒（0 = 結束時才念）；個別技能可以另外設定")]);
         Row(t, "提前幾秒念", lf);
         Row(t, "語速", Slider(-5, 10, Cfg.VoiceRate, v => { Cfg.VoiceRate = v; _app.SaveSoon(); }, v => v.ToString("+0;-0;0")));
-        Wide(t, Theme.Button("試聽", () => _app.Voice.Say("反盾快好了", Cfg.VoiceId, Cfg.VoiceRate, true)));
+        Wide(t, Theme.Button("試聽", () => _app.Voice.Say("反盾快好了", (voice.SelectedItem as Voice.VoiceInfo)?.Id ?? "", Cfg.VoiceRate, true)));
     }
 
     private async Task LoadVoices(ComboBox box) => FillVoices(box, await _app.Voice.Voices);
@@ -272,8 +272,8 @@ internal sealed class SettingsForm : Form
     {
         if (box.IsDisposed) return;
         box.Items.Clear();
-        // 最後一項固定是提示音；電腦沒有語音時就只有這一項
-        list = [.. list, new(Voice.Beep, list.Count == 0 ? "提示音（這台電腦沒有語音）" : "只用提示音，不念字")];
+        // 語音排前面，後面固定接提示音；電腦沒有語音時就只有提示音
+        list = [.. list, .. Voice.Beeps];
         box.Items.AddRange([.. list]);
         box.SelectedItem = list.FirstOrDefault(v => v.Id == Cfg.VoiceId) ?? list[0];
         box.Enabled = true;

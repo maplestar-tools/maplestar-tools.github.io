@@ -64,7 +64,7 @@ public class AppConfig
 
     public bool HotkeysOn { get; set; } = true;
     public bool HotkeysGameOnly { get; set; } = true; // 只有遊戲在最上層時才觸發（要先選過遊戲視窗）
-    public bool VoiceOn { get; set; } = true;
+    public bool VoiceOn { get; set; }             // 預設關閉，要用的人自己開
     public int VoiceLead { get; set; } = 5;
     public string VoiceId { get; set; } = "";
     public int VoiceRate { get; set; } = 2;       // -10～10

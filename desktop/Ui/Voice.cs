@@ -7,7 +7,8 @@ namespace MapleToolbox.Ui;
 internal sealed class Voice : IDisposable
 {
     public record VoiceInfo(string Id, string Name) { public override string ToString() => Name; }
-    public const string Beep = "beep"; // 只用提示音，不念字
+    /// <summary>提示音：不念字，只發出聲音（檔案在 Assets/sounds）</summary>
+    public static readonly VoiceInfo[] Beeps = [new("beep:ding", "提示音：叮"), new("beep:dingdong", "提示音：叮咚"), new("beep:beep", "提示音：嗶嗶"), new("beep:rise", "提示音：上升三音")];
     private record Job(string Text, string VoiceId, int Rate, long At, bool Force);
 
     private static readonly string[] Roots = [@"HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Speech_OneCore\Voices", @"HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Speech\Voices"];
@@ -66,7 +67,7 @@ internal sealed class Voice : IDisposable
             if (!job.Force && Environment.TickCount64 - job.At > 5000) continue; // 排隊太久，已經過時
             try
             {
-                if (job.VoiceId == Beep || sp == null || tokens.Count == 0) { System.Media.SystemSounds.Exclamation.Play(); continue; } // 沒有語音就用提示音
+                if (job.VoiceId.StartsWith("beep") || sp == null || tokens.Count == 0) { PlayBeep(job.VoiceId); continue; } // 沒有語音就用提示音
                 string id = tokens.ContainsKey(job.VoiceId) ? job.VoiceId : _voices.Task.Result.FirstOrDefault()?.Id ?? "";
                 if (tokens.TryGetValue(id, out var token)) sp.GetType().InvokeMember("Voice", BindingFlags.PutRefDispProperty, null, sp, [token]);
                 sp.GetType().InvokeMember("Rate", BindingFlags.SetProperty, null, sp, [job.Rate]);
@@ -74,6 +75,14 @@ internal sealed class Voice : IDisposable
             }
             catch { System.Media.SystemSounds.Exclamation.Play(); }
         }
+    }
+
+    private static void PlayBeep(string id)
+    {
+        string file = (Beeps.FirstOrDefault(b => b.Id == id) ?? Beeps[0]).Id["beep:".Length..] + ".wav";
+        using var s = typeof(Voice).Assembly.GetManifestResourceStream(file)!;
+        using var p = new System.Media.SoundPlayer(s);
+        p.PlaySync(); // 在語音的執行緒播，播完才輪到下一個
     }
 
     private static object? Call(object o, string name, params object[] args) => o.GetType().InvokeMember(name, BindingFlags.InvokeMethod, null, o, args);

@@ -67,6 +67,7 @@ Eq("帶魚螢幕以高度為準", wide.H, 1360); Eq("寬度跟著縮", wide.W, 2
 var cfg = AppConfig.CreateDefault();
 var back = AppConfig.Parse(cfg.ToJson());
 Eq("存檔再讀回相同", back.ToJson(), cfg.ToJson());
+Eq("語音預設關閉", cfg.VoiceOn, false);
 Eq("預設顯示 角色2＋女皇6", cfg.VisibleSkills().Count(), 8);
 var q = cfg.Current!.Skills;
 cfg.AssignKey(q[0], 112); Eq("同一隻王重複會清掉舊的", cfg.AssignKey(q[1], 112).Single(), q[0]);

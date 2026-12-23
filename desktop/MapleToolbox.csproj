@@ -27,6 +27,7 @@
   </PropertyGroup>
   <ItemGroup>
     <EmbeddedResource Include="Assets/app.ico" LogicalName="app.ico" />
+    <EmbeddedResource Include="Assets/sounds/*.wav" LogicalName="%(Filename)%(Extension)" />
     <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4402.50" />
     <Compile Remove="tests/**;bin/**;obj/**" />
   </ItemGroup>
