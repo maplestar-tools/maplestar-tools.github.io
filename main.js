@@ -174,6 +174,8 @@ let savingSettings       = null;   // 正在存到雲端的設定內容（避免
 let members              = [];     // [{ id, name, checked, ratio }]
 let bossList             = [];     // 王名稱陣列
 let bossItemMap          = {};     // { 王名稱: [物品名稱, ...] }
+let itemAliases          = {};     // 截圖上的名稱對應到清單物品 { 截圖名稱: 物品名稱 }（共用雲端，例如各職業武器都對應到「武器」）
+let defaultSellerId      = '';     // 本次賣家：新增（賣出）的掉落物自動帶入
 let dropRows             = [];     // 掉落物表格資料
 let snowRows             = [];     // 雪花消耗表格資料
 let extraCostRows        = [];     // 額外花費表格資料
@@ -287,6 +289,10 @@ function bindEvents() {
     document.getElementById('btn-add-drop-sell').addEventListener('click', () => addDropRow('sell'));
     document.getElementById('btn-add-drop-self').addEventListener('click', () => addDropRow('self'));
     document.getElementById('btn-clear-drops').addEventListener('click', clearDrops);
+    // 本次賣家、貼上銷售截圖（按鈕或 Ctrl+V 都可以）
+    document.getElementById('default-seller').addEventListener('change', onDefaultSellerChange);
+    document.getElementById('btn-paste-drops').addEventListener('click', pasteDropsFromClipboard);
+    document.addEventListener('paste', onPasteDropsShortcut);
     document.getElementById('drops-table-body').addEventListener('change', onDropTableChange);
     document.getElementById('drops-table-body').addEventListener('click',  onDropTableClick);
 
@@ -896,7 +902,7 @@ const teamStore = createSharedStore('team_data', {
     normalize: normalizeTeamData,
     getLocal: () => ({
         members: members.filter(m => m.name.trim() !== '').map(m => ({ id: m.id, name: m.name })),
-        bossList, bossItemMap, adminKeycodes, extraCostItems,
+        bossList, bossItemMap, adminKeycodes, extraCostItems, itemAliases,
     }),
     setLocal: (d) => {
         const localData = localStorage.getItem('maple_tool_data');
@@ -911,6 +917,7 @@ const teamStore = createSharedStore('team_data', {
         bossItemMap    = d.bossItemMap    || {};
         adminKeycodes  = d.adminKeycodes  || [];
         extraCostItems = d.extraCostItems || [];
+        itemAliases    = d.itemAliases    || {};
         renderTeamData();
     },
 });
@@ -1056,9 +1063,9 @@ function onBossCheckChange(bossName, checked) {
 
 function updateDropButtons() {
     const hasBoss = selectedBosses.length > 0;
-    ['btn-add-drop-sell','btn-add-drop-self','btn-add-snow','btn-add-extra-cost'].forEach(id => {
+    ['btn-paste-drops','btn-add-drop-sell','btn-add-drop-self','btn-add-snow','btn-add-extra-cost'].forEach(id => {
         const btn = document.getElementById(id);
-        if (btn) btn.disabled = !hasBoss;
+        if (btn) btn.disabled = !hasBoss || (id === 'btn-paste-drops' && pasteBusy); // 辨識中不能重複按
     });
 }
 
@@ -1142,8 +1149,9 @@ function renderAllDropItemSelects() {
 async function handleAddNew(type, selectEl) {
     if (type === 'boss') { handleAddNewBoss(); selectEl.value = ''; return; }
     // 物品
-    const name = prompt('請輸入新的物品名稱：');
-    if (!name || !name.trim()) { selectEl.value = ''; return; }
+    const row  = dropRows[parseInt(selectEl.dataset.index)];
+    const name = prompt('請輸入新的物品名稱：', row?.ocrName || ''); // 截圖來的先填好截圖上的名稱
+    if (!name || !name.trim()) { selectEl.value = row?.item || ''; return; } // 取消時還原成原本選的物品
     const trimmed = name.trim();
     // 新物品加到所有已勾選的王
     selectedBosses.forEach(boss => {
@@ -1154,7 +1162,7 @@ async function handleAddNew(type, selectEl) {
     renderAllDropItemSelects();
     selectEl.value = trimmed;
     const idx = parseInt(selectEl.dataset.index);
-    if (!isNaN(idx) && dropRows[idx]) dropRows[idx].item = trimmed;
+    if (!isNaN(idx) && dropRows[idx]) { dropRows[idx].item = trimmed; learnItemAlias(idx); }
     updateDropButtons();
 }
 
@@ -1188,8 +1196,9 @@ function onDropTableChange(e) {
     if (e.target.classList.contains('drop-item')) {
         if (e.target.value === '__add_new__') { handleAddNew('item', e.target); return; }
         dropRows[i].item = e.target.value;
+        learnItemAlias(i); // 截圖來的物品：記住這次的選擇
     }
-    if (e.target.classList.contains('drop-price'))   { dropRows[i].price   = parseFloat(e.target.value) || 0; recalcDropRow(i); }
+    if (e.target.classList.contains('drop-price'))   { dropRows[i].price   = parseFloat(e.target.value) || 0; dropRows[i].priceUnread = false; e.target.classList.remove('drop-check'); recalcDropRow(i); }
     if (e.target.classList.contains('drop-fee'))     { dropRows[i].fee     = parseFloat(e.target.value) || 0; recalcDropRow(i); }
     if (e.target.classList.contains('drop-scissor')) { dropRows[i].scissor = e.target.value;                  recalcDropRow(i); }
     if (e.target.classList.contains('drop-seller'))  {
@@ -1205,7 +1214,7 @@ function addDropRow(type) {
     const i = dropRows.length;
     const defaultFee = parseInt(document.querySelector('input[name="defaultFee"]:checked')?.value ?? 6);
     invalidateSettlement();
-    dropRows.push({ type, item: '', price: 0, fee: type === 'sell' ? defaultFee : 0, scissor: 'none', seller: null, net: 0 });
+    dropRows.push({ type, item: '', price: 0, fee: type === 'sell' ? defaultFee : 0, scissor: 'none', seller: type === 'sell' ? getDefaultSeller() : null, net: 0 });
     appendDropRow(i);
     expandSection('drops-section');
 }
@@ -1219,12 +1228,13 @@ function appendDropRow(i) {
     tr.style.borderBottom = '1px solid #2a2a2a';
     tr.innerHTML = `
         <td style="padding:6px 4px;vertical-align:middle;">
-            <select class="cloud-input drop-item" data-index="${i}" style="font-size:13px;padding:6px 8px;">
+            <select class="cloud-input drop-item ${row.ocrName && !row.item ? 'drop-check' : ''}" data-index="${i}" style="font-size:13px;padding:6px 8px;">
                 ${buildItemOptions(row.item)}
             </select>
+            ${row.ocrName ? `<div class="drop-ocr-name">截圖：${escapeHtml(row.ocrName)}</div>` : ''}
         </td>
         <td style="padding:6px 4px;vertical-align:middle;">
-            <input type="number" class="cloud-input drop-price" data-index="${i}"
+            <input type="number" class="cloud-input drop-price ${row.priceUnread ? 'drop-check' : ''}" data-index="${i}"
                 value="${escapeHtml(row.price || '')}" placeholder="0" style="font-size:13px;padding:6px 8px;">
         </td>
         <td style="padding:6px 4px;vertical-align:middle;">
@@ -1279,6 +1289,8 @@ function rerenderDropTable() {
 }
 
 function refreshSellerOptions() {
+    const defEl = document.getElementById('default-seller');
+    if (defEl) defEl.innerHTML = buildSellerOptions(defaultSellerId);
     document.querySelectorAll('.drop-seller').forEach(sel => { sel.innerHTML = buildSellerOptions(dropRows[sel.dataset.index]?.seller?.id); }); // 以登記資料為準，隊員重新勾選後會自動選回
 }
 
@@ -1287,6 +1299,189 @@ function buildSellerOptions(selectedId = '') {
     let html = '<option value="">— 選擇 —</option>';
     active.forEach(m => { html += `<option value="${escapeHtml(m.id)}" ${selectedId === m.id ? 'selected' : ''}>${escapeHtml(m.name)}</option>`; });
     return html;
+}
+
+// ==========================================================================
+// 👤 本次賣家
+// ==========================================================================
+// 取得本次賣家（沒選、或沒有勾選參加時回傳 null）
+function getDefaultSeller() {
+    const m = getActiveMembers().find(x => x.id === defaultSellerId);
+    return m ? { id: m.id, name: m.name } : null;
+}
+
+// 更換本次賣家：只更新還沒選賣家、或原本就是跟著本次賣家的列，個別改過的人和自用的不動
+function onDefaultSellerChange(e) {
+    const prevId = defaultSellerId;
+    defaultSellerId = e.target.value;
+    const seller = getDefaultSeller();
+    let changed = false;
+    dropRows.forEach(row => {
+        if (row.type !== 'sell' || (row.seller && row.seller.id !== prevId)) return;
+        row.seller = seller ? { ...seller } : null;
+        changed = true;
+    });
+    if (changed) invalidateSettlement();
+    refreshSellerOptions();
+}
+
+// ==========================================================================
+// 📋 貼上銷售截圖（自動新增掉落物）
+// ==========================================================================
+let pasteBusy = false; // 辨識中，避免重複貼上
+
+// 名稱比對用：去掉空白、全形英數轉半形
+const normalizeItemName = str => String(str ?? '').normalize('NFKC').replace(/\s+/g, '');
+
+// 「1億2,000萬5000」→ 以萬為單位的數字
+function parseWanText(str) {
+    const m = str.replace(/,/g, '').match(/^(?:(\d+)億)?(?:(\d+)萬)?(\d+)?$/);
+    return m ? (Number(m[1]) || 0) * 10000 + (Number(m[2]) || 0) + (Number(m[3]) || 0) / 10000 : 0;
+}
+
+// 把銷售畫面的辨識文字拆成一項一項：[{ name, price(萬), priceUnread }]
+// 每項由上到下是：日期／完整價格 → 物品名稱／銷售完畢 → (保管到期)／(幾萬)，同一行的左右順序不固定
+// 所以用最下面那行當分界：看過括號那行之後，又出現其他文字就是下一項
+function parseSaleText(text) {
+    const tokens = String(text ?? '').normalize('NFKC')
+        .replace(/\(?\s*保管到期\s*:?\s*\d{4}-\d{2}-\d{2}\s*\)?/g, ' §E ')
+        .replace(/\(\s*([\d,]*[億萬][\d,億萬]*)\s*\)/g, ' §W$1 ')
+        .replace(/(銷售完畢|領取款項)/g, ' $1 ')
+        .replace(/\d{4}-\d{2}-\d{2}/g, ' ')
+        .split(/\s+/).filter(Boolean);
+
+    const blocks = [];
+    let cur = null;
+    tokens.forEach(t => {
+        const isBottom = t === '§E' || t.startsWith('§W');
+        if (!cur || (cur.bottom && !isBottom)) { cur = { bottom: false, sold: false, prices: [], wans: [], names: [] }; blocks.push(cur); }
+        if (isBottom) { cur.bottom = true; if (t !== '§E') cur.wans.push(parseWanText(t.slice(2))); }
+        else if (t === '銷售完畢' || t === '領取款項') cur.sold = true;
+        else if (/^\d{1,3}(,\d{3})+$/.test(t)) cur.prices.push(Number(t.replace(/,/g, '')) / 10000);
+        else cur.names.push(t);
+    });
+
+    return blocks.filter(b => b.sold).map(b => {
+        // 圖示有時會被認成一兩個字的雜訊（例如 PG），有較長的文字時就去掉
+        const long = b.names.filter(n => n.length > 2);
+        const name = (long.length ? long : b.names).join(' ');
+        // 完整價格要和括號裡的萬數相符才採用，讀不清楚就留空讓使用者填，避免算錯錢
+        const ok = b.prices.length === 1 && b.wans.length <= 1 && (b.wans.length === 0 || Math.abs(b.prices[0] - b.wans[0]) < 1);
+        return { name, price: ok ? b.prices[0] : 0, priceUnread: !ok };
+    });
+}
+
+// 截圖名稱 → 清單上的物品：先看以前選過的對應，再看有沒有同名的；都沒有就回傳空字串讓使用者選
+function matchDropItem(ocrName) {
+    const items = getCurrentBossItems();
+    const key   = normalizeItemName(ocrName);
+    if (!key) return '';
+    const alias = Object.hasOwn(itemAliases, key) ? itemAliases[key] : '';
+    if (items.includes(alias)) return alias;
+    return items.find(item => normalizeItemName(item) === key) || '';
+}
+
+// 記住使用者替截圖名稱選的物品，並套用到其他同名、還沒選的列；存到共用雲端讓全隊共用
+function learnItemAlias(i) {
+    const row = dropRows[i];
+    const key = normalizeItemName(row?.ocrName);
+    if (!key) return;
+    if (row.item) {
+        dropRows.forEach(r => { if (!r.item && normalizeItemName(r.ocrName) === key) r.item = row.item; });
+        const old = Object.hasOwn(itemAliases, key) ? itemAliases[key] : undefined;
+        // 和截圖同名的不用記；以前記過別的就刪掉
+        if (normalizeItemName(row.item) === key) delete itemAliases[key];
+        else itemAliases[key] = row.item;
+        if (old !== itemAliases[key]) saveItemAliases();
+    }
+    rerenderDropTable();
+}
+
+async function saveItemAliases() {
+    // 沒登入代碼時只在這次使用中有效
+    if (!document.getElementById('userKeyCode')?.value.trim()) return;
+    try { await teamStore.save(); }
+    catch (e) {
+        console.error("名稱對應儲存失敗：", e);
+        showToast('⚠️ 物品名稱對應沒有存到雲端，下次可能要再選一次');
+    }
+}
+
+// 按「貼上截圖」：從剪貼簿拿圖片
+async function pasteDropsFromClipboard() {
+    if (pasteBusy) return;
+    if (!navigator.clipboard?.read) { alert('這個瀏覽器不支援按鈕貼上，請改按 Ctrl + V。'); return; }
+    let blob = null;
+    try {
+        for (const item of await navigator.clipboard.read()) {
+            const type = item.types.find(t => t.startsWith('image/'));
+            if (type) { blob = await item.getType(type); break; }
+        }
+    } catch (e) {
+        console.error("讀取剪貼簿失敗：", e);
+        alert('無法讀取剪貼簿。請允許瀏覽器使用剪貼簿，或改按 Ctrl + V。');
+        return;
+    }
+    if (!blob) { alert('剪貼簿裡沒有圖片！\n請先按 Win + Shift + S 框選遊戲的銷售畫面。'); return; }
+    importDropsFromImage(blob);
+}
+
+// Ctrl+V：只在團隊分紅分頁、剪貼簿是圖片時處理，貼文字不受影響
+function onPasteDropsShortcut(e) {
+    if (!document.getElementById('money-split').classList.contains('active')) return;
+    const file = [...(e.clipboardData?.files || [])].find(f => f.type.startsWith('image/'));
+    if (!file) return;
+    e.preventDefault();
+    if (selectedBosses.length === 0) { alert('請先選擇王，再貼上截圖！'); return; }
+    importDropsFromImage(file);
+}
+
+async function importDropsFromImage(blob) {
+    if (pasteBusy) return;
+    const btn = document.getElementById('btn-paste-drops');
+    const btnText = btn.innerText;
+    pasteBusy = true;
+    btn.innerText = '⏳ 辨識中...';
+    updateDropButtons();
+    try {
+        const bitmap = await createImageBitmap(blob);
+        const canvas = document.createElement('canvas');
+        canvas.width  = bitmap.width;
+        canvas.height = bitmap.height;
+        canvas.getContext('2d').drawImage(bitmap, 0, 0);
+        const data  = await requestOcr(canvas);
+        const sales = parseSaleText(data.text);
+        if (sales.length === 0) {
+            console.log('銷售截圖辨識結果：', data);
+            alert('截圖裡找不到「銷售完畢」的物品，請重新框選，要包含物品名稱、銷售完畢和價格。');
+            return;
+        }
+        addSoldDrops(sales);
+    } catch (e) {
+        console.error("銷售截圖辨識失敗：", e);
+        alert('❌ 辨識失敗，請再試一次，或手動新增。');
+    } finally {
+        pasteBusy = false;
+        btn.innerText = btnText;
+        updateDropButtons();
+    }
+}
+
+// 把辨識出來的物品加到掉落物清單（截圖價格是扣手續費前，手續費照預設）
+function addSoldDrops(sales) {
+    invalidateSettlement();
+    const fee = parseInt(document.querySelector('input[name="defaultFee"]:checked')?.value ?? 6);
+    let todo = 0;
+    sales.forEach(({ name, price, priceUnread }) => {
+        const i = dropRows.length;
+        const item = matchDropItem(name);
+        if (!item || priceUnread) todo++;
+        dropRows.push({ type: 'sell', item, price, fee, scissor: 'none', seller: getDefaultSeller(), net: 0, ocrName: name, priceUnread });
+        appendDropRow(i);
+        recalcDropRow(i);
+    });
+    expandSection('drops-section');
+    showToast(`✅ 已加入 ${sales.length} 筆` + (todo ? `，其中 ${todo} 筆請補上橘框的欄位` : ''));
 }
 
 // ==========================================================================
@@ -1538,6 +1733,7 @@ function validateBeforeSettle() {
     };
     for (let i = 0; i < dropRows.length; i++) {
         if (!dropRows[i].item) { alert(`第 ${i+1} 筆掉落物尚未選擇名稱！`); return false; }
+        if (dropRows[i].priceUnread) { alert(`第 ${i+1} 筆掉落物的價格沒有辨識出來，請填寫價格！`); return false; }
         if (!checkUser(dropRows[i].seller, `第 ${i+1} 筆掉落物`, '賣家/自用者')) return false;
     }
     for (let i = 0; i < snowRows.length; i++) {
@@ -2172,6 +2368,8 @@ function loadHistoryRecord() {
 
     if (record.date) document.getElementById('settlement-date').value = record.date;
 
+    defaultSellerId = ''; // 讀取舊紀錄時清掉本次賣家，避免之後選賣家時改到紀錄裡的人
+    refreshSellerOptions();
     dropRows = cloneData(record.drops || []); // 複製一份，避免在表格上修改時直接改到原紀錄
     rerenderDropTable();
 
@@ -3388,18 +3586,23 @@ function resizeCanvas(src, targetHeight) {
     return dst;
 }
 
+// 把 canvas 送到 PaddleOCR API，回傳 { text }（經驗計算與團隊分紅共用）
+async function requestOcr(canvas) {
+    const resized = canvas.height < 60 ? resizeCanvas(canvas, 60) : canvas;
+    const base64  = resized.toDataURL('image/png').split(',')[1];
+    const res = await fetch('https://paddle-ocr.jack19950130.workers.dev', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ image: base64 }),
+    });
+    return res.json();
+}
+
 // 呼叫 PaddleOCR API 解析 canvas
 // 楓幣格式（1,123,456,789）和經驗值格式（:123456789[...]）共用同一解析邏輯
 async function ocrCanvas(canvas) {
     try {
-        const resized = canvas.height < 60 ? resizeCanvas(canvas, 60) : canvas;
-        const base64  = resized.toDataURL('image/png').split(',')[1];
-        const res = await fetch('https://paddle-ocr.jack19950130.workers.dev', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ image: base64 }),
-        });
-        const data  = await res.json();
+        const data = await requestOcr(canvas);
         console.log('PaddleOCR結果：', data.text);
         // 取開頭連續數字（含逗號），去掉逗號後回傳純數字字串
         // 經驗值：:123456789[12.34%] → match "123456789"

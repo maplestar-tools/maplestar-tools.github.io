@@ -11,7 +11,7 @@
 - `CLAUDE.md`：Claude 開新對話時自動讀取，會載入這份說明
 
 ## 資料存放
-- `shared_data/*`：全隊共用（`team_data` 隊員、王、掉落物、管理員、額外花費項目；`shared_history` 結算紀錄；`exp_records` 經驗紀錄；`party_plans` 分隊出團；`ratio_items` 比值品項）
+- `shared_data/*`：全隊共用（`team_data` 隊員、王、掉落物、管理員、額外花費項目、`itemAliases` 截圖名稱對應；`shared_history` 結算紀錄；`exp_records` 經驗紀錄；`party_plans` 分隊出團；`ratio_items` 比值品項）
 - `player_data/{代碼}`、`player_history/{代碼}`：個人設定與個人結算紀錄
 - localStorage：個人設定、歷史紀錄、自動載入、截圖框選座標
 - 可能多人同時使用：共用文件不要直接用 `setDoc` 寫入，要用 `createSharedStore`（合併各自的變更）或 `runTransaction`，否則會蓋掉別人的資料
@@ -25,6 +25,12 @@
 4. 保留舊註解，新增處加繁體中文註解
 5. 測試時不要寫入正式的 Firestore 資料
 6. 先推到分支，確認後再合併到 `main`
+
+## 團隊分紅：貼上銷售截圖
+- 截圖是遊戲的銷售畫面，一次最多六項，價格是扣手續費前。用經驗計算同一個辨識服務（`requestOcr`），`parseSaleText` 拆成一項一項
+- 完整價格要和括號裡的萬數相符才採用，否則留空讓使用者填
+- 名稱要完全相同才自動填（同系列裝備只差一兩個字，模糊比對會填錯）；對不上的由使用者選一次，記在 `itemAliases`（例如各職業武器都對應到「武器」）
+- 本次賣家只帶入賣出的列；更換時不動個別改過的人
 
 ## 裝備計算
 ### 公式（`main.js` 的「計算核心」）
