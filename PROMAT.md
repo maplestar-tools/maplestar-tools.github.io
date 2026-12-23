@@ -19,6 +19,8 @@
 - 可能多人同時使用：共用文件不要直接用 `setDoc` 寫入，要用 `createSharedStore`（合併各自的變更）或 `runTransaction`，否則會蓋掉別人的資料
 - 使用者輸入的文字放進 `innerHTML` 前，一律用 `escapeHtml()` 轉換
 - 個人代碼要先成功載入（`loadedKeycode`）才會自動存檔
+- Firestore 規則會檢查欄位名稱、型別和數量，而且清單一次最多少 5 筆（結算紀錄除外）。**共用文件要加新欄位，或要一次刪很多筆時，先請使用者到 Firebase 改規則**，否則會存不進去；`player_data` 每次存都要有 `lastUpdated`
+- 辨識服務（Cloudflare Worker `paddle-ocr`）只接受從正式網站送來的 PNG，並用 D1 限制次數，超過時回傳 `quota exceeded`。網站換網址時要一起改 Worker 的 `SITE`
 
 ## 規則
 1. 改動前先討論，說明會影響哪些檔案，確認方向後再改
