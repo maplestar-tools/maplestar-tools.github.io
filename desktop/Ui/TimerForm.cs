@@ -317,14 +317,14 @@ internal sealed class TimerForm : OverlayForm
         const float D = 66;
         var ring = new RectangleF(r.X + (r.Width - D) / 2, r.Y + 30, D, D);
         bool ready = !sk.IsCounter && !c.Running, done = ready || c.Full;
-        double frac = c.Fraction(now);
+        double sweep = c.Sweep(now);
         using (var track = new Pen(Color.FromArgb(69, 74, 87), 7)) g.DrawEllipse(track, ring);
         if (done) { using var pen = new Pen(Green, 7); g.DrawEllipse(pen, ring); }
-        else if (frac > 0)
+        else if (sweep > 0)
         {
             using var grad = new LinearGradientBrush(RectangleF.Inflate(ring, 6, 6), Color.FromArgb(255, 184, 74), Color.FromArgb(255, 107, 74), 90f);
             using var pen = new Pen(grad, 7) { StartCap = LineCap.Round, EndCap = LineCap.Round };
-            g.DrawArc(pen, ring, -90, (float)(360 * frac));
+            g.DrawArc(pen, ring, -90, (float)sweep);
         }
         string text = sk.IsCounter ? $"{c.Count}/{sk.Value}" : ready ? "READY" : c.DisplaySeconds(now).ToString();
         float ts = ready ? 14 : text.Length <= 3 ? 26 : text.Length == 4 ? 20 : 16;

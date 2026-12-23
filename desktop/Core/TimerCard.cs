@@ -19,6 +19,11 @@ public class TimerCard(Skill skill)
         ? Math.Min(1, (double)Count / Skill.Value)
         : Running ? Remaining(now) / _total : 1;
 
+    /// <summary>圓環最少要畫幾度。實測 0.002～0.05 度的弧線 Windows 會畫不出來並丟例外（倒數剛好快歸零時）</summary>
+    public const double MinSweep = 0.5;
+    /// <summary>圓環要畫的角度；太短就回傳 0，不畫</summary>
+    public double Sweep(double now) => Fraction(now) * 360 is var a && a >= MinSweep ? Math.Min(a, 360) : 0;
+
     /// <summary>點一下：READY 才開始倒數；計次卡 +1（計滿後再點從 1 開始）</summary>
     public void Click(double now)
     {

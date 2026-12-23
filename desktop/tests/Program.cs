@@ -50,6 +50,12 @@ Eq("不超出範圍", c2.All(b => b.X >= 0 && b.Right <= 440 && b.Bottom <= h2),
 Eq("最窄一欄", CardLayout.Arrange(3, CardLayout.MinWidth).Cards.All(b => b.X >= 0 && b.Right <= CardLayout.MinWidth), true);
 Eq("沒有卡片也有高度", CardLayout.Arrange(0, 300).Height > 100, true);
 
+// ----- 倒數圓環：弧線太短 Windows 畫不出來 -----
+var rc = new TimerCard(new Skill { Value = 60 }); rc.Click(0);
+Eq("圓環開始是整圈", rc.Sweep(0), 360.0); Eq("圓環一半", rc.Sweep(30), 180.0);
+Eq("快歸零時不畫，也不會有太短的弧線", Enumerable.Range(0, 60001).Select(i => rc.Sweep(i / 1000.0)).All(a => a == 0 || a >= TimerCard.MinSweep), true);
+Eq("剩一點點不畫", rc.Sweep(59.999), 0.0);
+
 // ----- 遊戲視窗（1920×1080，工作列 48，Windows 11 的隱形邊 7） -----
 var work = new Rc(0, 0, 1920, 1032);
 var win = new Rc(100, 100, 1396, 859); var vis = new Rc(107, 100, 1389, 852); var client = new Rc(108, 131, 1388, 851);

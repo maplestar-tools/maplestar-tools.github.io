@@ -41,7 +41,9 @@ internal abstract class OverlayForm : Form
         {
             g.SmoothingMode = SmoothingMode.AntiAlias;
             g.TextRenderingHint = TextRenderingHint.AntiAliasGridFit;
-            Draw(g);
+            // Windows 偶爾會畫圖失敗：這次不更新畫面，下次再畫，不要每 0.1 秒跳一次錯誤視窗
+            try { Draw(g); }
+            catch (System.Runtime.InteropServices.ExternalException ex) { System.Diagnostics.Debug.WriteLine(ex); return; }
         }
         Native.SetLayeredBitmap(Handle, bmp, Location);
     }
