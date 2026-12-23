@@ -4,7 +4,7 @@ using MapleToolbox.Core;
 
 namespace MapleToolbox.Ui;
 
-/// <summary>截遊戲畫面：框住銷售畫面後交給網頁辨識，只會送出框起來的部分</summary>
+/// <summary>截遊戲畫面：框住販售畫面後交給網頁辨識，只會送出框起來的部分</summary>
 internal sealed class CaptureForm : Form
 {
     private readonly App _app;
@@ -80,7 +80,7 @@ internal sealed class CaptureForm : Form
                 var bmp = await Grab(t.Handle, this);
                 if (IsDisposed) { bmp?.Dispose(); return; }
                 _img = bmp;
-                if (bmp == null) error = "截不到遊戲畫面。請改用 Win + Shift + S 框選，再按「貼上銷售截圖」。";
+                if (bmp == null) error = "截不到遊戲畫面。請改用 Win + Shift + S 框選，再按「貼上販售截圖」。";
             }
         }
         catch (Exception ex) { error = "截圖失敗：" + ex.Message; }
@@ -150,7 +150,7 @@ internal sealed class CaptureForm : Form
     private void ShowState(string? text = null)
     {
         _ok.Enabled = !_busy && _img != null && _box != null; _again.Enabled = !_busy;
-        _msg.Text = text ?? (_box == null ? "用滑鼠框住銷售畫面，要包含物品名稱、銷售完畢和價格。" : "範圍正確就按「辨識」（Enter）；不對的話直接重新框選。範圍會記住，之後不會再跳出這個視窗。");
+        _msg.Text = text ?? (_box == null ? "用滑鼠框住販售畫面，要包含物品名稱、銷售完畢和價格。" : "範圍正確就按「辨識」（Enter）；不對的話直接重新框選。範圍會記住，之後不會再跳出這個視窗。");
         _view.Invalidate();
     }
 

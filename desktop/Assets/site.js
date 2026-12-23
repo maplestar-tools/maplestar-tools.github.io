@@ -19,7 +19,7 @@
         pick.textContent = '重新框選';
         pick.style.cssText = 'white-space:nowrap;padding-left:10px;padding-right:10px;font-size:13px;';
         pick.addEventListener('click', () => host.postMessage('capture-sale-pick'));
-        // 按鈕並排，放在原本「貼上銷售截圖」的位置
+        // 按鈕並排，放在原本「貼上販售截圖」的位置
         const box = document.createElement('div');
         box.style.cssText = 'display:grid;grid-template-columns:1fr auto 1fr;gap:8px;';
         paste.replaceWith(box);
@@ -29,7 +29,7 @@
         new MutationObserver(sync).observe(paste, { attributes: true, attributeFilter: ['disabled'] });
         sync();
         const desc = box.parentElement?.nextElementSibling;
-        if (desc?.classList.contains('card-desc')) desc.textContent = '先選賣家，在遊戲打開銷售畫面，再按「截遊戲畫面」，物品和售價會自動填好（第一次要先框選範圍）。也可以用 Win + Shift + S 框選後按「貼上銷售截圖」。別人賣的物品再到該列改賣家。';
+        if (desc?.classList.contains('card-desc')) desc.textContent = '先選賣家，在遊戲打開販售畫面，再按「截遊戲畫面」，物品和售價會自動填好（第一次要先框選範圍）。也可以用 Win + Shift + S 框選後按「貼上販售截圖」。別人賣的物品再到該列改賣家。';
     };
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', setup); else setup();
 
@@ -42,6 +42,6 @@
         if (!document.getElementById('money-split')?.classList.contains('active')) document.getElementById('btn-tab-money')?.click();
         // 網站有處理貼上時會取消預設動作；沒人處理就提醒，不要默默沒反應
         if (document.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true })))
-            alert('網頁沒有收到截圖，請改用「貼上銷售截圖」。');
+            alert('網頁沒有收到截圖，請改用「貼上販售截圖」。');
     });
 })();

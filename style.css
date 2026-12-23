@@ -895,7 +895,7 @@ h1 {
 .settle-img-table th:first-child { text-align: left; }
 
 /* ==========================================================================
-   📋 17. 貼上銷售截圖（掉落物登記）
+   📋 17. 貼上販售截圖（掉落物登記）
    ========================================================================== */
 .drop-paste-bar { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; align-items: end; }
 .drop-paste-bar .calc-btn { margin: 0; min-height: 42px; }

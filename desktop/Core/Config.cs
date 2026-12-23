@@ -46,7 +46,7 @@ public class GameWindowConfig
     public string Ratio { get; set; } = "21:9";
     public string Position { get; set; } = "top"; // top / center / bottom
     public bool PlaceTimer { get; set; } = true;  // 套用後把計時放到遊戲下方
-    public double[]? SaleBox { get; set; }        // 銷售截圖上次框的範圍（左、上、寬、高，0～1）
+    public double[]? SaleBox { get; set; }        // 販售截圖上次框的範圍（左、上、寬、高，0～1）
     public double SaleAspect { get; set; }        // 框選當時遊戲畫面的寬高比，變了就要重新確認
 }
 

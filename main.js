@@ -307,7 +307,7 @@ function bindEvents() {
     document.getElementById('btn-add-drop-sell').addEventListener('click', () => addDropRow('sell'));
     document.getElementById('btn-add-drop-self').addEventListener('click', () => addDropRow('self'));
     document.getElementById('btn-clear-drops').addEventListener('click', clearDrops);
-    // 本次賣家、貼上銷售截圖（按鈕或 Ctrl+V 都可以）
+    // 本次賣家、貼上販售截圖（按鈕或 Ctrl+V 都可以）
     document.getElementById('default-seller').addEventListener('change', onDefaultSellerChange);
     document.getElementById('btn-paste-drops').addEventListener('click', pasteDropsFromClipboard);
     document.addEventListener('paste', onPasteDropsShortcut);
@@ -1380,7 +1380,7 @@ function onDefaultSellerChange(e) {
 }
 
 // ==========================================================================
-// 📋 貼上銷售截圖（自動新增掉落物）
+// 📋 貼上販售截圖（自動新增掉落物）
 // ==========================================================================
 let pasteBusy = false; // 辨識中，避免重複貼上
 
@@ -1393,7 +1393,7 @@ function parseWanText(str) {
     return m ? (Number(m[1]) || 0) * 10000 + (Number(m[2]) || 0) + (Number(m[3]) || 0) / 10000 : 0;
 }
 
-// 把銷售畫面的辨識文字拆成一項一項：[{ name, price(萬), priceUnread }]
+// 把販售畫面的辨識文字拆成一項一項：[{ name, price(萬), priceUnread }]
 // 每項由上到下是：日期／完整價格 → 物品名稱／銷售完畢 → (保管到期)／(幾萬)，同一行的左右順序不固定
 // 所以用最下面那行當分界：看過括號那行之後，又出現其他文字就是下一項
 function parseSaleText(text) {
@@ -1476,7 +1476,7 @@ async function pasteDropsFromClipboard() {
         alert('無法讀取剪貼簿。請允許瀏覽器使用剪貼簿，或改按 Ctrl + V。');
         return;
     }
-    if (!blob) { alert('剪貼簿裡沒有圖片！\n請先按 Win + Shift + S 框選遊戲的銷售畫面。'); return; }
+    if (!blob) { alert('剪貼簿裡沒有圖片！\n請先按 Win + Shift + S 框選遊戲的販售畫面。'); return; }
     importDropsFromImage(blob);
 }
 
@@ -1522,13 +1522,13 @@ async function importDropsFromImage(blob) {
         if (typeof data.text !== 'string') throw new Error(data.error || 'no text'); // 服務出錯時沒有 text，不要當成「找不到物品」
         const sales = parseSaleText(data.text);
         if (sales.length === 0) {
-            console.log('銷售截圖辨識結果：', data);
+            console.log('販售截圖辨識結果：', data);
             alert('截圖裡找不到「銷售完畢」的物品，請重新框選，要包含物品名稱、銷售完畢和價格。');
             return;
         }
         addSoldDrops(sales);
     } catch (e) {
-        console.error("銷售截圖辨識失敗：", e);
+        console.error("販售截圖辨識失敗：", e);
         alert('❌ ' + getOcrErrorText(e.message));
     } finally {
         pasteBusy = false;

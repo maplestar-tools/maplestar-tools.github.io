@@ -83,7 +83,7 @@ internal sealed class MainForm : Form
             // 工具箱以外的網址用平常的瀏覽器開，不在程式裡開
             core.NavigationStarting += (_, a) => { if (!IsSite(a.Uri)) { a.Cancel = true; OpenOutside(a.Uri); } };
             core.NewWindowRequested += (_, a) => { a.Handled = true; if (IsSite(a.Uri)) core.Navigate(a.Uri); else OpenOutside(a.Uri); };
-            // 「貼上銷售截圖」要讀剪貼簿，只有工具箱網站可以直接用
+            // 「貼上販售截圖」要讀剪貼簿，只有工具箱網站可以直接用
             core.PermissionRequested += (_, a) => { if (a.PermissionKind == CoreWebView2PermissionKind.ClipboardRead && IsSite(a.Uri)) a.State = CoreWebView2PermissionState.Allow; };
             core.NavigationCompleted += (_, a) =>
             {
@@ -112,7 +112,7 @@ internal sealed class MainForm : Form
         catch (Exception ex) { _msg.Text = "網站無法顯示：" + ex.Message + "\n打王計時等其他功能可以照常使用。"; }
     }
 
-    /// <summary>截銷售畫面交給網頁。框過一次就直接截；pick = 使用者要重新框選</summary>
+    /// <summary>截販售畫面交給網頁。框過一次就直接截；pick = 使用者要重新框選</summary>
     private async Task CaptureSale(bool pick)
     {
         if (_capture is { IsDisposed: false }) { _capture.Activate(); return; }
