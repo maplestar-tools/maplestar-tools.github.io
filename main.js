@@ -3876,9 +3876,22 @@ function resizeCanvas(src, targetHeight) {
     return dst;
 }
 
+// 外圍加一圈深色邊：文字貼著圖片邊緣時容易讀錯（經驗條的「[」會被讀成「1」，經驗多一千倍）
+function padCanvas(src, size) {
+    const dst = document.createElement('canvas');
+    dst.width  = src.width  + size * 2;
+    dst.height = src.height + size * 2;
+    const ctx = dst.getContext('2d');
+    ctx.fillStyle = '#333';
+    ctx.fillRect(0, 0, dst.width, dst.height);
+    ctx.drawImage(src, size, size);
+    return dst;
+}
+
 // 把 canvas 送到 PaddleOCR API，回傳 { text }（經驗計算與團隊分紅共用）
 async function requestOcr(canvas) {
-    const resized = canvas.height < 60 ? resizeCanvas(canvas, 60) : canvas;
+    // 只有經驗、楓幣這種小圖才放大加邊，販售截圖照原圖送
+    const resized = canvas.height < 60 ? padCanvas(resizeCanvas(canvas, 60), 20) : canvas;
     const base64  = resized.toDataURL('image/png').split(',')[1];
     const res = await fetch('https://paddle-ocr.jack19950130.workers.dev', {
         method: 'POST',
@@ -3891,6 +3904,8 @@ async function requestOcr(canvas) {
 // 從辨識文字取出經驗值或楓幣，回傳純數字字串；不確定是哪個數字時回傳空字串，讓使用者自己填（不要猜，填錯不會有提示）
 function extractOcrNumber(text) {
     const clean = m => m.replace(/,/g, '');
+    // 0. 數字後面直接連著小數或 %，中間沒有「[」：括號可能被讀成 1 黏在一起（16639787[69.99%] → 16639787169.99%），不採用
+    if (/^[\d,]+\s*\.\s*\d/.test(text) || /^[\d,][\d\s.,]*%/.test(text)) return '';
     // 1. 開頭就是數字
     const head = text.match(/^[\d,]+/);
     if (head) return clean(head[0]);
