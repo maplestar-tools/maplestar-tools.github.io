@@ -13,19 +13,14 @@ internal static class Theme
         f.ClientSize = size; f.StartPosition = FormStartPosition.CenterScreen; f.Icon = AppIcon;
     }
 
-    public static readonly Icon AppIcon = MakeIcon();
-    private static Icon MakeIcon()
+    // 圖示檔有各種大小（16～256），小尺寸另外畫過，不能只拿一張縮放
+    public static readonly Icon AppIcon = LoadIcon(null);
+    /// <summary>右下角的小圖示</summary>
+    public static readonly Icon TrayIcon = LoadIcon(SystemInformation.SmallIconSize);
+    private static Icon LoadIcon(Size? size)
     {
-        using var bmp = new Bitmap(32, 32);
-        using (var g = Graphics.FromImage(bmp))
-        {
-            g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
-            using var b = new SolidBrush(Color.FromArgb(255, 110, 70)); g.FillEllipse(b, 1, 1, 30, 30);
-            using var f = new Font("Microsoft JhengHei UI", 17, FontStyle.Bold, GraphicsUnit.Pixel);
-            using var c = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center };
-            g.DrawString("楓", f, Brushes.White, new RectangleF(0, 1, 32, 32), c);
-        }
-        return Icon.FromHandle(bmp.GetHicon());
+        using var s = typeof(Theme).Assembly.GetManifestResourceStream("app.ico")!;
+        return size is { } z ? new Icon(s, z) : new Icon(s);
     }
 
     public static Button Button(string text, Action click, bool primary = false)

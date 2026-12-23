@@ -13,6 +13,7 @@
     <RootNamespace>MapleToolbox</RootNamespace>
     <AssemblyName>MapleToolbox</AssemblyName>
     <Version>1.1.0</Version>
+    <ApplicationIcon>Assets/app.ico</ApplicationIcon>
     <Product>楓星工具箱</Product>
     <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
     <SatelliteResourceLanguages>zh-Hant</SatelliteResourceLanguages>
@@ -25,6 +26,7 @@
     <NoWarn>$(NoWarn);MSB3277;WFO1000</NoWarn>
   </PropertyGroup>
   <ItemGroup>
+    <EmbeddedResource Include="Assets/app.ico" LogicalName="app.ico" />
     <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4402.50" />
     <Compile Remove="tests/**;bin/**;obj/**" />
   </ItemGroup>

@@ -12,7 +12,7 @@ internal sealed class GameWindowForm : Form
     private readonly NumericUpDown _w = Theme.Number(320, 10000), _h = Theme.Number(200, 6000);
     private readonly CheckBox _place = Theme.Check("套用後，把打王計時放到遊戲下方（不擋畫面）");
     private readonly Label _msg = new() { AutoSize = true, MaximumSize = new Size(440, 0), ForeColor = Theme.Accent, Margin = new Padding(3, 8, 3, 3) };
-    private bool _busy;
+    private bool _busy, _loading;
 
     private static readonly (string Key, string Label)[] Positions = [("top", "靠上（下方留給計時）"), ("center", "置中"), ("bottom", "靠下")];
 
@@ -36,7 +36,7 @@ internal sealed class GameWindowForm : Form
         foreach (var p in Positions) _pos.Items.Add(p.Label);
         Row("位置", _pos);
         Wide(_place);
-        var btns = Theme.Flow(); btns.Controls.AddRange([Theme.Button("套用", Apply, true), Theme.Button("還原", Undo), Theme.Button("重新整理清單", LoadWindows)]);
+        var btns = Theme.Flow(); btns.Controls.AddRange([Theme.Button("套用", Apply, true), Theme.Button("還原", Undo)]);
         Wide(btns); Wide(_msg);
         Controls.Add(t);
 
@@ -45,7 +45,10 @@ internal sealed class GameWindowForm : Form
         _pos.SelectedIndex = Math.Max(0, Array.FindIndex(Positions, p => p.Key == g.Position));
         _place.Checked = g.PlaceTimer;
         LoadWindows();
-        _win.SelectedIndexChanged += (_, _) => FillMax();
+        // 點開選單時抓最新的視窗；還沒選到遊戲時，切回這個視窗也會自動再找一次
+        _win.DropDown += (_, _) => LoadWindows();
+        Activated += (_, _) => { if (Target is not { } t || !Native.IsWindow(t.Handle)) LoadWindows(); };
+        _win.SelectedIndexChanged += (_, _) => { if (_loading) return; _msg.Text = ""; FillMax(); };
         _ratio.SelectedIndexChanged += (_, _) => FillMax();
         _w.ValueChanged += (_, _) => Link(true);
         _h.ValueChanged += (_, _) => Link(false);
@@ -57,13 +60,17 @@ internal sealed class GameWindowForm : Form
     private void LoadWindows()
     {
         var g = _app.Config.Game;
+        var old = Target;
         var list = Native.ListWindows();
-        _win.Items.Clear(); _win.Items.AddRange([.. list]);
         // 優先選上次的程式，再找標題像遊戲的
-        var pick = list.FirstOrDefault(w => g.Exe != "" && w.Exe == g.Exe && w.Title == g.Title) ?? list.FirstOrDefault(w => g.Exe != "" && w.Exe == g.Exe)
+        var pick = (old == null ? null : list.FirstOrDefault(w => w.Handle == old.Handle)) // 已經選好的不要換掉
+            ?? list.FirstOrDefault(w => g.Exe != "" && w.Exe == g.Exe && w.Title == g.Title) ?? list.FirstOrDefault(w => g.Exe != "" && w.Exe == g.Exe)
             ?? list.FirstOrDefault(w => w.Title.Contains("MapleStory", StringComparison.OrdinalIgnoreCase) || w.Title.Contains("楓星"));
-        _win.SelectedItem = pick;
-        _msg.Text = pick == null ? "請選擇遊戲的視窗；找不到就先開遊戲，再按「重新整理清單」。" : "";
+        _loading = true;
+        _win.Items.Clear(); _win.Items.AddRange([.. list]); _win.SelectedItem = pick;
+        _loading = false;
+        if (pick != null && pick.Handle == old?.Handle) return; // 同一個視窗：保留填好的大小
+        _msg.Text = pick == null ? "請先開遊戲，再點「遊戲視窗」選擇。" : "";
         FillMax();
     }
 

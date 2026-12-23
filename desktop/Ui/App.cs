@@ -29,7 +29,7 @@ internal sealed class App : ApplicationContext
         menu.Items.Add("計時設定", null, (_, _) => ShowSettings());
         menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add("結束", null, (_, _) => Quit());
-        _tray = new NotifyIcon { Icon = Theme.AppIcon, Text = "楓星工具箱", ContextMenuStrip = menu, Visible = true };
+        _tray = new NotifyIcon { Icon = Theme.TrayIcon, Text = "楓星工具箱", ContextMenuStrip = menu, Visible = true };
         _tray.DoubleClick += (_, _) => ShowMain();
         // MapleToolbox.exe --timer：只開打王計時，不載入網頁
         if (args.Contains("--timer")) ToggleTimer(); else ShowMain();
