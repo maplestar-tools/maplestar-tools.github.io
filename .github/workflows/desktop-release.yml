@@ -1,16 +1,17 @@
-# 桌面版自動發布：在 Actions 頁面手動按「Run workflow」才會執行，推送程式碼不會觸發
-# 版本號碼取自 desktop/MapleToolbox.csproj 的 Version
+# 桌面版自動發布：desktop/ 有改動並合併到 main 時執行
+# - MapleToolbox.csproj 的 Version 還沒發布過 → 測試通過後自動放到下載頁（所有人會看到更新提示）
+# - 已經發布過 → 只測試，不發布
+# 說明文字取自 desktop/RELEASE_NOTES.md；失敗時可以在 Actions 頁面按「Run workflow」重跑
 name: 發布桌面版
 
 on:
+  push:
+    branches: [main]
+    paths: ['desktop/**', '.github/workflows/desktop-release.yml']
   workflow_dispatch:
     inputs:
-      notes:
-        description: 這版改了什麼（會顯示在更新提示上，一行就好）
-        required: true
-        type: string
       publish:
-        description: 放到下載頁（取消勾選＝只測試，不發布）
+        description: 沒發布過的版本要放到下載頁（取消勾選＝只測試）
         type: boolean
         default: true
 
@@ -31,8 +32,8 @@ jobs:
         shell: bash
     env:
       GH_TOKEN: ${{ github.token }}
-      # 使用者輸入的文字只透過環境變數傳入，不直接寫進指令
-      NOTES: ${{ inputs.notes }}
+      # 只有手動執行並取消勾選時才是 false
+      WANT: ${{ github.event_name == 'push' || inputs.publish }}
       EXE: desktop/publish/MapleToolbox.exe
     steps:
       - uses: actions/checkout@v7
@@ -40,16 +41,23 @@ jobs:
         with:
           dotnet-version: 10.0.x
 
-      - name: 確認版本號碼沒有發布過
+      - name: 檢查版本號碼和說明
+        id: ver
         run: |
           v=$(sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' desktop/MapleToolbox.csproj)
           [[ $v =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::版本號碼格式不對：$v"; exit 1; }
           echo "TAG=desktop-v$v" >> "$GITHUB_ENV"
           echo "SHOW=${v%.0}" >> "$GITHUB_ENV"
-          if git ls-remote --exit-code --tags origin "refs/tags/desktop-v$v" > /dev/null; then
-            if [ "${{ inputs.publish }}" = true ]; then echo "::error::$v 已經發布過，要先改 csproj 的 Version"; exit 1; fi
-            echo "$v 已經發布過，這次只測試"
-          fi
+          # 取出這一版的說明，沒寫就停下來
+          tr -d '\r' < desktop/RELEASE_NOTES.md | awk -v h="## $v" '$0==h{on=1;next} /^## /{on=0} on&&(NF||seen){seen=1;print}' > notes.md
+          [ -s notes.md ] || { echo "::error::RELEASE_NOTES.md 沒有 $v 的說明"; exit 1; }
+          code=0; git ls-remote --exit-code --tags origin "refs/tags/desktop-v$v" > /dev/null || code=$?
+          case $code in
+            0) go=false; echo "::notice::$v 已經發布過，這次只測試" ;;
+            2) go=$WANT; echo "::notice::$v 還沒發布過，發布：$go" ;;
+            *) echo "::error::查不到已發布的版本"; exit 1 ;;
+          esac
+          echo "publish=$go" >> "$GITHUB_OUTPUT"
 
       - name: 測試
         run: dotnet run --project desktop/tests
@@ -68,9 +76,9 @@ jobs:
           Stop-Process -Id $p.Id -Force
 
       - name: 放到下載頁
-        if: inputs.publish
+        if: steps.ver.outputs.publish == 'true'
         run: |
-          printf '%s\n\n%s\n\n%s\n' "$NOTES" \
+          printf '\n%s\n\n%s\n' \
             '下載下面的 `MapleToolbox.exe`，放到桌面或文件之類的資料夾後執行（Windows 10／11 64 位元）。' \
-            '第一次開啟時 Windows 可能會跳出警告，按「其他資訊」→「仍要執行」。' > notes.md
+            '第一次開啟時 Windows 可能會跳出警告，按「其他資訊」→「仍要執行」。' >> notes.md
           gh release create "$TAG" "$EXE" --target "$GITHUB_SHA" --title "楓星工具箱 桌面版 $SHOW" --notes-file notes.md --latest

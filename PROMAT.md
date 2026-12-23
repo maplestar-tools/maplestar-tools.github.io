@@ -47,7 +47,7 @@
 - 測試：`dotnet run --project desktop/tests`
 - 產生 exe：`dotnet publish desktop/MapleToolbox.csproj -c Release -o desktop/publish -p:PublishSingleFile=true`
 - 一鍵更新（`Core/Update.cs`、`Ui/Updater.cs`）：開程式時查 GitHub 最新的 Release，核對 SHA-256 後才換檔。標籤要用 `desktop-v版本`（例如 `desktop-v1.1.0`），檔名固定 `MapleToolbox.exe`，說明第一行會顯示在提示列
-- 發布新版：改 csproj 的 `Version` → 傳測試檔給使用者試 → 使用者同意後合併到 `main` → 使用者到 GitHub 的 Actions「發布桌面版」按 Run workflow（`.github/workflows/desktop-release.yml`）。一發布所有人就會看到更新提示；取消勾選「放到下載頁」則只測試
+- 發布新版：改 csproj 的 `Version`，在 `desktop/RELEASE_NOTES.md` 加上這一版的說明 → 傳測試檔給使用者試 → 使用者明確說「可以發布」才合併到 `main`。**合併後 GitHub 會自動發布**（`.github/workflows/desktop-release.yml`），所有人都會看到更新提示；版本號碼已發布過就只測試。還沒要發布時，`main` 上的 `Version` 不要改
 
 ## 裝備計算
 ### 公式（`main.js` 的「計算核心」）
