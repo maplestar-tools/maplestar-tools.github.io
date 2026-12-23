@@ -81,5 +81,24 @@ bool threw = false; try { AppConfig.Parse("不是設定檔"); } catch (System.Te
 var mine = AppConfig.CreateDefault(); mine.TimerX = 5; mine.Game.Exe = "game.exe"; bad.TimerX = 999;
 mine.ImportFrom(bad); Eq("匯入保留自己的位置", mine.TimerX, 5); Eq("匯入保留遊戲視窗", mine.Game.Exe, "game.exe"); Eq("匯入技能", mine.Bosses.Count, 1);
 
+// ----- 更新 -----
+string Rel(string tag, string url, string digest, string body = "修正語音\\r\\n第二行") =>
+    $$"""{"tag_name":"{{tag}}","body":"{{body}}","assets":[{"name":"x.zip"},{"name":"MapleToolbox.exe","size":3,"digest":{{digest}},"browser_download_url":"{{url}}"}]}""";
+const string okUrl = "https://github.com/maplestar-tools/maplestar-tools.github.io/releases/download/desktop-v1.10/MapleToolbox.exe";
+string sha = "\"sha256:" + Convert.ToHexString(System.Security.Cryptography.SHA256.HashData("新"u8)).ToLower() + "\"";
+var rel = Release.Parse(Rel("desktop-v1.10", okUrl, sha))!;
+Eq("版本", rel.Version, new Version(1, 10, 0)); Eq("1.10 比 1.9 新", rel.Version > new Version(1, 9, 0), true); Eq("說明只取第一行", rel.Notes, "修正語音");
+Eq("版本顯示", Release.Show(new Version(1, 1, 0)), "1.1"); Eq("小版本顯示", Release.Show(new Version(1, 1, 2)), "1.1.2");
+Eq("不是桌面版", Release.Parse(Rel("v2.0", okUrl, sha)), null); Eq("沒有檢查碼不採用", Release.Parse(Rel("desktop-v2.0", okUrl, "null")), null);
+Eq("別的網址不採用", Release.Parse(Rel("desktop-v2.0", "https://example.com/MapleToolbox.exe", sha)), null);
+Eq("沒有檔案不採用", Release.Parse("""{"tag_name":"desktop-v2.0","assets":[]}"""), null);
+var dir = Directory.CreateTempSubdirectory().FullName; var sw = new ExeSwap(Path.Combine(dir, "a.exe"));
+File.WriteAllText(sw.Exe, "舊"); File.WriteAllText(sw.New, "新");
+Eq("檔案完整", ExeSwap.Verify(sw.New, 3, rel.Sha256), true); Eq("內容不同會擋下", ExeSwap.Verify(sw.Exe, 3, rel.Sha256), false); Eq("大小不同會擋下", ExeSwap.Verify(sw.New, 4, rel.Sha256), false);
+sw.Apply(); Eq("換成新版", File.ReadAllText(sw.Exe), "新"); sw.Undo(); Eq("換回舊版", File.ReadAllText(sw.Exe), "舊");
+sw.Apply(); Eq("剛更新完", sw.CleanUp(), true); Eq("舊檔清掉", Directory.GetFiles(dir).Length, 1); Eq("第二次開不再提示", sw.CleanUp(), false);
+bool noNew = false; try { sw.Apply(); } catch (FileNotFoundException) { noNew = true; } Eq("沒有新檔會失敗", noNew, true); Eq("失敗後原本的還在", File.ReadAllText(sw.Exe), "新");
+Directory.Delete(dir, true);
+
 Console.WriteLine(fail == 0 ? $"全部通過（{total} 項）" : $"{fail}/{total} 項失敗");
 return fail;

@@ -45,6 +45,8 @@
 - 只讀取「有設定成快捷鍵的鍵」有沒有按下，不攔截、不送出按鍵，也不讀取遊戲資料
 - 測試：`dotnet run --project desktop/tests`
 - 產生 exe：`dotnet publish desktop/MapleToolbox.csproj -c Release -o desktop/publish -p:PublishSingleFile=true`
+- 一鍵更新（`Core/Update.cs`、`Ui/Updater.cs`）：開程式時查 GitHub 最新的 Release，核對 SHA-256 後才換檔。標籤要用 `desktop-v版本`（例如 `desktop-v1.1.0`），檔名固定 `MapleToolbox.exe`，說明第一行會顯示在提示列
+- 發布新版：改 csproj 的 `Version` → 傳測試檔給使用者試 → 使用者同意後才建立 Release（一發布所有人就會看到更新提示）
 
 ## 裝備計算
 ### 公式（`main.js` 的「計算核心」）

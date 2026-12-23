@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using MapleToolbox.Core;
 using Microsoft.Web.WebView2.Core;
 using Microsoft.Web.WebView2.WinForms;
 
@@ -12,6 +13,10 @@ internal sealed class MainForm : Form
     private readonly WebView2 _web = new() { Dock = DockStyle.Fill, DefaultBackgroundColor = Color.FromArgb(18, 18, 18) };
     private readonly Label _msg = new() { Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleCenter, Text = "載入中…" };
     private bool _ready;
+    // 更新提示列：平常不顯示
+    private readonly FlowLayoutPanel _upBar = Theme.Flow();
+    private readonly Label _upText = Theme.Label("");
+    private UpdateState? _upShown;
 
     public MainForm(App app)
     {
@@ -23,12 +28,49 @@ internal sealed class MainForm : Form
             Theme.Button("打王計時", app.ToggleTimer, true), Theme.Button("血條刻度", app.ToggleRuler), Theme.Button("調整遊戲視窗", app.ShowGameWindow),
             Theme.Button("計時設定", app.ShowSettings), Theme.Button("重新整理", Reload)]);
         _web.Visible = false;
-        Controls.Add(_web); Controls.Add(_msg); Controls.Add(bar);
+        _upBar.Dock = DockStyle.Top; _upBar.Padding = new Padding(8, 3, 6, 3); _upBar.BackColor = Color.FromArgb(58, 48, 34); _upBar.Visible = false;
+        _upText.UseMnemonic = false; _upText.ForeColor = Theme.Accent;
+        Controls.Add(_web); Controls.Add(_msg); Controls.Add(_upBar); Controls.Add(bar);
+        app.Updater.Changed += ShowUpdate;
+        FormClosed += (_, _) => app.Updater.Changed -= ShowUpdate;
+        ShowUpdate();
+    }
+
+    /// <summary>依更新進度換提示列的文字和按鈕</summary>
+    private void ShowUpdate()
+    {
+        var u = _app.Updater;
+        _upText.Text = u.State switch
+        {
+            UpdateState.Found => $"有新版 {u.NewVersion}" + (u.Notes == "" ? "" : "：" + u.Notes),
+            UpdateState.Downloading => u.Percent < 100 ? $"正在下載新版… {u.Percent}%" : "正在檢查檔案…",
+            UpdateState.Ready => "新版準備好了，重新開啟就會更新（計時會中斷）",
+            UpdateState.Failed => $"更新失敗：{u.Error}。目前的版本可以繼續用",
+            UpdateState.Updated => $"已更新到 {Release.Show(Updater.Current)}",
+            _ => "",
+        };
+        if (_upShown == u.State) return; // 只有百分比在變，按鈕不用重做
+        _upShown = u.State;
+        foreach (var b in _upBar.Controls.OfType<Button>().ToList()) { _upBar.Controls.Remove(b); b.Dispose(); }
+        _upBar.Controls.Add(_upText);
+        Button[] buttons = u.State switch
+        {
+            UpdateState.Found => [Theme.Button("更新", () => _ = u.Download(), true), Theme.Button("這次先不要", u.Hide)],
+            UpdateState.Downloading => [Theme.Button("取消", u.Cancel)],
+            // 「等一下」只是收起提示，結束程式時會換好新版
+            UpdateState.Ready => [Theme.Button("重新開啟", _app.RestartToUpdate, true), Theme.Button("等一下", () => _upBar.Visible = false)],
+            UpdateState.Failed => [Theme.Button("再試一次", () => _ = u.Download(), true), Theme.Button("手動下載", () => OpenOutside(Updater.DownloadPage)), Theme.Button("關閉", u.Hide)],
+            UpdateState.Updated => [Theme.Button("知道了", u.Hide)],
+            _ => [],
+        };
+        _upBar.Controls.AddRange(buttons);
+        _upBar.Visible = u.State != UpdateState.None;
     }
 
     protected override async void OnShown(EventArgs e)
     {
         base.OnShown(e);
+        _ = _app.Updater.Check();
         try
         {
             var env = await CoreWebView2Environment.CreateAsync(null, Path.Combine(App.LocalDir, "WebView2"));

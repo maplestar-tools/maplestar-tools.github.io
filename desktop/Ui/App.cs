@@ -11,6 +11,7 @@ internal sealed class App : ApplicationContext
 
     public AppConfig Config { get; private set; }
     public Voice Voice { get; } = new();
+    public Updater Updater { get; } = new();
     private MainForm? _main; private TimerForm? _timer; private RulerForm? _ruler; private SettingsForm? _settings; private GameWindowForm? _game;
     private readonly NotifyIcon _tray;
     private readonly System.Windows.Forms.Timer _save = new() { Interval = 600 };
@@ -65,8 +66,15 @@ internal sealed class App : ApplicationContext
     private void Quit()
     {
         SaveNow();
-        _tray.Visible = false; _tray.Dispose(); Voice.Dispose();
+        _tray.Visible = false; _tray.Dispose(); Voice.Dispose(); Updater.Dispose();
         ExitThread();
+    }
+
+    /// <summary>換成新版並重新開啟</summary>
+    public void RestartToUpdate()
+    {
+        SaveNow(); // 新版一開就會讀設定，要先存好
+        if (Updater.Restart()) Quit();
     }
 
     // ----- 設定檔 -----
