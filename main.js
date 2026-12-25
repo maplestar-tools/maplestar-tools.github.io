@@ -1384,8 +1384,15 @@ function onDefaultSellerChange(e) {
 // ==========================================================================
 let pasteBusy = false; // 辨識中，避免重複貼上
 
-// 名稱比對用：去掉空白、全形英數轉半形
-const normalizeItemName = str => String(str ?? '').normalize('NFKC').replace(/\s+/g, '');
+// 辨識服務常把繁體字讀成同一個字的其他寫法（日文、簡體、異體），比對時視為相同；只放同一個字，不要放只是長得像的字
+const CHAR_VARIANTS = { '撃': '擊', '击': '擊', '秘': '祕', '轴': '軸', '巻': '卷', '银': '銀' };
+const CHAR_VARIANTS_RE = new RegExp(`[${Object.keys(CHAR_VARIANTS).join('')}]`, 'g');
+
+// 名稱比對用：去掉空白、全形英數轉半形、不同寫法的字統一
+const normalizeItemName = str => String(str ?? '').normalize('NFKC').replace(/\s+/g, '').replace(CHAR_VARIANTS_RE, c => CHAR_VARIANTS[c]);
+
+// 找出 itemAliases 裡和 key 相同的名稱（以前記的可能是「撃」「秘」這種寫法，所以兩邊都要轉換再比）
+const findAliasKeys = key => Object.keys(itemAliases).filter(k => normalizeItemName(k) === key);
 
 // 「1億2,000萬5000」→ 以萬為單位的數字
 function parseWanText(str) {
@@ -1430,8 +1437,8 @@ function matchDropItem(ocrName) {
     const items = getCurrentBossItems();
     const key   = normalizeItemName(ocrName);
     if (!key) return '';
-    const alias = Object.hasOwn(itemAliases, key) ? itemAliases[key] : '';
-    if (items.includes(alias)) return alias;
+    const alias = findAliasKeys(key).map(k => itemAliases[k]).find(v => items.includes(v));
+    if (alias) return alias;
     return items.find(item => normalizeItemName(item) === key) || '';
 }
 
@@ -1442,11 +1449,12 @@ function learnItemAlias(i) {
     if (!key) return;
     if (row.item) {
         dropRows.forEach(r => { if (!r.item && normalizeItemName(r.ocrName) === key) r.item = row.item; });
-        const old = Object.hasOwn(itemAliases, key) ? itemAliases[key] : undefined;
-        // 和截圖同名的不用記；以前記過別的就刪掉
-        if (normalizeItemName(row.item) === key) delete itemAliases[key];
-        else itemAliases[key] = row.item;
-        if (old !== itemAliases[key]) saveItemAliases();
+        const before = JSON.stringify(itemAliases);
+        // 和截圖同名的不用記；以前記過別的（包含其他寫法）就刪掉
+        const same = normalizeItemName(row.item) === key;
+        findAliasKeys(key).forEach(k => { if (same || k !== key) delete itemAliases[k]; });
+        if (!same) itemAliases[key] = row.item;
+        if (before !== JSON.stringify(itemAliases)) saveItemAliases();
     }
     rerenderDropTable();
 }
@@ -2863,9 +2871,9 @@ async function saveDropItemModal() {
 function renameItemAliases(oldName, newName) {
     Object.keys(itemAliases).forEach(k => { if (itemAliases[k] === oldName) itemAliases[k] = newName; });
     const oldKey = normalizeItemName(oldName);
-    if (!Object.hasOwn(itemAliases, oldKey)) itemAliases[oldKey] = newName;
+    if (findAliasKeys(oldKey).length === 0) itemAliases[oldKey] = newName;
     // 和新名稱同名的不用記
-    if (itemAliases[normalizeItemName(newName)] === newName) delete itemAliases[normalizeItemName(newName)];
+    findAliasKeys(normalizeItemName(newName)).forEach(k => { if (itemAliases[k] === newName) delete itemAliases[k]; });
 }
 
 async function deleteDropItem(item) {
