@@ -1386,7 +1386,12 @@ function onDefaultSellerChange(e) {
 let pasteBusy = false; // 辨識中，避免重複貼上
 
 // 辨識服務常把繁體字讀成同一個字的其他寫法（日文、簡體、異體），比對時視為相同；只放同一個字，不要放只是長得像的字
-const CHAR_VARIANTS = { '撃': '擊', '击': '擊', '秘': '祕', '轴': '軸', '巻': '卷', '银': '銀' };
+// 每組最後一個是清單用的字，前面是可能讀到的寫法；清單新增物品後又有字對不上時，加在這裡
+const CHAR_VARIANTS = Object.fromEntries((
+    '撃击擊 秘祕 轴軸 巻卷 银銀 潜潛 备備 剑剣劍 块塊 坠墜 梦夢 宠寵 ' +
+    '师師 币幣 徴徵 书書 枫楓 残殘 尔爾 兽獣獸 产産產 盗盜 砕碎 级級 ' +
+    '药薬藥 装裝 贼賊 赋賦 遗遺 錬鍊 项項 头頭 饰飾 闘鬥 黒黑 龙竜龍'
+).split(' ').flatMap(g => [...g.slice(0, -1)].map(c => [c, g.at(-1)])));
 const CHAR_VARIANTS_RE = new RegExp(`[${Object.keys(CHAR_VARIANTS).join('')}]`, 'g');
 
 // 名稱比對用：去掉空白、全形英數轉半形、不同寫法的字統一
