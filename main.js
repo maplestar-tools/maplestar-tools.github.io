@@ -1092,6 +1092,7 @@ function onBossCheckChange(bossName, checked) {
     else if (dropRows.length > 0 || snowRows.length > 0) {
         if (confirm("取消王將清空掉落物與雪花清單，是否繼續？")) {
             dropRows = []; snowRows = [];
+            showPasteNotice('');
             document.getElementById('drops-table-body').innerHTML = '';
             document.getElementById('snow-table-body').innerHTML  = '';
             resetSettlementUI();
@@ -1518,6 +1519,7 @@ async function importDropsFromImage(blob) {
     const btn = document.getElementById('btn-paste-drops');
     const btnText = btn.innerText;
     pasteBusy = true;
+    showPasteNotice(''); // 清掉上一次的提醒
     btn.innerText = '⏳ 辨識中...';
     updateDropButtons();
     try {
@@ -1545,8 +1547,41 @@ async function importDropsFromImage(blob) {
     }
 }
 
-// 把辨識出來的物品加到掉落物清單（截圖價格是扣手續費前，手續費照預設）
-function addSoldDrops(sales) {
+// 清單的這一列是不是截圖裡的這筆（名稱和價格都相同）
+function isSameSale(row, name, item, price) {
+    if (row.type !== 'sell') return false;
+    // 從截圖加入的列比截圖名稱（不同武器都對應到「武器」，只比物品會誤判）；手動新增的列比物品
+    const sameName = row.ocrName ? normalizeItemName(row.ocrName) === normalizeItemName(name) : !!item && row.item === item;
+    // 改過價格的列，截圖原本的價格也算相同
+    return sameName && [row.price, row.ocrPrice].some(p => Math.abs(p - price) < 0.00005);
+}
+
+// 挑出清單裡還沒有的。按筆數比：清單有 1 筆、截圖有 2 筆相同的，就只略過 1 筆；價格沒讀出來的無法判斷，一律加入
+function splitDuplicateSales(sales) {
+    const rest = [...dropRows], fresh = [], skipped = [];
+    sales.forEach(sale => {
+        const item = matchDropItem(sale.name);
+        const at   = sale.priceUnread || !sale.name ? -1 : rest.findIndex(row => isSameSale(row, sale.name, item, sale.price));
+        if (at < 0) { fresh.push(sale); return; }
+        rest.splice(at, 1); // 清單的一列只能抵一筆
+        skipped.push({ name: item || sale.name, price: sale.price });
+    });
+    return { fresh, skipped };
+}
+
+// 略過重複時的提醒，留在按鈕下方到下次貼圖；空字串 = 清除
+function showPasteNotice(msg) {
+    const el = document.getElementById('paste-notice');
+    el.textContent = msg;
+    el.style.display = msg ? 'block' : 'none';
+}
+
+// 把辨識出來的物品加到掉落物清單（截圖價格是扣手續費前，手續費照預設）；已經在清單內的略過
+function addSoldDrops(allSales) {
+    const { fresh: sales, skipped } = splitDuplicateSales(allSales);
+    showPasteNotice(skipped.length === 0 ? '' :
+        `⚠️ 已加入 ${sales.length} 筆，略過 ${skipped.length} 筆已在清單內：${skipped.map(s => `${s.name}（${s.price} 萬）`).join('、')}。如果是另外賣出的，請手動新增。`);
+    if (sales.length === 0) { showToast(`⚠️ ${skipped.length} 筆都已在清單內，沒有重複加入`); return; }
     invalidateSettlement();
     const fee = parseInt(document.querySelector('input[name="defaultFee"]:checked')?.value ?? 6);
     let todo = 0;
@@ -1554,12 +1589,12 @@ function addSoldDrops(sales) {
         const i = dropRows.length;
         const item = matchDropItem(name);
         if (!item || priceUnread) todo++;
-        dropRows.push({ type: 'sell', item, price, fee, scissor: 'none', seller: getDefaultSeller(), sellerAuto: true, net: 0, ocrName: name, priceUnread });
+        dropRows.push({ type: 'sell', item, price, fee, scissor: 'none', seller: getDefaultSeller(), sellerAuto: true, net: 0, ocrName: name, ocrPrice: price, priceUnread });
         appendDropRow(i);
         recalcDropRow(i);
     });
     expandSection('drops-section');
-    showToast(`✅ 已加入 ${sales.length} 筆` + (todo ? `，其中 ${todo} 筆請補上橘框的欄位` : ''));
+    showToast(`✅ 已加入 ${sales.length} 筆` + (skipped.length ? `，略過 ${skipped.length} 筆重複` : '') + (todo ? `，其中 ${todo} 筆請補上橘框的欄位` : ''));
 }
 
 // ==========================================================================
@@ -1796,6 +1831,7 @@ function clearDrops() {
     }
     if (!confirm("確定要清空本次所有掉落物、雪花和額外花費資料嗎？")) return;
     dropRows = []; snowRows = []; extraCostRows = [];
+    showPasteNotice('');
     document.getElementById('drops-table-body').innerHTML      = '';
     document.getElementById('snow-table-body').innerHTML       = '';
     document.getElementById('extra-cost-table-body').innerHTML = '';
@@ -2454,6 +2490,7 @@ function loadHistoryRecord() {
 
     if (record.date) document.getElementById('settlement-date').value = record.date;
 
+    showPasteNotice(''); // 換了一份清單，之前的略過提醒不適用
     dropRows = cloneData(record.drops || []); // 複製一份，避免在表格上修改時直接改到原紀錄
     dropRows.forEach(row => { row.sellerAuto = false; }); // 舊紀錄的賣家固定，之後更換本次賣家時不要改到
     rerenderDropTable();
