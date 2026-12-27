@@ -20,7 +20,7 @@ internal static class GameWindow
         if (w == 0 || h == 0)
         {
             var (win, _, client) = Native.Geometry(t.Handle);
-            (w, h) = WindowPlan.MaxClient(win, client, WorkArea(t.Handle), (WindowPlan.Ratios.FirstOrDefault(r => r.Key == g.Ratio) is { Key: not null } r ? r : WindowPlan.Ratios[0]).Ratio);
+            (w, h) = WindowPlan.MaxClient(win, client, WorkArea(t.Handle), WindowPlan.RatioOf(g.Ratio));
         }
         return Apply(app, t, w, h, g.Width != 0 && g.Height != 0, g.Ratio, g.Position, g.PlaceTimer).Ok;
     }

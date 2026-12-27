@@ -45,6 +45,7 @@ public static class WindowPlan
     [
         ("21:9", "21:9（推薦）", 21 / 9.0), ("24:9", "24:9 超寬", 24 / 9.0), ("32:9", "32:9 全視野", 32 / 9.0), ("16:9", "16:9 標準", 16 / 9.0),
     ];
+    public const string Custom = "custom"; // 自訂：寬和高各填各的，不照比例
     public static double RatioOf(string key) => Ratios.FirstOrDefault(r => r.Key == key) is { Ratio: > 0 } r ? r.Ratio : 21 / 9.0;
 
     /// <summary>
@@ -54,11 +55,14 @@ public static class WindowPlan
     public static (int W, int H) MaxClient(Rc win, Rc client, Rc work, double ratio)
     {
         // 標題列用外框量：最大化時有 8 像素藏在螢幕外，用看得到的外框量會和一般視窗差 8，算出來的大小就不同。2 = 下面的細邊框
-        int maxW = work.W, maxH = work.H - (client.T - win.T) - 2;
+        var (maxW, maxH) = MaxFree(win, client, work);
         int w = maxW, h = (int)Math.Round(w / ratio);
         if (h > maxH) { h = maxH; w = (int)Math.Round(h * ratio); }
         return (w, h);
     }
+
+    /// <summary>自訂大小最多能填多少：不管比例，螢幕放得下的寬和高</summary>
+    public static (int W, int H) MaxFree(Rc win, Rc client, Rc work) => (work.W, work.H - (client.T - win.T) - 2);
 
     /// <summary>
     /// win = 視窗外框（Windows 10/11 含看不見的邊），vis = 看得到的外框，client = 遊戲畫面。

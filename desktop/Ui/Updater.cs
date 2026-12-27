@@ -49,14 +49,26 @@ internal sealed class Updater : IDisposable
         if (_checked) return;
         _checked = true;
         if (State == UpdateState.Updated) return; // 剛更新完，不用再查
+        await Look();
+    }
+
+    /// <summary>使用者按「檢查更新」：每次都查，回傳要顯示的結果；有新版時回傳空白，由狀態顯示</summary>
+    public async Task<string> CheckNow() => await Look() switch { true => "", false => "已經是最新版", null => "查不到，請確認網路後再試一次" };
+
+    /// <summary>查一次 GitHub：true = 有新版，false = 已經是最新，null = 查不到</summary>
+    private async Task<bool?> Look()
+    {
         try
         {
             using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(15));
             var r = Release.Parse(await _http.GetStringAsync(Api, limit.Token), UrlPrefix);
-            if (r == null || r.Version <= Current) return;
+            if (State is UpdateState.Downloading or UpdateState.Ready) return true; // 查的時候已經開始更新，不要改掉狀態
+            if (r == null) return null;
+            if (r.Version <= Current) return false;
             _release = r; Set(UpdateState.Found);
+            return true;
         }
-        catch (Exception ex) { Debug.WriteLine(ex); }
+        catch (Exception ex) { Debug.WriteLine(ex); return null; }
     }
 
     public async Task Download()

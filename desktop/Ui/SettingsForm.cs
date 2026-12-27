@@ -21,6 +21,9 @@ internal sealed class SettingsForm : Form
     private readonly Label _hint = new() { AutoSize = true, ForeColor = Theme.Accent, Margin = new Padding(6, 8, 3, 3) };
     private bool _loading;
     private Button? _clearMarks; // 血條刻度的清除標記
+    private readonly Label _verText = Theme.Label(""); // 最下面的版本和更新狀態
+    private readonly Button _verBtn;
+    private string _verNote = "";
     private Action? _keyTexts;   // 更新「其他快捷鍵」分頁顯示的按鍵
 
     private AppConfig Cfg => _app.Config;
@@ -38,11 +41,47 @@ internal sealed class SettingsForm : Form
             b.Margin = new Padding(0, 0, 4, 0); b.Padding = new Padding(12, 5, 12, 5); b.FlatAppearance.BorderSize = 0;
             _nav.Controls.Add(b);
         }
-        Controls.Add(_body); Controls.Add(_nav);
+        // 版本固定在最下面，每個分頁都看得到
+        var ver = Theme.Flow(); ver.Dock = DockStyle.Bottom; ver.Padding = new Padding(8, 3, 8, 3); ver.BackColor = _nav.BackColor;
+        _verText.UseMnemonic = false; _verBtn = Theme.Button("檢查更新", VersionClick);
+        ver.Controls.AddRange([_verText, _verBtn]);
+        Controls.Add(_body); Controls.Add(_nav); Controls.Add(ver);
+        app.Updater.Changed += ShowVersion; FormClosed += (_, _) => app.Updater.Changed -= ShowVersion;
+        ShowVersion();
         SkillTab(); BuildOthers(); LoadBosses(Cfg.Current?.Name); SelectTab(_tab);
     }
 
     protected override void OnLoad(EventArgs e) { base.OnLoad(e); _scaled = true; }
+
+    // ===== 版本 =====
+    private void ShowVersion()
+    {
+        var u = _app.Updater;
+        (string note, _verBtn.Text) = u.State switch
+        {
+            UpdateState.Found => ($"有新版 {u.NewVersion}", "更新"),
+            UpdateState.Downloading => (u.Percent < 100 ? $"正在下載新版… {u.Percent}%" : "正在檢查檔案…", "取消"),
+            UpdateState.Ready => ("新版準備好了，重新開啟就會更新（計時會中斷）", "重新開啟"),
+            UpdateState.Failed => ($"更新失敗：{u.Error}", "再試一次"),
+            _ => (_verNote, "檢查更新"),
+        };
+        _verText.Text = $"目前版本 {Release.Show(Updater.Current)}" + (note == "" ? "" : "　" + note);
+    }
+
+    private async void VersionClick()
+    {
+        var u = _app.Updater;
+        switch (u.State)
+        {
+            case UpdateState.Found or UpdateState.Failed: _ = u.Download(); return;
+            case UpdateState.Downloading: u.Cancel(); return;
+            case UpdateState.Ready: _app.RestartToUpdate(); return;
+        }
+        _verBtn.Enabled = false; _verNote = "檢查中…"; ShowVersion();
+        string note = await u.CheckNow();
+        if (IsDisposed) return; // 查的時候關掉了設定
+        _verNote = note; _verBtn.Enabled = true; ShowVersion();
+    }
 
     /// <summary>除了技能以外的分頁，設定被別的地方改掉時整頁重做</summary>
     private void BuildOthers()

@@ -61,6 +61,7 @@
 - 所有設定都在「設定」視窗用分頁分開；關掉主視窗就全部結束
 - 血條刻度的標記每隻王各記一組（`Boss.Marks`）：有開打王計時就用目前的王，沒開用預設那組（`Ruler.Marks`，舊版的標記就是這組）；位置、長度、高度和顏色所有王共用
 - 調整遊戲視窗：遊戲畫面和螢幕一樣寬時（`PlaceFullWidth`），先最大化再改高度，和 Windows + ↑ 一樣由 Windows 裁掉超出螢幕的邊框。寬度不能為了邊框少幾個像素，否則遊戲會把畫面縮小約 0.15% 而變模糊；用一般視窗放滿寬度，邊框會跑到隔壁的螢幕。已經最大化時直接改高度，不要先還原再最大化：遊戲會跳，而且來不及反應時會變成一般視窗（右上角圖示不同）。最大高度用外框（`win`）算，套用前是不是最大化結果才會一樣。實際流程用 `desktop/tests/window-flow.ps1` 在 Windows 上測
+- 「自訂」比例（`WindowPlan.Custom`）：寬和高不連動，最多到螢幕放得下的大小；遊戲接不接受 21:9 和 24:9 中間的大小還沒在遊戲裡驗證。`Width`、`Height` 是 0 代表用「最大」，打開視窗時照上次的顯示
 - 套用和還原的動作在 `Ui/GameWindow.cs`，視窗和快捷鍵（`ApplyLast`、`Undo`）共用
 - 通用技能（舊名「角色技能」，程式裡是 `Player`）：每隻王都顯示。計時右上角的「通用」和設定的「顯示通用技能」是同一個設定（`ShowPlayer`）；標題列加按鈕時要一起檢查最小寬度（`CardLayout.TimerMin`）。流程用 `desktop/tests/timer-flow.ps1` 在 Windows 上測
 - 技能以外的快捷鍵（截圖、開關計時和刻度、全部重置）：清單在 `AppConfig.Actions`，按鍵存在 `Keys`，由 `App.PollKeys` 觸發；要加新的就加一筆，再到 `PollKeys` 加動作
@@ -72,12 +73,8 @@
 - 產生 exe：`dotnet publish desktop/MapleToolbox.csproj -c Release -o desktop/publish -p:PublishSingleFile=true`
 - 使用者要求測試檔時：在分支手動執行「發布桌面版」，通過後 (1) 用同一份程式碼產生 exe（在 Linux 要加 `-p:EnableWindowsTargeting=true`），包成 `MapleToolbox-test.zip` 直接傳到對話裡，不要直接傳 exe（使用者下載不了）；(2) 同時附上 GitHub 測試檔的直接下載連結 `https://github.com/maplestar-tools/maplestar-tools.github.io/actions/runs/{run_id}/artifacts/{artifact_id}`（要登入 GitHub，保留 14 天）
 - 一鍵更新（`Core/Update.cs`、`Ui/Updater.cs`）：開程式時查 GitHub 最新的 Release，核對 SHA-256 後才換檔。標籤要用 `desktop-v版本`（例如 `desktop-v1.1.0`），檔名固定 `MapleToolbox.exe`，說明第一行會顯示在提示列
+- 版本號碼和「檢查更新」在「設定」視窗最下面（使用者選的，不放主視窗標題），和主視窗的提示列共用 `Updater` 的狀態。流程用 `desktop/tests/update-flow.ps1` 在 Windows 上測（用 `UPDATE_TEST` 編譯，連本機的假下載頁）
 - 發布新版：改 csproj 的 `Version`，在 `desktop/RELEASE_NOTES.md` 加上這一版的說明 → 在分支手動執行「發布桌面版」，通過後直接合併到 `main` 發布，使用者和朋友發布後一起測（2026-12-27 使用者同意，不用先傳測試檔；沒討論過的功能還是要先問）。版本號碼：大改版.新功能.修正。**合併後 GitHub 會自動發布**（`.github/workflows/desktop-release.yml`），所有人都會看到更新提示；版本號碼已發布過就只測試。還沒要發布時，`main` 上的 `Version` 不要改
-
-### 下次更新桌面版時一起做
-- 「設定」視窗裡顯示目前版本，旁邊放「檢查更新」按鈕（使用者選的，不要放在主視窗標題；做完就刪掉這一條）
-- 調整遊戲視窗加「自訂」比例：寬和高各填各的、不連動（使用者想要 21:9 和 24:9 中間，例如 2560×1000），快捷鍵也要記住。遊戲接不接受還沒試過；使用者說 21:9 本來就有黑邊
-- 調整遊戲視窗打開時顯示上次套用的大小，現在會變回「最大」（建議，使用者還沒確認）
 
 ## 裝備計算
 ### 公式（`main.js` 的「計算核心」）
