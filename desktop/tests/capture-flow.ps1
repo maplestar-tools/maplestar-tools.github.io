@@ -134,7 +134,7 @@ document.getElementById('btn-tab-money').click(); const b = document.getElementB
     Js "window.__got = ''; 0" | Out-Null
     [Windows.Forms.SendKeys]::SendWait("{F9}"); Start-Sleep 2
     if (Js "window.__got || ''") { throw "還在等結果時不應該再截" }
-    Js "const b = document.getElementById('btn-paste-meter'); b.disabled = true; setTimeout(() => { b.disabled = false; }, 200); 0" | Out-Null; Start-Sleep 1
+    Js "{ const m = document.getElementById('btn-paste-meter'); m.disabled = true; setTimeout(() => { m.disabled = false; }, 200); } 0" | Out-Null; Start-Sleep 1
     [Windows.Forms.SendKeys]::SendWait("{F9}"); Start-Sleep 3
     if ((Js "window.__got || ''") -ne $first) { throw "回報後沒有再截" }
     Write-Host "快捷鍵：正常"
