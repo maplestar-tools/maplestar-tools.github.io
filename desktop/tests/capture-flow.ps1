@@ -118,6 +118,11 @@ document.getElementById('btn-tab-money').click(); const b = document.getElementB
     if ((Js "window.__got || ''") -ne "400,300,0,0,255,255") { throw "販售的範圍被改掉了" }
     Write-Host "測量器：正常"
 
+    # 設定好的按鍵顯示在按鈕上
+    $t = Js "document.getElementById('btn-capture-meter').textContent + document.getElementById('btn-capture-drops').textContent"
+    Write-Host "按鈕文字：$t"
+    if ($t -notlike "*（F9）*（F8）") { throw "按鈕上沒有顯示快捷鍵" }
+
     # 快捷鍵（F9）：工具箱在最上層時不觸發；在遊戲裡按會截圖，而且不會離開遊戲
     Js "window.__got = ''; 0" | Out-Null
     [Windows.Forms.SendKeys]::SendWait("{F9}"); Start-Sleep 2

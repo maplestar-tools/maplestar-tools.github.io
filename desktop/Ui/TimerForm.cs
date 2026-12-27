@@ -78,7 +78,7 @@ internal sealed class TimerForm : OverlayForm
         Btn(38, "設定", "技能、秒數、快捷鍵、語音、外觀", () => _app.ShowSettings("打王技能"));
         Btn(22, "＋", "放大", () => SetZoom(Cfg.Zoom + 0.1));
         Btn(22, "－", "縮小", () => SetZoom(Cfg.Zoom - 0.1));
-        Btn(38, "重置", "全部歸零", ResetAll);
+        Btn(38, "重置", _app.WithKey("全部歸零", "reset"), ResetAll);
         Btn(38, "語音", "開關語音提醒", () => { Cfg.VoiceOn = !Cfg.VoiceOn; _app.ConfigChanged(); }, Cfg.VoiceOn);
         Btn(38, "通用", "開關通用技能（每隻王都顯示的卡片）", () => { Cfg.ShowPlayer = !Cfg.ShowPlayer; _app.ConfigChanged(); }, Cfg.ShowPlayer);
         _bossBox = new Box(6, 4, Math.Max(40, x - 10), CardLayout.Header - 6);

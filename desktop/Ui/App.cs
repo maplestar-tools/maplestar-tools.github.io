@@ -56,6 +56,11 @@ internal sealed class App : ApplicationContext
     public void ToggleRuler() { if (_ruler != null) _ruler.Close(); else _ruler = Open(_ruler, () => new RulerForm(this), () => _ruler = null); }
 
     // ----- 技能以外的快捷鍵（技能的在打王計時裡） -----
+    /// <summary>功能目前設定的按鍵名稱；沒設定或快捷鍵關掉時是空白</summary>
+    public string KeyText(string action) => Config.HotkeysOn ? KeyNames.Of(Config.KeyOf(action)) : "";
+    /// <summary>名稱後面加上按鍵，例如「血條刻度（F6）」</summary>
+    public string WithKey(string text, string action) => KeyText(action) is { Length: > 0 } k ? $"{text}（{k}）" : text;
+
     private void PollKeys()
     {
         foreach (var a in AppConfig.Actions)
@@ -123,6 +128,7 @@ internal sealed class App : ApplicationContext
         _timer?.Rebuild();
         if (_settings != null && _settings != from) _settings.Reload();
         RefreshRuler();
+        _main?.ShowKeys();
         SaveSoon();
     }
 

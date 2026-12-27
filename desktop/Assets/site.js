@@ -81,6 +81,14 @@
         };
         // 快捷鍵截不到時，把原因留在頁面上，切回來就看得到
         if (e.data?.type === 'shot-notice') { notice(e.data.meter ? 'meter-notice' : 'paste-notice', e.data.text); return; }
+        // 把設定好的快捷鍵顯示在按鈕上
+        if (e.data?.type === 'keys') {
+            for (const [id, key] of [['btn-capture-meter', e.data.meter], ['btn-capture-drops', e.data.sale]]) {
+                const btn = document.getElementById(id);
+                if (btn) btn.textContent = '📷 截遊戲畫面' + (key ? `（${key}）` : '');
+            }
+            return;
+        }
         const to = targets[e.data?.type];
         if (!to) return;
         const bytes = Uint8Array.from(atob(e.data.png), c => c.charCodeAt(0));
