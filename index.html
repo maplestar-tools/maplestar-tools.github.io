@@ -610,6 +610,40 @@
             <div id="exp-section" style="overflow:hidden;transition:max-height 0.5s ease-out;max-height:3000px;">
                 <div style="margin-top:14px;">
 
+                    <!-- 狩獵測量器：貼上遊戲內建測量器的截圖（主要做法） -->
+                    <div class="meter-bar">
+                        <button id="btn-paste-meter" class="calc-btn btn-blue">📋 貼上測量器截圖</button>
+                        <p class="card-desc">在遊戲停止狩獵測量器，按「＋」展開（看得到藍色的「每分鐘」），用 Win + Shift + S 截圖後按這個按鈕，或直接按 Ctrl + V。</p>
+                    </div>
+                    <p id="meter-notice" class="meter-notice" style="display:none;"></p>
+                    <div class="meter-fields">
+                        <div class="form-group">
+                            <label for="meter-time">狩獵時間（時:分:秒）</label>
+                            <input type="text" id="meter-time" class="cloud-input" placeholder="00:30:00" autocomplete="off">
+                        </div>
+                        <div class="form-group">
+                            <label for="meter-exp">獲得經驗值</label>
+                            <input type="number" id="meter-exp" class="cloud-input" placeholder="0" min="0">
+                        </div>
+                        <div class="form-group">
+                            <label for="meter-meso">獲得楓幣（選填）</label>
+                            <input type="number" id="meter-meso" class="cloud-input" placeholder="0" min="0">
+                        </div>
+                    </div>
+
+                    <!-- 加成設定（用於回推基礎經驗）：遊戲的「經驗值獲得量」已包含祈禱、加倍卷、傳授，不含休息獎勵；兩種做法共用 -->
+                    <div class="exp-rate-bar">
+                        <label for="exp-rate">經驗值獲得量</label>
+                        <input type="number" id="exp-rate" class="cloud-input" placeholder="0" min="0">
+                        <span>%</span>
+                        <div class="exp-rate-sep"></div>
+                        <label class="exp-rate-check"><input type="checkbox" id="bonus-rest"> 休息獎勵</label>
+                    </div>
+
+                    <!-- 計時截圖（預設收起）：選1分時可計算桑拿經驗 -->
+                    <button id="btn-toggle-timer" class="calc-btn btn-gray" style="margin:0 0 12px;">⏱ 計時截圖 ▼</button>
+                    <div id="timer-panel" style="display:none;background:#1a1a1a;border:1px solid #333;border-radius:8px;padding:12px;margin-bottom:12px;">
+
                     <!-- 螢幕框選區域：左右並排，左為經驗、右為楓幣 -->
                     <div style="font-size:13px;color:#aaa;font-weight:bold;margin-bottom:8px;">截圖框選區域</div>
                     <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:10px;">
@@ -722,33 +756,32 @@
                         </div>
                     </div>
 
-                    <!-- 加成設定（勾選代表本次計算包含這些加成，用於回推基礎經驗） -->
-                    <div style="background:#252525;border-radius:8px;padding:10px 12px;margin-bottom:10px;display:flex;align-items:center;gap:6px;">
-                        <input type="checkbox" id="bonus-prayer" style="width:15px;height:15px;cursor:pointer;">
-                        <label for="bonus-prayer" style="font-size:14px;color:#e0e0e0;cursor:pointer;white-space:nowrap;">祈禱</label>
-                        <input type="number" id="bonus-prayer-val" value="20" disabled class="cloud-input" style="width:52px;padding:5px 6px;font-size:13px;text-align:center;opacity:0.4;margin:0;">
-                        <span style="font-size:13px;color:#aaa;">%</span>
-                        <div style="width:1px;height:20px;background:#444;margin:0 6px;flex-shrink:0;"></div>
-                        <input type="checkbox" id="bonus-2x" style="width:15px;height:15px;cursor:pointer;">
-                        <label for="bonus-2x" style="font-size:14px;color:#e0e0e0;cursor:pointer;white-space:nowrap;">加倍卷</label>
-                        <input type="number" id="bonus-2x-val" value="2" disabled class="cloud-input" style="width:52px;padding:5px 6px;font-size:13px;text-align:center;opacity:0.4;margin:0;">
-                        <span style="font-size:13px;color:#aaa;">倍</span>
-                        <div style="width:1px;height:20px;background:#444;margin:0 6px;flex-shrink:0;"></div>
-                        <input type="checkbox" id="bonus-rest" style="width:15px;height:15px;cursor:pointer;">
-                        <label for="bonus-rest" style="font-size:14px;color:#e0e0e0;cursor:pointer;white-space:nowrap;">休息獎勵</label>
-                        <div style="width:1px;height:20px;background:#444;margin:0 6px;flex-shrink:0;"></div>
-                        <input type="checkbox" id="bonus-teach" style="width:15px;height:15px;cursor:pointer;">
-                        <label for="bonus-teach" style="font-size:14px;color:#e0e0e0;cursor:pointer;white-space:nowrap;">傳授</label>
-                        <input type="number" id="bonus-teach-val" value="15" disabled class="cloud-input" style="width:52px;padding:5px 6px;font-size:13px;text-align:center;opacity:0.4;margin:0;">
-                        <span style="font-size:13px;color:#aaa;">%</span>
-                        <div style="flex:1;"></div>
+                    <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:10px;">
+                        <button id="btn-ocr" class="calc-btn btn-green" style="margin:0;" disabled>🔍 解析截圖</button>
                         <!-- 重新截結束截圖：清空所有輸入欄位後重截，再自動解析計算 -->
-                        <button id="btn-recapture-end" class="calc-btn btn-green" style="margin:0;padding:6px 10px;font-size:12px;white-space:nowrap;width:auto;" disabled>📷 重新截圖</button>
+                        <button id="btn-recapture-end" class="calc-btn btn-green" style="margin:0;" disabled>📷 重新截圖</button>
                     </div>
-                    <button id="btn-ocr" class="calc-btn btn-green" style="margin-bottom:10px;" disabled>🔍 解析截圖</button>
                     <button id="btn-calc-exp" class="calc-btn btn-blue">確認並計算</button>
 
-                    <!-- 獲得經驗結果（10分/30分換算） -->
+                    <!-- 桑拿經驗結果（選1分時才計算，其他顯示 —） -->
+                    <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px;margin-top:10px;">
+                        <div class="result-box">
+                            <div style="font-size:13px;color:#aaa;margin-bottom:4px;">8小時獲得經驗</div>
+                            <div id="exp-per8h" style="font-size:20px;font-weight:bold;color:#ff9f43;">—</div>
+                        </div>
+                        <div class="result-box">
+                            <div style="font-size:13px;color:#aaa;margin-bottom:4px;">16小時獲得經驗</div>
+                            <div id="exp-per16h" style="font-size:20px;font-weight:bold;color:#64b5f6;">—</div>
+                        </div>
+                        <div class="result-box">
+                            <div style="font-size:13px;color:#aaa;margin-bottom:4px;">20小時獲得經驗</div>
+                            <div id="exp-per20h" style="font-size:20px;font-weight:bold;color:#4dae4c;">—</div>
+                        </div>
+                    </div>
+
+                    </div><!-- end timer-panel -->
+
+                    <!-- 獲得經驗結果（10分/30分換算），兩種做法共用 -->
                     <div style="font-size:12px;color:#aaa;font-weight:bold;margin-top:12px;margin-bottom:6px;">經驗值</div>
                     <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px;">
                         <div class="result-box">
@@ -777,23 +810,7 @@
                         </div>
                     </div>
 
-                    <!-- 桑拿經驗結果（選1分時才計算，其他顯示 —） -->
-                    <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px;margin-top:10px;">
-                        <div class="result-box">
-                            <div style="font-size:13px;color:#aaa;margin-bottom:4px;">8小時獲得經驗</div>
-                            <div id="exp-per8h" style="font-size:20px;font-weight:bold;color:#ff9f43;">—</div>
-                        </div>
-                        <div class="result-box">
-                            <div style="font-size:13px;color:#aaa;margin-bottom:4px;">16小時獲得經驗</div>
-                            <div id="exp-per16h" style="font-size:20px;font-weight:bold;color:#64b5f6;">—</div>
-                        </div>
-                        <div class="result-box">
-                            <div style="font-size:13px;color:#aaa;margin-bottom:4px;">20小時獲得經驗</div>
-                            <div id="exp-per20h" style="font-size:20px;font-weight:bold;color:#4dae4c;">—</div>
-                        </div>
-                    </div>
-
-                    <!-- 楓幣結果列（有勾楓幣才顯示） -->
+                    <!-- 楓幣結果列（有勾楓幣，或測量器有楓幣才顯示） -->
                     <div id="meso-result-section" style="display:none;margin-top:10px;">
                         <div style="font-size:12px;color:#aaa;font-weight:bold;margin-bottom:6px;">🪙 楓幣</div>
                         <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px;">

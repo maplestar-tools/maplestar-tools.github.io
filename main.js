@@ -388,21 +388,26 @@ function bindEvents() {
         document.getElementById(id).addEventListener('input', updateOcrBtnState);
     });
 
-    // 加成設定 checkbox：勾選時啟用對應輸入框
-    document.getElementById('bonus-prayer').addEventListener('change', (e) => {
-        const inp = document.getElementById('bonus-prayer-val');
-        inp.disabled = !e.target.checked;
-        inp.style.opacity = e.target.checked ? '1' : '0.4';
+    // 狩獵測量器：貼上截圖（按鈕或 Ctrl+V 都可以），改數值時立即重算
+    document.getElementById('btn-paste-meter').addEventListener('click', pasteMeterFromClipboard);
+    document.addEventListener('paste', onPasteMeterShortcut);
+    ['meter-time','meter-exp','meter-meso'].forEach(id => {
+        document.getElementById(id).addEventListener('input', () => { showMeterNotice(''); calculateMeterResult(); });
     });
-    document.getElementById('bonus-2x').addEventListener('change', (e) => {
-        const inp = document.getElementById('bonus-2x-val');
-        inp.disabled = !e.target.checked;
-        inp.style.opacity = e.target.checked ? '1' : '0.4';
-    });
-    document.getElementById('bonus-teach').addEventListener('change', (e) => {
-        const inp = document.getElementById('bonus-teach-val');
-        inp.disabled = !e.target.checked;
-        inp.style.opacity = e.target.checked ? '1' : '0.4';
+
+    // 經驗值獲得量只記在這台電腦；改了之後立即更新基礎經驗
+    const rateInput = document.getElementById('exp-rate');
+    rateInput.value = localStorage.getItem('maple_exp_rate') || '';
+    rateInput.addEventListener('input', () => { localStorage.setItem('maple_exp_rate', rateInput.value); renderExpBase(); });
+    document.getElementById('bonus-rest').addEventListener('change', renderExpBase);
+
+    // 計時截圖展開/收合
+    document.getElementById('btn-toggle-timer').addEventListener('click', () => {
+        const panel = document.getElementById('timer-panel');
+        const open  = panel.style.display !== 'none';
+        panel.style.display = open ? 'none' : 'block';
+        document.getElementById('btn-toggle-timer').innerText = open ? '⏱ 計時截圖 ▼' : '⏱ 計時截圖 ▲';
+        expandSection('exp-section');
     });
 
     // 計時選項按鈕
@@ -812,7 +817,6 @@ function getFormValues() {
         'userKeyCode',
         'moneyToMileage','cubeFancyPrice','cubeSuspiciousPrice',
         ...EQ_SAVE_IDS,
-        'bonus-prayer-val','bonus-2x-val','bonus-teach-val',
         'record-level','record-job',
     ];
     const data = {};
@@ -822,8 +826,8 @@ function getFormValues() {
     if (checkedFee) data.defaultFee = checkedFee.value;
     data.defaultSeller = defaultSellerId; // 存選過的人，不讀選單（那個人這次沒勾選參加時，選單會是空白）
 
-    // checkbox 狀態：含楓幣勾選、祈禱/加倍卷/休息獎勵加成勾選
-    ['meso-enabled','bonus-prayer','bonus-2x','bonus-rest','bonus-teach'].forEach(id => {
+    // checkbox 狀態：含楓幣勾選、休息獎勵加成勾選
+    ['meso-enabled','bonus-rest'].forEach(id => {
         const el = document.getElementById(id);
         if (el) data[id] = el.checked;
     });
@@ -837,19 +841,6 @@ function fillValues(obj) {
         if (!el) continue;
         if (typeof obj[key] === 'boolean') {
             el.checked = obj[key];
-            const inputMap = {
-                'bonus-prayer':  'bonus-prayer-val',
-                'bonus-2x':      'bonus-2x-val',
-                'bonus-teach':   'bonus-teach-val',
-            };
-            const inputId = inputMap[key];
-            if (inputId) {
-                const inp = document.getElementById(inputId);
-                if (inp) {
-                    inp.disabled = !obj[key];
-                    inp.style.opacity = obj[key] ? '1' : '0.4';
-                }
-            }
             // 還原楓幣勾選狀態時同步 UI
             if (key === 'meso-enabled') {
                 captureWithMeso = obj[key];
@@ -863,6 +854,7 @@ function fillValues(obj) {
         const radio = document.getElementById(`defaultFee${obj.defaultFee}`);
         if (radio) radio.checked = true;
     }
+    renderExpBase(); // 還原休息獎勵勾選後，更新已算出的基礎經驗
     // 本次賣家（隊員名單載入後會再更新一次選單）
     if (typeof obj.defaultSeller === 'string') { defaultSellerId = obj.defaultSeller; refreshSellerOptions(); }
     // 裝備計算：換成載入的角色（填到一半的「更新角色」會關掉，避免填到別的角色）
@@ -1475,23 +1467,28 @@ async function saveItemAliases() {
     }
 }
 
-// 按「貼上截圖」：從剪貼簿拿圖片
-async function pasteDropsFromClipboard() {
-    if (pasteBusy) return;
-    if (!navigator.clipboard?.read) { alert('這個瀏覽器不支援按鈕貼上，請改按 Ctrl + V。'); return; }
-    let blob = null;
+// 從剪貼簿拿圖片，拿不到時跳出原因並回傳 null（團隊分紅與狩獵測量器共用）
+async function readClipboardImage(emptyMsg) {
+    if (!navigator.clipboard?.read) { alert('這個瀏覽器不支援按鈕貼上，請改按 Ctrl + V。'); return null; }
     try {
         for (const item of await navigator.clipboard.read()) {
             const type = item.types.find(t => t.startsWith('image/'));
-            if (type) { blob = await item.getType(type); break; }
+            if (type) return await item.getType(type);
         }
     } catch (e) {
         console.error("讀取剪貼簿失敗：", e);
         alert('無法讀取剪貼簿。請允許瀏覽器使用剪貼簿，或改按 Ctrl + V。');
-        return;
+        return null;
     }
-    if (!blob) { alert('剪貼簿裡沒有圖片！\n請先按 Win + Shift + S 框選遊戲的販售畫面。'); return; }
-    importDropsFromImage(blob);
+    alert(emptyMsg);
+    return null;
+}
+
+// 按「貼上截圖」：從剪貼簿拿圖片
+async function pasteDropsFromClipboard() {
+    if (pasteBusy) return;
+    const blob = await readClipboardImage('剪貼簿裡沒有圖片！\n請先按 Win + Shift + S 框選遊戲的販售畫面。');
+    if (blob) importDropsFromImage(blob);
 }
 
 // Ctrl+V：只在團隊分紅分頁、剪貼簿是圖片時處理，貼文字不受影響
@@ -3499,6 +3496,8 @@ let timedMinutes      = 0;     // 這次計時開始當下選的時間（計時�
 let timerCountingDown = false; // 是否還在開始前的倒數（含截起始截圖），此時按停止視為取消
 let timerRunId        = 0;     // 每次開始/取消都會加 1，用來判斷截圖等待期間是否已被取消
 let timerAutoStop     = false; // 本次是否為時間到自動停止（決定是否自動解析）
+let lastExpResult     = null;  // 目前顯示的結果 { source: 'timer' | 'meter', seconds, exp, meso }，meso 為 null 代表沒有楓幣；儲存紀錄用這份
+let meterBusy         = false; // 測量器截圖辨識中
 
 // --- 初始化：從 localStorage 還原上次框選座標 ---
 (function initExpCalc() {
@@ -3559,7 +3558,7 @@ function applyMesoEnabledUI(enabled) {
     });
     // 楓幣結果列
     const mesoResult = document.getElementById('meso-result-section');
-    if (mesoResult) mesoResult.style.display = enabled ? '' : 'none';
+    if (mesoResult) mesoResult.style.display = (enabled || lastExpResult?.meso != null) ? '' : 'none';
 }
 
 // --- 框選與截圖 ---
@@ -3819,6 +3818,8 @@ async function recaptureEnd() {
     document.getElementById('ocr-end-val').value        = '';
     document.getElementById('ocr-start-val-meso').value = '';
     document.getElementById('ocr-end-val-meso').value   = '';
+
+    clearExpResult(); // 重新辨識失敗時，不留著上一次的結果
 
     // 截新的結束截圖（經驗）
     endCanvas = await captureRegionToCanvas(captureRegion);
@@ -4107,14 +4108,7 @@ async function startExpTimer() {
     document.getElementById('ocr-end-val').value            = '';
     document.getElementById('ocr-start-val-meso').value     = '';
     document.getElementById('ocr-end-val-meso').value       = '';
-    document.getElementById('exp-total').innerText          = '—';
-    document.getElementById('exp-per10').innerText          = '—';
-    document.getElementById('exp-per30').innerText          = '—';
-    resetExpBase();
-    document.getElementById('exp-total-label').innerText    = '總獲得經驗';
-    document.getElementById('meso-total').innerText         = '—';
-    document.getElementById('meso-per10').innerText         = '—';
-    document.getElementById('meso-per30').innerText         = '—';
+    clearExpResult();
     timerAutoStop = false;
     timerSeconds  = 0;                  // 清掉上一次的秒數
     timedMinutes  = selectedMinutes;
@@ -4218,7 +4212,6 @@ async function stopExpTimer(isAuto = false) {
     document.getElementById('timer-status').innerText    = `已計時 ${formatTime(timerSeconds)}`;
     document.getElementById('btn-start-timer').disabled  = false;
     document.getElementById('btn-stop-timer').disabled   = true;
-    document.getElementById('exp-total-label').innerText = `總獲得經驗（${formatTime(timerSeconds)}）`;
 
     // 時間到自動停止才自動解析；手動停止不自動解析
     if (isAuto) {
@@ -4236,6 +4229,54 @@ function resetExpBase() {
     });
 }
 
+// 清空結果（開始新的計時，或測量器的數值不完整時），避免儲存紀錄時存到上一次的數值
+function clearExpResult() {
+    lastExpResult = null;
+    ['exp-total','exp-per10','exp-per30','exp-per8h','exp-per16h','exp-per20h','meso-total','meso-per10','meso-per30'].forEach(id => {
+        document.getElementById(id).innerText = '—';
+    });
+    document.getElementById('exp-total-label').innerText = '總獲得經驗';
+    resetExpBase();
+    applyMesoEnabledUI(captureWithMeso);
+}
+
+// 顯示結果（計時截圖與狩獵測量器共用）
+function showExpResult(result) {
+    clearExpResult();
+    lastExpResult = result;
+    const { seconds, exp, meso } = result;
+    const show = (id, n) => { document.getElementById(id).innerText = Math.round(n).toLocaleString(); };
+
+    document.getElementById('exp-total-label').innerText = `總獲得經驗（${formatTime(seconds)}）`;
+    show('exp-total', exp);
+    show('exp-per10', exp / seconds * 600);
+    show('exp-per30', exp / seconds * 1800);
+    renderExpBase();
+
+    // 楓幣不需加成換算
+    if (meso != null) {
+        show('meso-total', meso);
+        show('meso-per10', meso / seconds * 600);
+        show('meso-per30', meso / seconds * 1800);
+    }
+    applyMesoEnabledUI(captureWithMeso);
+}
+
+// 基礎值（除掉加成係數回推底層數值），沒有加成時隱藏
+// 加成是相加的：基礎固定為 1，經驗值獲得量加 pct/100，休息獎勵加 1（遊戲的獲得量不含休息獎勵）
+function renderExpBase() {
+    const rate  = Math.max(0, parseFloat(document.getElementById('exp-rate').value) || 0);
+    const bonus = rate / 100 + (document.getElementById('bonus-rest').checked ? 1 : 0);
+    if (!lastExpResult || bonus === 0) { resetExpBase(); return; }
+
+    const base = lastExpResult.exp / (1 + bonus);
+    const values = { total: base, per10: base / lastExpResult.seconds * 600, per30: base / lastExpResult.seconds * 1800 };
+    for (const key in values) {
+        document.getElementById(`exp-${key}-base-row`).style.display = 'block';
+        document.getElementById(`exp-${key}-base`).innerText = Math.round(values[key]).toLocaleString();
+    }
+}
+
 // 根據起始/結束經驗值和計時時間計算獲得經驗
 // silent = true：靜默模式（自動計算，遇到問題就 return，不跳 alert）
 function calculateExpResult(silent = false) {
@@ -4247,37 +4288,15 @@ function calculateExpResult(silent = false) {
     showExpNotice(''); // 數值已可計算，清掉先前的提示
 
     const totalExp = endVal - startVal;
-    const per10    = Math.round(totalExp / timerSeconds * 600);
-    const per30    = Math.round(totalExp / timerSeconds * 1800);
 
-    document.getElementById('exp-total').innerText  = totalExp.toLocaleString();
-    document.getElementById('exp-per10').innerText  = per10.toLocaleString();
-    document.getElementById('exp-per30').innerText  = per30.toLocaleString();
-
-    // 計算加成係數（勾選的加成加總：基礎固定為 1，祈禱加 pct/100，加倍卷加 (倍數-1)，休息加 1）
-    const prayerOn  = document.getElementById('bonus-prayer')?.checked;
-    const twoxOn    = document.getElementById('bonus-2x')?.checked;
-    const restOn    = document.getElementById('bonus-rest')?.checked;
-    const teachOn   = document.getElementById('bonus-teach')?.checked;
-    const prayerPct = parseFloat(document.getElementById('bonus-prayer-val')?.value) || 0;
-    const twoxMult  = parseFloat(document.getElementById('bonus-2x-val')?.value)     || 1;
-    const teachPct  = parseFloat(document.getElementById('bonus-teach-val')?.value)  || 0;
-    const bonus     = (prayerOn ? prayerPct / 100 : 0) + (twoxOn ? (twoxMult - 1) : 0) + (restOn ? 1 : 0) + (teachOn ? teachPct / 100 : 0);
-    const hasBonus  = bonus > 0;
-    const coeff     = 1 + bonus;
-
-    // 基礎值（除掉加成係數回推底層數值），沒有勾選任何加成時隱藏
-    ['total', 'per10', 'per30'].forEach(key => {
-        const row = document.getElementById(`exp-${key}-base-row`);
-        if (row) row.style.display = hasBonus ? 'block' : 'none';
-    });
-    if (hasBonus) {
-        document.getElementById('exp-total-base').innerText  = Math.round(totalExp / coeff).toLocaleString();
-        document.getElementById('exp-per10-base').innerText  = Math.round(per10    / coeff).toLocaleString();
-        document.getElementById('exp-per30-base').innerText  = Math.round(per30    / coeff).toLocaleString();
-    } else {
-        resetExpBase(); // 沒有加成時清掉舊的基礎值，避免儲存紀錄時存到上一次的數值
+    // 有勾楓幣且兩欄位都有填值才計算（允許 0 或負數，可能沒變或減少）
+    let totalMeso = null;
+    if (captureWithMeso) {
+        const mesoStartStr = document.getElementById('ocr-start-val-meso').value.trim();
+        const mesoEndStr   = document.getElementById('ocr-end-val-meso').value.trim();
+        if (mesoStartStr !== '' && mesoEndStr !== '') totalMeso = (parseFloat(mesoEndStr) || 0) - (parseFloat(mesoStartStr) || 0);
     }
+    showExpResult({ source: 'timer', seconds: timerSeconds, exp: totalExp, meso: totalMeso });
 
     // 選 1 分計時才額外計算桑拿經驗（8/16/20 小時），看的是開始計時當下選的時間
     // 桑拿固定每分鐘給一次經驗，所以直接用總經驗，不除以秒數
@@ -4286,28 +4305,126 @@ function calculateExpResult(silent = false) {
         document.getElementById('exp-per8h').innerText  = Math.round(perMinute * 60 * 8).toLocaleString();
         document.getElementById('exp-per16h').innerText = Math.round(perMinute * 60 * 16).toLocaleString();
         document.getElementById('exp-per20h').innerText = Math.round(perMinute * 60 * 20).toLocaleString();
-    } else {
-        document.getElementById('exp-per8h').innerText  = '—';
-        document.getElementById('exp-per16h').innerText = '—';
-        document.getElementById('exp-per20h').innerText = '—';
     }
+}
 
-    // 有勾楓幣時計算楓幣結果（不需加成換算，直接顯示原始差值，允許 0 或負數）
-    if (captureWithMeso) {
-        const mesoStartStr = document.getElementById('ocr-start-val-meso').value.trim();
-        const mesoEndStr   = document.getElementById('ocr-end-val-meso').value.trim();
-        // 兩欄位都有填值才計算（不限制結束必須大於起始，可能沒變或減少）
-        if (mesoStartStr !== '' && mesoEndStr !== '') {
-            const mesoStart = parseFloat(mesoStartStr) || 0;
-            const mesoEnd   = parseFloat(mesoEndStr)   || 0;
-            const totalMeso = mesoEnd - mesoStart;
-            const mesoPer10 = Math.round(totalMeso / timerSeconds * 600);
-            const mesoPer30 = Math.round(totalMeso / timerSeconds * 1800);
-            document.getElementById('meso-total').innerText  = totalMeso.toLocaleString();
-            document.getElementById('meso-per10').innerText  = mesoPer10.toLocaleString();
-            document.getElementById('meso-per30').innerText  = mesoPer30.toLocaleString();
-        }
+// ==========================================================================
+// 🎯 狩獵測量器：貼上遊戲內建測量器的截圖
+// ==========================================================================
+// 按「貼上測量器截圖」：從剪貼簿拿圖片
+async function pasteMeterFromClipboard() {
+    if (meterBusy) return;
+    const blob = await readClipboardImage('剪貼簿裡沒有圖片！\n請先按 Win + Shift + S 框選遊戲的狩獵測量器。');
+    if (blob) importMeterImage(blob);
+}
+
+// Ctrl+V：只在經驗計算分頁、剪貼簿是圖片時處理，貼文字不受影響
+function onPasteMeterShortcut(e) {
+    if (!document.getElementById('exp-calc').classList.contains('active')) return;
+    const file = [...(e.clipboardData?.files || [])].find(f => f.type.startsWith('image/'));
+    if (!file) return;
+    e.preventDefault();
+    importMeterImage(file);
+}
+
+async function importMeterImage(blob) {
+    if (meterBusy) return;
+    const btn = document.getElementById('btn-paste-meter');
+    const btnText = btn.innerText;
+    meterBusy = true;
+    btn.disabled = true;
+    btn.innerText = '⏳ 辨識中...';
+    showMeterNotice('');
+    // 先清空，辨識失敗時才不會留著上一次的數值
+    setMeterFields({ seconds: null, exp: null, meso: null });
+    clearExpResult();
+    try {
+        const bitmap = await createImageBitmap(blob);
+        const canvas = document.createElement('canvas');
+        canvas.width  = bitmap.width;
+        canvas.height = bitmap.height;
+        canvas.getContext('2d').drawImage(bitmap, 0, 0);
+        // 測量器的字很小，放大兩倍比較容易讀對；整個遊戲畫面的大圖就照原圖送
+        const data = await requestOcr(canvas.height <= 400 ? resizeCanvas(canvas, canvas.height * 2) : canvas);
+        if (typeof data.text !== 'string') throw new Error(data.error || 'no text'); // 服務出錯時沒有 text
+        console.log('狩獵測量器辨識結果：', data.text);
+        const result = parseMeterText(data.text);
+        setMeterFields(result);
+        showMeterNotice(result.notice);
+        calculateMeterResult();
+    } catch (e) {
+        console.error("狩獵測量器辨識失敗：", e);
+        showMeterNotice(`${getOcrErrorReason(e.message)}，請手動輸入時間和經驗。`);
+    } finally {
+        meterBusy = false;
+        btn.disabled = false;
+        btn.innerText = btnText;
     }
+}
+
+// 從測量器的辨識文字取出 { seconds, exp, meso, notice }，沒把握的一律是 null，讓使用者自己填
+// 背景是半透明的，地圖上的文字會混進來，標題也常讀錯，所以只看數字的格式，再用「每分鐘 × 時間」核對
+function parseMeterText(text) {
+    const NUM = '\\d[\\d,]*(?:[億萬]\\s?(?:\\d[\\d,]*)?)*'; // 1億8179萬5519、4393
+    let rest = String(text ?? '').normalize('NFKC')
+        .replace(/(\d\s?)[亿意](?=\s?\d)/g, '$1億').replace(/(\d\s?)万/g, '$1萬').replace(/(\d)\s(?=[億萬])/g, '$1');
+    const toNumber = s => Math.round(parseWanText(s.replace(/\s/g, '')) * 10000);
+
+    const times = [];
+    rest = rest.replace(/(\d{1,3})\s?:\s?(\d{2})\s?:\s?(\d{2})/g, (_, h, m, s) => { times.push(h * 3600 + m * 60 + Number(s)); return ' | '; });
+    // 每分鐘的數值由上到下固定是：怪物、經驗、楓幣
+    const perMin = [];
+    rest = rest.replace(new RegExp(`每分.?\\s?(${NUM})`, 'g'), (_, n) => { perMin.push(toNumber(n)); return ' | '; });
+    const totals = [...new Set((rest.match(new RegExp(NUM, 'g')) || []).map(toNumber))];
+
+    const empty = { seconds: null, exp: null, meso: null };
+    if (perMin.length === 0) return { ...empty, notice: '讀不到「每分鐘」的數值。請先按測量器的「＋」展開再截圖，或手動輸入。' };
+    if (perMin.length !== 3) return { ...empty, notice: '截圖讀不完整。請框選整個測量器再截一次，或手動輸入。' };
+
+    // 每分鐘和時間都捨去了小數，總數一定落在這個範圍；剛好只有一個數字符合才採用
+    const findTotal = (per, seconds) => {
+        const hits = totals.filter(n => n >= per * seconds / 60 && n < (per + 1) * (seconds + 1) / 60);
+        return hits.length === 1 ? hits[0] : null;
+    };
+    const results = [...new Set(times)].filter(s => s > 0).map(seconds => {
+        const [kills, exp, meso] = perMin.map(p => findTotal(p, seconds));
+        return { seconds, exp, meso, score: [kills, exp, meso].filter(n => n !== null).length };
+    }).filter(r => r.score > 0).sort((a, b) => b.score - a.score);
+
+    if (results.length === 0) return { ...empty, notice: '讀到的時間和數值對不起來，請再截一次，或手動輸入。' };
+    const { seconds, exp, meso } = results[0];
+    const missing = [exp === null && '經驗', meso === null && '楓幣'].filter(Boolean);
+    return { seconds, exp, meso, notice: missing.length ? `讀不清楚${missing.join('、')}，請手動輸入。` : '' };
+}
+
+// 「00:29:53」或「29:53」→ 秒數，格式不對回傳 null
+function parseMeterTime(str) {
+    const m = str.normalize('NFKC').trim().match(/^(?:(\d+):)?(\d+):([0-5]?\d)$/);
+    if (!m || (m[1] && Number(m[2]) > 59)) return null;
+    return (Number(m[1]) || 0) * 3600 + Number(m[2]) * 60 + Number(m[3]);
+}
+
+function setMeterFields({ seconds, exp, meso }) {
+    const pad = n => String(n).padStart(2, '0');
+    document.getElementById('meter-time').value = seconds === null ? '' : `${pad(Math.floor(seconds / 3600))}:${pad(Math.floor(seconds % 3600 / 60))}:${pad(seconds % 60)}`;
+    document.getElementById('meter-exp').value  = exp  ?? '';
+    document.getElementById('meter-meso').value = meso ?? '';
+}
+
+// 用測量器的三格計算；時間或經驗不完整時清掉測量器算出的舊結果（不動計時截圖算出的結果）
+function calculateMeterResult() {
+    const seconds = parseMeterTime(document.getElementById('meter-time').value);
+    const exp     = parseFloat(document.getElementById('meter-exp').value);
+    const mesoStr = document.getElementById('meter-meso').value.trim();
+    if (!seconds || !(exp > 0)) { if (lastExpResult?.source === 'meter') clearExpResult(); return; }
+    showExpResult({ source: 'meter', seconds, exp, meso: mesoStr === '' ? null : parseFloat(mesoStr) });
+}
+
+// 按鈕下方的提醒，空字串 = 清除
+function showMeterNotice(msg) {
+    const el = document.getElementById('meter-notice');
+    el.innerText = msg ? `⚠️ ${msg}` : '';
+    el.style.display = msg ? 'block' : 'none';
 }
 
 // ==========================================================================
@@ -4365,16 +4482,14 @@ async function saveExpRecord() {
     // 取得計算結果（基礎值）
     const expPer10El = document.getElementById('exp-per10-base');
     const expPer10Base = expPer10El?.innerText?.replace(/,/g, '');
-    // 如果沒有勾選加成，直接用 exp-per10 的值
+    // 如果沒有加成，直接用 exp-per10 的值
     const expPer10Raw  = document.getElementById('exp-per10')?.innerText?.replace(/,/g, '');
     const expPer10Val  = (expPer10Base && expPer10Base !== '—' && expPer10Base !== '') ? parseInt(expPer10Base) : parseInt(expPer10Raw);
 
-    if (!expPer10Val || isNaN(expPer10Val) || expPer10Val <= 0) { showToast('⚠️ 請先完成計算再儲存！'); return; }
+    if (!lastExpResult || !expPer10Val || isNaN(expPer10Val) || expPer10Val <= 0) { showToast('⚠️ 請先完成計算再儲存！'); return; }
 
-    // 楓幣/10分（有勾才帶值，否則 null）
-    const mesoPer10El  = document.getElementById('meso-per10');
-    const mesoPer10Raw = mesoPer10El?.innerText?.replace(/,/g, '');
-    const mesoPer10Val = (captureWithMeso && mesoPer10Raw && mesoPer10Raw !== '—') ? parseInt(mesoPer10Raw) : null;
+    // 楓幣/10分（有楓幣才帶值，否則 null）
+    const mesoPer10Val = lastExpResult.meso != null ? Math.round(lastExpResult.meso / lastExpResult.seconds * 600) : null;
 
     const record = {
         id:        `${kc}_${Date.now()}_${generateId()}`,  // 唯一 id，加亂數避免同時儲存時撞號
@@ -4383,7 +4498,7 @@ async function saveExpRecord() {
         level:     parseInt(level),
         job,
         map,
-        minutes:   formatTime(timerSeconds), // 實際計時秒數格式（mm:ss）
+        minutes:   formatTime(lastExpResult.seconds), // 實際計時秒數格式（mm:ss）
         expPer10:  expPer10Val,
         mesoPer10: mesoPer10Val,
     };
