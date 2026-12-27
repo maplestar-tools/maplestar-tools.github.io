@@ -123,21 +123,21 @@ try {
     }
     function Kind($type, $by) { @($form.FindAll("Descendants", (New-Object $PC $AE::ControlTypeProperty, $type))) | Sort-Object { $_.Current.BoundingRectangle.$by } }
     function Sizes { $e = Kind ([Windows.Automation.ControlType]::Edit) "X"; ($e | ForEach-Object { $_.GetCurrentPattern([Windows.Automation.ValuePattern]::Pattern).Current.Value }) -join "x" }
-    function Type($i, $text) { $e = @(Kind ([Windows.Automation.ControlType]::Edit) "X"); $e[$i].SetFocus(); Start-Sleep -Milliseconds 300; [Windows.Forms.SendKeys]::SendWait("^a$text{TAB}"); Start-Sleep 1 }
+    function Fill($i, $text) { $e = @(Kind ([Windows.Automation.ControlType]::Edit) "X"); $e[$i].SetFocus(); Start-Sleep -Milliseconds 300; [Windows.Forms.SendKeys]::SendWait("^a$text{TAB}"); Start-Sleep 1 }
     function OpenForm { Press $main "調整遊戲視窗（F7）"; $script:form = Find $AE::RootElement "Children" "調整遊戲視窗" $app.Id }
     [void][W]::ShowWindow($h, 9); Start-Sleep 1; $start = State
     Restart '{"Bosses":[{"Name":"A"}],"Keys":{"window":118,"restore":117},"Game":{"Exe":"powershell.exe","Title":"MapleStory Test","Ratio":"24:9","PlaceTimer":false}}'
     OpenForm; Write-Host "24:9 最大：$(Sizes)"
     $combo = @(Kind ([Windows.Automation.ControlType]::ComboBox) "Y")[1]; $combo.SetFocus(); Start-Sleep -Milliseconds 300; [Windows.Forms.SendKeys]::SendWait("{END}"); Start-Sleep 1
     if ((Sizes) -ne "1920x720") { throw "換成自訂時數字不應該變：$(Sizes)" }
-    Type 1 "750"; Shot "w3-自訂"
+    Fill 1 "750"; Shot "w3-自訂"
     if ((Sizes) -ne "1920x750") { throw "改高度時寬度不應該變：$(Sizes)" }
     Press $form "套用"; $s = State; Write-Host "自訂 1920x750：$s"
     if (!$s.StartsWith("1920x750 最大化=True")) { throw "自訂大小不對" }
-    Type 1 "5000"; Press $form "套用"; if ((State) -ne $s) { throw "超過螢幕不應該套用：$(State)" }
+    Fill 1 "5000"; Press $form "套用"; if ((State) -ne $s) { throw "超過螢幕不應該套用：$(State)" }
     Start-Sleep 2; Restart $null; OpenForm
     if ((Sizes) -ne "1920x750") { throw "重開後沒有顯示上次的大小：$(Sizes)" }
-    Type 0 "1500"; if ((Sizes) -ne "1500x750") { throw "改寬度時高度不應該變：$(Sizes)" }
+    Fill 0 "1500"; if ((Sizes) -ne "1500x750") { throw "改寬度時高度不應該變：$(Sizes)" }
     Press $form "套用"; $s = State; Write-Host "自訂 1500x750：$s"
     if (!$s.StartsWith("1500x750 最大化=False")) { throw "自訂大小不對" }
     [void][W]::ShowWindow($h, 3); Start-Sleep 1
@@ -146,7 +146,7 @@ try {
     if ((State) -ne $s) { throw "快捷鍵沒有用自訂大小：$(State)" }
     # 選回一般比例要恢復連動
     $combo = @(Kind ([Windows.Automation.ControlType]::ComboBox) "Y")[1]; $combo.SetFocus(); Start-Sleep -Milliseconds 300; [Windows.Forms.SendKeys]::SendWait("{HOME}"); Start-Sleep 1
-    Type 0 "1400"; if ((Sizes) -ne "1400x600") { throw "21:9 應該連動：$(Sizes)" }
+    Fill 0 "1400"; if ((Sizes) -ne "1400x600") { throw "21:9 應該連動：$(Sizes)" }
     Write-Host "自訂大小：正常"
 }
 finally { foreach ($p in $app, $game) { if (!$p.HasExited) { Stop-Process -Id $p.Id -Force } } }
