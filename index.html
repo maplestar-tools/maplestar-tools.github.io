@@ -620,8 +620,13 @@
                     <div id="meter-shot" class="meter-shot"></div>
                     <div class="meter-fields">
                         <div class="form-group">
-                            <label for="meter-time">狩獵時間（時:分:秒）</label>
-                            <input type="text" id="meter-time" class="cloud-input" placeholder="00:30:00" autocomplete="off">
+                            <!-- 時、分、秒分開填，不用打冒號；沒填的當成 0 -->
+                            <label for="meter-min">狩獵時間</label>
+                            <div class="meter-time">
+                                <input type="number" id="meter-hour" class="cloud-input" placeholder="0" min="0" aria-label="時"><span>時</span>
+                                <input type="number" id="meter-min" class="cloud-input" placeholder="0" min="0" aria-label="分"><span>分</span>
+                                <input type="number" id="meter-sec" class="cloud-input" placeholder="0" min="0" aria-label="秒"><span>秒</span>
+                            </div>
                         </div>
                         <div class="form-group">
                             <label for="meter-exp">獲得經驗值</label>

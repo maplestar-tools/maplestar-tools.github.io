@@ -391,7 +391,7 @@ function bindEvents() {
     // 狩獵測量器：貼上截圖（按鈕或 Ctrl+V 都可以），改數值時立即重算
     document.getElementById('btn-paste-meter').addEventListener('click', pasteMeterFromClipboard);
     document.addEventListener('paste', onPasteMeterShortcut);
-    ['meter-time','meter-exp','meter-meso'].forEach(id => {
+    ['meter-hour','meter-min','meter-sec','meter-exp','meter-meso'].forEach(id => {
         document.getElementById(id).addEventListener('input', () => { showMeterNotice(''); calculateMeterResult(); });
     });
 
@@ -4400,23 +4400,23 @@ function parseMeterText(text) {
     return { seconds, exp, meso, notice: missing.length ? `讀不清楚${missing.join('、')}，請手動輸入。` : '' };
 }
 
-// 「00:29:53」或「29:53」→ 秒數，格式不對回傳 null
-function parseMeterTime(str) {
-    const m = str.normalize('NFKC').trim().match(/^(?:(\d+):)?(\d+):([0-5]?\d)$/);
-    if (!m || (m[1] && Number(m[2]) > 59)) return null;
-    return (Number(m[1]) || 0) * 3600 + Number(m[2]) * 60 + Number(m[3]);
+// 時、分、秒三格 → 總秒數；沒填的當成 0，分和秒可以超過 59（90 分 = 1 小時 30 分）
+function getMeterSeconds() {
+    const val = id => Math.max(0, parseInt(document.getElementById(id).value) || 0);
+    return val('meter-hour') * 3600 + val('meter-min') * 60 + val('meter-sec');
 }
 
 function setMeterFields({ seconds, exp, meso }) {
-    const pad = n => String(n).padStart(2, '0');
-    document.getElementById('meter-time').value = seconds === null ? '' : `${pad(Math.floor(seconds / 3600))}:${pad(Math.floor(seconds % 3600 / 60))}:${pad(seconds % 60)}`;
+    // 時間沒讀到時三格都留空
+    const time = seconds === null ? ['', '', ''] : [Math.floor(seconds / 3600), Math.floor(seconds % 3600 / 60), seconds % 60];
+    ['meter-hour','meter-min','meter-sec'].forEach((id, i) => { document.getElementById(id).value = time[i]; });
     document.getElementById('meter-exp').value  = exp  ?? '';
     document.getElementById('meter-meso').value = meso ?? '';
 }
 
 // 用測量器的三格計算；時間或經驗不完整時清掉測量器算出的舊結果（不動計時截圖算出的結果）
 function calculateMeterResult() {
-    const seconds = parseMeterTime(document.getElementById('meter-time').value);
+    const seconds = getMeterSeconds();
     const exp     = parseFloat(document.getElementById('meter-exp').value);
     const mesoStr = document.getElementById('meter-meso').value.trim();
     if (!seconds || !(exp > 0)) { if (lastExpResult?.source === 'meter') clearExpResult(); return; }
