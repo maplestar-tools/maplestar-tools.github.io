@@ -74,6 +74,8 @@ internal sealed class App : ApplicationContext
             {
                 case "timer": ToggleTimer(); break;
                 case "ruler": ToggleRuler(); break;
+                case "window": if (!GameWindow.ApplyLast(this)) Voice.Shot(false); break;
+                case "restore": if (!GameWindow.Undo().Ok) Voice.Shot(false); break;
                 case "reset": _timer?.ResetAll(); break;
                 default:
                     // 截圖要靠主視窗的網頁，只開計時的時候不能用

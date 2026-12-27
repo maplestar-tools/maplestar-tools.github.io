@@ -14,7 +14,7 @@ internal sealed class MainForm : Form
     private readonly WebView2 _web = new() { Dock = DockStyle.Fill, DefaultBackgroundColor = Color.FromArgb(18, 18, 18) };
     private readonly Label _msg = new() { Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleCenter, Text = "載入中…" };
     private bool _ready;
-    private readonly Button _timerBtn, _rulerBtn; // 有設快捷鍵時，按鈕上會顯示是哪個鍵
+    private readonly Button _timerBtn, _rulerBtn, _windowBtn; // 有設快捷鍵時，按鈕上會顯示是哪個鍵
     private readonly ToolTip _tip = new();
     private CaptureForm? _capture;
     private bool _shooting; // 正在直接截圖，避免連按
@@ -32,9 +32,9 @@ internal sealed class MainForm : Form
         Theme.Apply(this, "楓星工具箱", new Size(1180, 820));
         MinimumSize = new Size(480, 400);
         var bar = Theme.Flow(); bar.Dock = DockStyle.Top; bar.Padding = new Padding(6, 4, 6, 4); bar.BackColor = Theme.Panel;
-        _timerBtn = Theme.Button("打王計時", app.ToggleTimer, true); _rulerBtn = Theme.Button("血條刻度", app.ToggleRuler);
+        _timerBtn = Theme.Button("打王計時", app.ToggleTimer, true); _rulerBtn = Theme.Button("血條刻度", app.ToggleRuler); _windowBtn = Theme.Button("調整遊戲視窗", app.ShowGameWindow);
         bar.Controls.AddRange([
-            _timerBtn, _rulerBtn, Theme.Button("調整遊戲視窗", app.ShowGameWindow),
+            _timerBtn, _rulerBtn, _windowBtn,
             Theme.Button("設定", () => app.ShowSettings()), Theme.Button("重新整理", Reload)]);
         _web.Visible = false;
         _upBar.Dock = DockStyle.Top; _upBar.Padding = new Padding(8, 3, 6, 3); _upBar.BackColor = Color.FromArgb(58, 48, 34); _upBar.Visible = false;
@@ -48,10 +48,10 @@ internal sealed class MainForm : Form
     /// <summary>把設定好的快捷鍵顯示在按鈕上（上面一排和網頁的「截遊戲畫面」）</summary>
     public void ShowKeys()
     {
-        foreach (var (b, text, id) in new[] { (_timerBtn, "打王計時", "timer"), (_rulerBtn, "血條刻度", "ruler") })
+        foreach (var (b, text, id) in new[] { (_timerBtn, "打王計時", "timer"), (_rulerBtn, "血條刻度", "ruler"), (_windowBtn, "調整遊戲視窗", "window") })
         {
             b.Text = _app.WithKey(text, id);
-            _tip.SetToolTip(b, _app.KeyText(id) == "" ? "可以到「設定」→「其他快捷鍵」選按鍵，在遊戲裡直接開關" : "在遊戲裡按快捷鍵也能開關");
+            _tip.SetToolTip(b, _app.KeyText(id) == "" ? "可以到「設定」→「其他快捷鍵」選按鍵，在遊戲裡直接用" : id == "window" ? "在遊戲裡按快捷鍵會套用上次的設定" + (_app.KeyText("restore") is { Length: > 0 } r ? $"，按 {r} 還原" : "") : "在遊戲裡按快捷鍵也能開關");
         }
         Post(new { type = "keys", meter = _app.KeyText("meter"), sale = _app.KeyText("sale") });
     }

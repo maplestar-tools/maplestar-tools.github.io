@@ -150,6 +150,7 @@ mt.ImportFrom(AppConfig.Parse("""{"Bosses":[{"Name":"B"}]}""")); Eq("匯入沒�
 mt.ImportFrom(AppConfig.Parse("""{"Bosses":[{"Name":"B"}],"Keys":{"ruler":119}}""")); Eq("匯入的功能優先", (mt.KeyOf("ruler"), mt.KeyOf("timer")), (119, 0));
 mt.ImportFrom(AppConfig.Parse("""{"Bosses":[{"Name":"B","Skills":[{"Name":"y","Key":120}]}]}""")); Eq("匯入的技能用了同一個鍵就清掉", (mt.KeyOf("meter"), mt.KeyOf("ruler")), (0, 119));
 mt.AssignAction("ruler", 0); Eq("可以清除", mt.KeyOf("ruler"), 0);
+Eq("遊戲視窗大小不合理就用最大", AppConfig.Parse("""{"Game":{"Applied":true,"Width":1920,"Height":5}}""").Game is { Applied: true, Width: 0, Height: 0 }, true);
 Eq("壞的內容會去掉", AppConfig.Parse("""{"Keys":{"meter":999,"sale":50,"reset":50,"??":60}}""").Keys.Count, 1); Eq("Keys 是 null 也讀得進來", AppConfig.Parse("""{"Keys":null}""").Keys.Count, 0);
 
 // ----- 更新 -----

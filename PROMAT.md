@@ -61,6 +61,7 @@
 - 所有設定都在「設定」視窗用分頁分開；關掉主視窗就全部結束
 - 血條刻度的標記每隻王各記一組（`Boss.Marks`）：有開打王計時就用目前的王，沒開用預設那組（`Ruler.Marks`，舊版的標記就是這組）；位置、長度、高度和顏色所有王共用
 - 調整遊戲視窗：遊戲畫面和螢幕一樣寬時（`PlaceFullWidth`），先最大化再改高度，和 Windows + ↑ 一樣由 Windows 裁掉超出螢幕的邊框。寬度不能為了邊框少幾個像素，否則遊戲會把畫面縮小約 0.15% 而變模糊；用一般視窗放滿寬度，邊框會跑到隔壁的螢幕。已經最大化時直接改高度，不要先還原再最大化：遊戲會跳，而且來不及反應時會變成一般視窗（右上角圖示不同）。最大高度用外框（`win`）算，套用前是不是最大化結果才會一樣。實際流程用 `desktop/tests/window-flow.ps1` 在 Windows 上測
+- 套用和還原的動作在 `Ui/GameWindow.cs`，視窗和快捷鍵（`ApplyLast`、`Undo`）共用
 - 通用技能（舊名「角色技能」，程式裡是 `Player`）：每隻王都顯示。計時右上角的「通用」和設定的「顯示通用技能」是同一個設定（`ShowPlayer`）；標題列加按鈕時要一起檢查最小寬度（`CardLayout.TimerMin`）。流程用 `desktop/tests/timer-flow.ps1` 在 Windows 上測
 - 技能以外的快捷鍵（截圖、開關計時和刻度、全部重置）：清單在 `AppConfig.Actions`，按鍵存在 `Keys`，由 `App.PollKeys` 觸發；要加新的就加一筆，再到 `PollKeys` 加動作
 - 打王計時的圓環：弧線短到 0.002～0.05 度時 Windows 會丟例外，角度一律用 `TimerCard.Sweep`（`desktop/tests/ring-flow.ps1` 在 Windows 上測）

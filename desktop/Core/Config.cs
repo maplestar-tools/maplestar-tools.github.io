@@ -47,6 +47,9 @@ public class GameWindowConfig
     public string Ratio { get; set; } = "21:9";
     public string Position { get; set; } = "top"; // top / center / bottom
     public bool PlaceTimer { get; set; } = true;  // 套用後把計時放到遊戲下方
+    public bool Applied { get; set; }             // 套用過才能用快捷鍵
+    public int Width { get; set; }                // 自己填的畫面大小；0 = 用螢幕放得下的最大
+    public int Height { get; set; }
     public double[]? SaleBox { get; set; }        // 販售截圖上次框的範圍（左、上、寬、高，0～1）
     public double SaleAspect { get; set; }        // 框選當時遊戲畫面的寬高比，變了就要重新確認
     public double[]? MeterBox { get; set; }       // 狩獵測量器截圖上次框的範圍，和販售截圖分開記
@@ -144,6 +147,8 @@ public class AppConfig
         ("sale", "截販售畫面", "團隊分紅；要先在網頁選好王"),
         ("timer", "開關打王計時", "關掉時，正在跑的倒數會清掉"),
         ("ruler", "開關血條刻度", ""),
+        ("window", "套用遊戲視窗", "用上次的比例、大小和位置；要先在「調整遊戲視窗」套用過一次"),
+        ("restore", "還原遊戲視窗", "變回套用前的樣子"),
         ("reset", "全部重置倒數", "和打王計時右上角的「重置」一樣"),
     ];
 
@@ -215,6 +220,7 @@ public class AppConfig
         Ruler.Marks = CleanMarks(Ruler.Marks);
         Ruler.Color ??= "#FFD21F"; Ruler.LineColor ??= "#FFFFFF";
         Game.Exe ??= ""; Game.Title ??= ""; Game.Ratio ??= "21:9"; Game.Position ??= "top";
+        if (Game.Width is < 320 or > 10000 || Game.Height is < 200 or > 6000) Game.Width = Game.Height = 0;
         if (!Crop.Valid(Game.SaleBox)) Game.SaleBox = null;
         if (!Crop.Valid(Game.MeterBox)) Game.MeterBox = null;
         // 和技能或前面的功能重複時（例如匯入別人的設定）清掉

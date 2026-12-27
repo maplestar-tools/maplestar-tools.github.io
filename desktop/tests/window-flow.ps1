@@ -11,6 +11,7 @@ public static class W {
   [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out R r);
   [DllImport("user32.dll")] public static extern bool GetClientRect(IntPtr h, out R r);
   [DllImport("user32.dll")] public static extern bool IsZoomed(IntPtr h);
+  [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
   [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h, int cmd);
 }
 '@
@@ -87,5 +88,30 @@ try {
         if ($ratio -eq "32:9" -and $got[1] -notlike "*最大化=True*") { throw "32:9 應該是最大化狀態" }
         if ($got[0] -ne $got[1]) { throw "$ratio 套用前是不是最大化，結果不一樣" }
     }
+
+    # 快捷鍵（F7）：沒套用過不動；套用過就用上次的設定，重複按不變；F6 還原，而且不離開遊戲
+    foreach ($case in @(@("false", 0, 0), @("true", 0, 0), @("true", 1000, 500))) {
+        if (!$app.HasExited) { Stop-Process -Id $app.Id -Force; $app.WaitForExit() }
+        $applied, $cw, $ch = $case
+        Set-Content "$dir\config.json" ('{"Bosses":[{"Name":"A"}],"Keys":{"window":118,"restore":117},"Game":{"Exe":"powershell.exe","Title":"MapleStory Test","Ratio":"32:9","PlaceTimer":false,"Applied":' + $applied + ',"Width":' + $cw + ',"Height":' + $ch + '}}')
+        [void][W]::ShowWindow($h, 9); Start-Sleep 1
+        $app = Start-Process $Exe -PassThru; $main = $null
+        for ($i = 0; $i -lt 30 -and !$main; $i++) { Start-Sleep 1; $app.Refresh(); if ($app.MainWindowHandle -ne 0) { $main = $AE::FromHandle($app.MainWindowHandle) } }
+        [void](Find $main "Descendants" "調整遊戲視窗（F7）" $app.Id)
+        [void](New-Object -ComObject WScript.Shell).AppActivate("MapleStory Test"); Start-Sleep 1
+        if ([W]::GetForegroundWindow() -ne $h) { throw "測試沒有切到假遊戲" }
+        $start = State; [Windows.Forms.SendKeys]::SendWait("{F7}"); Start-Sleep 3; $s = State
+        Write-Host "快捷鍵 套用過=$applied 大小=${cw}x${ch}：$start → $s"
+        if ($applied -eq "false") { if ($s -ne $start) { throw "沒套用過不應該動" }; continue }
+        $goal = if ($cw) { "${cw}x${ch} 最大化=False" } else { $want }
+        if (!$s.StartsWith($goal)) { throw "快捷鍵套用的大小不對，應該是 $goal" }
+        if ([W]::GetForegroundWindow() -ne $h) { throw "套用後離開了遊戲" }
+        [Windows.Forms.SendKeys]::SendWait("{F7}"); Start-Sleep 3; $u = State
+        if ($u -ne $s) { throw "重複按套用結果不同：$u" }
+        [Windows.Forms.SendKeys]::SendWait("{F6}"); Start-Sleep 3; $u = State
+        if ($u -ne $start) { throw "沒有還原：$u" }
+        if ([W]::GetForegroundWindow() -ne $h) { throw "還原後離開了遊戲" }
+    }
+    Write-Host "視窗快捷鍵：正常"
 }
 finally { foreach ($p in $app, $game) { if (!$p.HasExited) { Stop-Process -Id $p.Id -Force } } }
