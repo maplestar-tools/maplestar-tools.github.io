@@ -126,6 +126,10 @@ Eq("只點一下不算", Crop.FromDrag(100, 100, 105, 300, 1000, 800) == null, t
 Eq("等比例放大可以直接截", Crop.SameShape(1000 / 800.0, 2001, 1600), true); Eq("比例變了要重新確認", Crop.SameShape(16 / 9.0, 2100, 900), false); Eq("沒記過比例要確認", Crop.SameShape(0, 1000, 800), false);
 Eq("設定檔的框超出範圍不用", AppConfig.Parse("""{"Game":{"SaleBox":[0.5,0,0.9,1]}}""").Game.SaleBox == null, true);
 Eq("設定檔的框會留著", AppConfig.Parse(new AppConfig { Game = new() { SaleBox = box } }.ToJson()).Game.SaleBox?[2], 0.2);
+var shot = new GameWindowConfig(); shot.SetShotBox(false, [0, 0, 1, 1], 2); shot.SetShotBox(true, box, 1.5);
+shot = AppConfig.Parse(new AppConfig { Game = shot }.ToJson()).Game;
+Eq("測量器和販售的框分開記", (shot.ShotBox(false).Box?[2], shot.ShotBox(false).Aspect, shot.ShotBox(true).Box?[2], shot.ShotBox(true).Aspect), (1, 2, 0.2, 1.5));
+Eq("測量器的框超出範圍不用", AppConfig.Parse("""{"Game":{"MeterBox":[0.5,0,0.9,1]}}""").Game.MeterBox == null, true);
 
 // ----- 快捷鍵只在遊戲裡觸發 -----
 var hk = AppConfig.CreateDefault();

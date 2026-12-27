@@ -4,10 +4,11 @@ using MapleToolbox.Core;
 
 namespace MapleToolbox.Ui;
 
-/// <summary>截遊戲畫面：框住販售畫面後交給網頁辨識，只會送出框起來的部分</summary>
+/// <summary>截遊戲畫面：框住販售畫面或狩獵測量器後交給網頁辨識，只會送出框起來的部分</summary>
 internal sealed class CaptureForm : Form
 {
     private readonly App _app;
+    public readonly bool Meter; // true = 狩獵測量器，false = 販售畫面
     private readonly Action<byte[]> _send;
     private readonly ComboBox _win = Theme.Combo();
     private readonly Label _msg = Theme.Label("");
@@ -20,12 +21,12 @@ internal sealed class CaptureForm : Form
 
     private sealed class Canvas : Panel { public Canvas() { DoubleBuffered = ResizeRedraw = true; } }
 
-    public CaptureForm(App app, Action<byte[]> send)
+    public CaptureForm(App app, bool meter, Action<byte[]> send)
     {
-        _app = app; _send = send;
-        Theme.Apply(this, "截遊戲畫面", new Size(1000, 680));
+        _app = app; Meter = meter; _send = send;
+        Theme.Apply(this, meter ? "截狩獵測量器" : "截遊戲畫面", new Size(1000, 680));
         MinimumSize = new Size(520, 360); MinimizeBox = false; ShowInTaskbar = false; StartPosition = FormStartPosition.CenterParent;
-        _box = Crop.Valid(app.Config.Game.SaleBox) ? app.Config.Game.SaleBox : null;
+        _box = app.Config.Game.ShotBox(meter).Box is { } old && Crop.Valid(old) ? old : null;
 
         var bar = Theme.Flow(); bar.Dock = DockStyle.Top; bar.Padding = new Padding(8, 4, 8, 4); bar.BackColor = Theme.Panel;
         _win.Width = 300;
@@ -80,7 +81,7 @@ internal sealed class CaptureForm : Form
                 var bmp = await Grab(t.Handle, this);
                 if (IsDisposed) { bmp?.Dispose(); return; }
                 _img = bmp;
-                if (bmp == null) error = "截不到遊戲畫面。請改用 Win + Shift + S 框選，再按「貼上販售截圖」。";
+                if (bmp == null) error = $"截不到遊戲畫面。請改用 Win + Shift + S 框選，再按「{(Meter ? "貼上測量器截圖" : "貼上販售截圖")}」。";
             }
         }
         catch (Exception ex) { error = "截圖失敗：" + ex.Message; }
@@ -112,17 +113,18 @@ internal sealed class CaptureForm : Form
     }
 
     /// <summary>框過一次之後直接截，不開視窗；需要使用者處理時（找不到遊戲、縮到最小、比例變了、截不到）回傳 null</summary>
-    public static async Task<byte[]?> Direct(GameWindowConfig g, Form back)
+    public static async Task<byte[]?> Direct(GameWindowConfig g, bool meter, Form back)
     {
-        if (!Crop.Valid(g.SaleBox)) return null;
+        var (box, aspect) = g.ShotBox(meter);
+        if (!Crop.Valid(box)) return null;
         try
         {
             // 要是上次框的那個程式才直接截，避免截到別的視窗
             if (Native.FindGame(Native.ListWindows(), g) is not { } t || t.Exe != g.Exe || (t.Exe == "" && t.Title != g.Title) || Native.IsMinimized(t.Handle)) return null;
             var c = Native.Geometry(t.Handle).Client;
-            if (!Crop.SameShape(g.SaleAspect, c.W, c.H)) return null;
+            if (!Crop.SameShape(aspect, c.W, c.H)) return null;
             using var img = await Grab(t.Handle, back);
-            return img == null ? null : Cut(img, g.SaleBox!);
+            return img == null ? null : Cut(img, box!);
         }
         catch (Exception) { return null; } // 改開框選視窗，由那邊顯示原因
     }
@@ -150,7 +152,7 @@ internal sealed class CaptureForm : Form
     private void ShowState(string? text = null)
     {
         _ok.Enabled = !_busy && _img != null && _box != null; _again.Enabled = !_busy;
-        _msg.Text = text ?? (_box == null ? "用滑鼠框住販售畫面，要包含物品名稱、銷售完畢和價格。" : "範圍正確就按「辨識」（Enter）；不對的話直接重新框選。範圍會記住，之後不會再跳出這個視窗。");
+        _msg.Text = text ?? (_box == null ? (Meter ? "先按測量器的「＋」展開，再用滑鼠框住整個測量器。" : "用滑鼠框住販售畫面，要包含物品名稱、銷售完畢和價格。") : "範圍正確就按「辨識」（Enter）；不對的話直接重新框選。範圍會記住，之後不會再跳出這個視窗。");
         _view.Invalidate();
     }
 
@@ -183,7 +185,8 @@ internal sealed class CaptureForm : Form
         if (_busy || _img == null || _box == null || Target is not { } t) return;
         if (Cut(_img, _box) is not { } png) return;
         var g = _app.Config.Game;
-        (g.Exe, g.Title, g.SaleBox, g.SaleAspect) = (t.Exe, t.Title, _box, (double)_img.Width / _img.Height);
+        (g.Exe, g.Title) = (t.Exe, t.Title);
+        g.SetShotBox(Meter, _box, (double)_img.Width / _img.Height);
         _app.SaveSoon();
         Close();
         _send(png);

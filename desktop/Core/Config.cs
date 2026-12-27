@@ -49,6 +49,16 @@ public class GameWindowConfig
     public bool PlaceTimer { get; set; } = true;  // 套用後把計時放到遊戲下方
     public double[]? SaleBox { get; set; }        // 販售截圖上次框的範圍（左、上、寬、高，0～1）
     public double SaleAspect { get; set; }        // 框選當時遊戲畫面的寬高比，變了就要重新確認
+    public double[]? MeterBox { get; set; }       // 狩獵測量器截圖上次框的範圍，和販售截圖分開記
+    public double MeterAspect { get; set; }
+
+    /// <summary>上次框的範圍和當時的寬高比。meter = 狩獵測量器，否則是販售畫面</summary>
+    public (double[]? Box, double Aspect) ShotBox(bool meter) => meter ? (MeterBox, MeterAspect) : (SaleBox, SaleAspect);
+
+    public void SetShotBox(bool meter, double[] box, double aspect)
+    {
+        if (meter) (MeterBox, MeterAspect) = (box, aspect); else (SaleBox, SaleAspect) = (box, aspect);
+    }
 }
 
 public class AppConfig
@@ -173,6 +183,7 @@ public class AppConfig
         Ruler.Color ??= "#FFD21F"; Ruler.LineColor ??= "#FFFFFF";
         Game.Exe ??= ""; Game.Title ??= ""; Game.Ratio ??= "21:9"; Game.Position ??= "top";
         if (!Crop.Valid(Game.SaleBox)) Game.SaleBox = null;
+        if (!Crop.Valid(Game.MeterBox)) Game.MeterBox = null;
     }
 
     private static List<int> CleanMarks(List<int>? marks) => (marks ?? []).Where(m => m is >= 0 and <= 40).Distinct().ToList();

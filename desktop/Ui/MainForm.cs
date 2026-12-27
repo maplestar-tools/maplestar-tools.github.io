@@ -91,13 +91,13 @@ internal sealed class MainForm : Form
                 _web.Visible = a.IsSuccess;
                 _msg.Text = "網站連不上，請確認網路後按「重新整理」。\n打王計時、血條刻度和調整遊戲視窗不用網路，可以照常使用。";
             };
-            // 團隊分紅的「截遊戲畫面」按鈕
+            // 團隊分紅和經驗計算的「截遊戲畫面」按鈕
             using (var js = new StreamReader(typeof(MainForm).Assembly.GetManifestResourceStream("site.js")!)) await core.AddScriptToExecuteOnDocumentCreatedAsync(await js.ReadToEndAsync());
             core.WebMessageReceived += (_, a) =>
             {
                 if (!IsSite(a.Source)) return;
                 string msg; try { msg = a.TryGetWebMessageAsString(); } catch (ArgumentException) { return; }
-                if (msg is "capture-sale" or "capture-sale-pick") BeginInvoke(() => _ = CaptureSale(msg == "capture-sale-pick")); // 等網頁的事件處理完再開視窗
+                if (msg is "capture-sale" or "capture-sale-pick" or "capture-meter" or "capture-meter-pick") BeginInvoke(() => _ = CaptureGame(msg.StartsWith("capture-meter"), msg.EndsWith("-pick"))); // 等網頁的事件處理完再開視窗
             };
             _ready = true;
             core.Navigate(SiteUrl);
@@ -112,27 +112,31 @@ internal sealed class MainForm : Form
         catch (Exception ex) { _msg.Text = "網站無法顯示：" + ex.Message + "\n打王計時等其他功能可以照常使用。"; }
     }
 
-    /// <summary>截販售畫面交給網頁。框過一次就直接截；pick = 使用者要重新框選</summary>
-    private async Task CaptureSale(bool pick)
+    /// <summary>截販售畫面（meter = 狩獵測量器）交給網頁。框過一次就直接截；pick = 使用者要重新框選</summary>
+    private async Task CaptureGame(bool meter, bool pick)
     {
-        if (_capture is { IsDisposed: false }) { _capture.Activate(); return; }
         if (_shooting) return;
+        if (_capture is { IsDisposed: false })
+        {
+            if (_capture.Meter == meter) { _capture.Activate(); return; }
+            _capture.Close(); // 正在框另一種，換成現在要的
+        }
         if (!pick)
         {
             _shooting = true;
             byte[]? png;
-            try { png = await CaptureForm.Direct(_app.Config.Game, this); } finally { _shooting = false; }
+            try { png = await CaptureForm.Direct(_app.Config.Game, meter, this); } finally { _shooting = false; }
             if (IsDisposed) return;
-            if (png != null) { SendImage(png); return; }
+            if (png != null) { SendImage(meter, png); return; }
         }
-        _capture = new CaptureForm(_app, png => { SendImage(png); if (!IsDisposed) Activate(); });
+        _capture = new CaptureForm(_app, meter, png => { SendImage(meter, png); if (!IsDisposed) Activate(); });
         _capture.Show(this);
     }
 
-    private void SendImage(byte[] png)
+    private void SendImage(bool meter, byte[] png)
     {
         if (IsDisposed || !IsSite(_web.CoreWebView2.Source)) return;
-        _web.CoreWebView2.PostWebMessageAsJson(JsonSerializer.Serialize(new { type = "sale-image", png = Convert.ToBase64String(png) }));
+        _web.CoreWebView2.PostWebMessageAsJson(JsonSerializer.Serialize(new { type = meter ? "meter-image" : "sale-image", png = Convert.ToBase64String(png) }));
     }
 
     private void Reload()

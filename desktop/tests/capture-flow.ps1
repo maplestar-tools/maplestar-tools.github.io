@@ -91,6 +91,32 @@ document.getElementById('btn-tab-money').click(); const b = document.getElementB
     [Windows.Forms.SendKeys]::SendWait("{ENTER}"); Start-Sleep 2
     if ((Js "window.__got || ''") -ne "400,300,0,0,255,255") { throw "重新框選後沒有收到圖" }
     Write-Host "重新框選：正常"
+
+    # 狩獵測量器：範圍和販售分開記，沒框過要先開框選視窗；從別的分頁送來時要切到經驗計算
+    if (!(Js "!!document.getElementById('btn-capture-meter') && !!document.getElementById('btn-capture-meter-pick')")) { throw "經驗計算沒有「截遊戲畫面」按鈕" }
+    Js "window.__got = ''; document.getElementById('btn-capture-meter').click(); 0" | Out-Null
+    Start-Sleep 4; Shot "6-測量器框選"
+    if (Js "window.__got || ''") { throw "測量器還沒框過，不應該直接送出" }
+    # 用滑鼠框一塊，按 Enter 送出
+    Add-Type -Namespace T -Name U -MemberDefinition '[DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow(); [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, int[] r); [DllImport("user32.dll")] public static extern void mouse_event(uint f, int x, int y, uint d, IntPtr e);'
+    $r = New-Object int[] 4; [void][T.U]::GetWindowRect([T.U]::GetForegroundWindow(), $r)
+    $cx = [int](($r[0] + $r[2]) / 2); $cy = [int](($r[1] + $r[3]) / 2)
+    [Windows.Forms.Cursor]::Position = "$($cx + 40),$($cy - 60)"; Start-Sleep -Milliseconds 300; [T.U]::mouse_event(2, 0, 0, 0, [IntPtr]::Zero); Start-Sleep -Milliseconds 300
+    [Windows.Forms.Cursor]::Position = "$($cx + 200),$($cy + 60)"; Start-Sleep -Milliseconds 300; [T.U]::mouse_event(4, 0, 0, 0, [IntPtr]::Zero); Start-Sleep 1
+    Shot "7-測量器框好"
+    [Windows.Forms.SendKeys]::SendWait("{ENTER}"); Start-Sleep 3; Shot "8-測量器送出後"
+    $first = Js "window.__got || ''"
+    Write-Host "測量器收到：$first（應該是藍色）"
+    if ($first -notlike "*,0,0,255,255") { throw "測量器截圖不正確" }
+    if (!(Js "document.getElementById('exp-calc').classList.contains('active')")) { throw "沒有切到經驗計算" }
+    Js "window.__got = ''; document.getElementById('btn-capture-meter').click(); 0" | Out-Null
+    Start-Sleep 3
+    if ((Js "window.__got || ''") -ne $first) { throw "測量器第二次沒有直接辨識" }
+    # 販售的範圍不能被測量器改掉
+    Js "window.__got = ''; document.getElementById('btn-capture-drops').disabled = false; document.getElementById('btn-capture-drops').click(); 0" | Out-Null
+    Start-Sleep 3
+    if ((Js "window.__got || ''") -ne "400,300,0,0,255,255") { throw "販售的範圍被改掉了" }
+    Write-Host "測量器：正常"
 }
 finally {
     Shot "9-結束"
