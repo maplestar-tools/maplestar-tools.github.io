@@ -78,6 +78,7 @@ public class AppConfig
 
     public bool HotkeysOn { get; set; } = true;
     public bool HotkeysGameOnly { get; set; } = true; // 只有遊戲在最上層時才觸發（要先選過遊戲視窗）
+    public int MeterKey { get; set; }                 // 截狩獵測量器的快捷鍵（0 = 沒有），沒開打王計時也能用
     public bool VoiceOn { get; set; }             // 預設關閉，要用的人自己開
     public int VoiceLead { get; set; } = 5;
     public string VoiceId { get; set; } = "";
@@ -133,6 +134,17 @@ public class AppConfig
             : Player.Concat(Bosses.FirstOrDefault(b => b.Skills.Contains(skill))?.Skills ?? []);
         var cleared = scope.Where(s => s != skill && s.Key == key).ToList();
         cleared.ForEach(s => s.Key = 0);
+        if (MeterKey == key) MeterKey = 0;
+        return cleared;
+    }
+
+    /// <summary>設定截測量器的快捷鍵；不管現在是哪隻王都能按，所以和所有技能都不能重複。回傳被清掉的技能</summary>
+    public List<Skill> AssignMeterKey(int key)
+    {
+        MeterKey = key;
+        if (key == 0) return [];
+        var cleared = Player.Concat(Bosses.SelectMany(b => b.Skills)).Where(s => s.Key == key).ToList();
+        cleared.ForEach(s => s.Key = 0);
         return cleared;
     }
 
@@ -184,6 +196,8 @@ public class AppConfig
         Game.Exe ??= ""; Game.Title ??= ""; Game.Ratio ??= "21:9"; Game.Position ??= "top";
         if (!Crop.Valid(Game.SaleBox)) Game.SaleBox = null;
         if (!Crop.Valid(Game.MeterBox)) Game.MeterBox = null;
+        // 和技能重複時（例如匯入別人的設定）以技能為準
+        if (MeterKey is < 0 or > 255 || Player.Concat(Bosses.SelectMany(b => b.Skills)).Any(s => s.Key == MeterKey)) MeterKey = 0;
     }
 
     private static List<int> CleanMarks(List<int>? marks) => (marks ?? []).Where(m => m is >= 0 and <= 40).Distinct().ToList();
@@ -211,6 +225,7 @@ public class AppConfig
         Zoom = other.Zoom; BgAlpha = other.BgAlpha; CardAlpha = other.CardAlpha;
         HotkeysOn = other.HotkeysOn; HotkeysGameOnly = other.HotkeysGameOnly; VoiceOn = other.VoiceOn; VoiceLead = other.VoiceLead; VoiceRate = other.VoiceRate;
         Ruler.Height = other.Ruler.Height; Ruler.BaseAlpha = other.Ruler.BaseAlpha; Ruler.Color = other.Ruler.Color; Ruler.LineColor = other.Ruler.LineColor; Ruler.Marks = other.Ruler.Marks;
+        if (other.MeterKey != 0) MeterKey = other.MeterKey; // 檔案裡沒設定時保留自己的
         Normalize();
     }
 }

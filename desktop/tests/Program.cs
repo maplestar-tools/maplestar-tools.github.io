@@ -138,6 +138,15 @@ hk.Game.Exe = "Game.exe"; Eq("別的程式會擋", hk.HotkeyAllowed("Discord.exe
 hk.HotkeysGameOnly = false; Eq("關掉就不擋", hk.HotkeyAllowed("Discord.exe"), true);
 Eq("舊版設定檔讀得進來", AppConfig.Parse("""{"Bosses":[{"Name":"A","Skills":[{"Name":"x","KeyRestart":true}]}]}""").Ruler.LineColor, "#FFFFFF");
 
+// ----- 截測量器的快捷鍵 -----
+var mt = AppConfig.Parse("""{"Player":[{"Name":"P","Key":112}],"Bosses":[{"Name":"A","Skills":[{"Name":"x","Key":113}]}]}""");
+Eq("預設沒有截圖快捷鍵", mt.MeterKey, 0);
+Eq("和技能重複時清掉技能的", string.Join(",", mt.AssignMeterKey(113).Select(s => s.Name)) + mt.Bosses[0].Skills[0].Key + mt.MeterKey, "x0113");
+mt.AssignKey(mt.Player[0], 113); Eq("技能用了同一個鍵就讓給技能", (mt.Player[0].Key, mt.MeterKey), (113, 0));
+mt.AssignMeterKey(120); Eq("存檔再讀回還在", AppConfig.Parse(mt.ToJson()).MeterKey, 120);
+mt.ImportFrom(AppConfig.Parse("""{"Bosses":[{"Name":"B"}]}""")); Eq("匯入沒設定的檔案保留自己的", mt.MeterKey, 120);
+mt.ImportFrom(AppConfig.Parse("""{"Bosses":[{"Name":"B","Skills":[{"Name":"y","Key":120}]}]}""")); Eq("匯入的技能用了同一個鍵就清掉", mt.MeterKey, 0);
+
 // ----- 更新 -----
 string Rel(string tag, string url, string digest, string body = "修正語音\\r\\n第二行") =>
     $$"""{"tag_name":"{{tag}}","body":"{{body}}","assets":[{"name":"x.zip"},{"name":"MapleToolbox.exe","size":3,"digest":{{digest}},"browser_download_url":"{{url}}"}]}""";

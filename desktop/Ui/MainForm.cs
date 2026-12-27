@@ -16,6 +16,10 @@ internal sealed class MainForm : Form
     private bool _ready;
     private CaptureForm? _capture;
     private bool _shooting; // 正在直接截圖，避免連按
+    // 截測量器的快捷鍵
+    private readonly System.Windows.Forms.Timer _keys = new() { Interval = 30 };
+    private bool _keyDown;
+    private int _waiting, _shotId; // 按快捷鍵後在等哪一次的結果，0 = 沒有在等
     // 更新提示列：平常不顯示
     private readonly FlowLayoutPanel _upBar = Theme.Flow();
     private readonly Label _upText = Theme.Label("");
@@ -34,6 +38,8 @@ internal sealed class MainForm : Form
         _upBar.Dock = DockStyle.Top; _upBar.Padding = new Padding(8, 3, 6, 3); _upBar.BackColor = Color.FromArgb(58, 48, 34); _upBar.Visible = false;
         _upText.UseMnemonic = false; _upText.ForeColor = Theme.Accent;
         Controls.Add(_web); Controls.Add(_msg); Controls.Add(_upBar); Controls.Add(bar);
+        _keys.Tick += (_, _) => PollMeterKey(); _keys.Start();
+        FormClosed += (_, _) => _keys.Dispose();
         app.Updater.Changed += ShowUpdate;
         FormClosed += (_, _) => app.Updater.Changed -= ShowUpdate;
         ShowUpdate();
@@ -98,6 +104,7 @@ internal sealed class MainForm : Form
                 if (!IsSite(a.Source)) return;
                 string msg; try { msg = a.TryGetWebMessageAsString(); } catch (ArgumentException) { return; }
                 if (msg is "capture-sale" or "capture-sale-pick" or "capture-meter" or "capture-meter-pick") BeginInvoke(() => _ = CaptureGame(msg.StartsWith("capture-meter"), msg.EndsWith("-pick"))); // 等網頁的事件處理完再開視窗
+                if (msg is "meter-ok" or "meter-fail") MeterDone(msg == "meter-ok");
             };
             _ready = true;
             core.Navigate(SiteUrl);
@@ -133,10 +140,56 @@ internal sealed class MainForm : Form
         _capture.Show(this);
     }
 
-    private void SendImage(bool meter, byte[] png)
+    // ----- 在遊戲裡按快捷鍵截測量器 -----
+    private void PollMeterKey()
     {
-        if (IsDisposed || !IsSite(_web.CoreWebView2.Source)) return;
-        _web.CoreWebView2.PostWebMessageAsJson(JsonSerializer.Serialize(new { type = meter ? "meter-image" : "sale-image", png = Convert.ToBase64String(png) }));
+        var c = _app.Config;
+        if (c.MeterKey == 0 || !c.HotkeysOn || !Native.KeyPressed(c.MeterKey)) { _keyDown = false; return; }
+        if (_keyDown) return; // 按著不放只算一次
+        _keyDown = true;
+        if (Native.ForegroundIsMe() || !c.HotkeyAllowed(Native.ForegroundExe())) return; // 在工具箱或別的程式打字時不觸發
+        _ = MeterByKey();
+    }
+
+    /// <summary>直接截，不開視窗（會打斷遊戲）；結果用提示音通知</summary>
+    private async Task MeterByKey()
+    {
+        if (_shooting || _waiting != 0) return; // 上一次還沒好
+        int id = _waiting = ++_shotId;
+        _shooting = true;
+        byte[]? png;
+        try { png = _ready ? await CaptureForm.Direct(_app.Config.Game, true, this) : null; } finally { _shooting = false; }
+        if (IsDisposed) return;
+        if (png == null)
+        {
+            Post(new { type = "meter-notice", text = Crop.Valid(_app.Config.Game.MeterBox) ? "快捷鍵截不到測量器。請確認遊戲沒有縮到最小；改過遊戲視窗大小的話，請按「重新框選」。" : "還沒框選過測量器。請先按一次「截遊戲畫面」框選，之後就能用快捷鍵。" });
+            MeterDone(false); return;
+        }
+        if (!SendImage(true, png)) { MeterDone(false); return; }
+        await Task.Delay(40000); // 網頁一直沒有回報，當成失敗
+        if (!IsDisposed && _waiting == id) MeterDone(false);
+    }
+
+    /// <summary>網頁辨識完了。只有按快捷鍵截的才發出聲音，按按鈕的人看得到畫面</summary>
+    private void MeterDone(bool ok)
+    {
+        if (_waiting == 0) return;
+        _waiting = 0;
+        MeterSound(_app, ok);
+    }
+
+    public static void MeterSound(App app, bool ok) => app.Voice.Say("", ok ? "beep:dingdong" : "beep:beep", 0);
+
+    private bool Post(object data)
+    {
+        if (IsDisposed || !_ready || !IsSite(_web.CoreWebView2.Source)) return false;
+        _web.CoreWebView2.PostWebMessageAsJson(JsonSerializer.Serialize(data));
+        return true;
+    }
+
+    private bool SendImage(bool meter, byte[] png)
+    {
+        return Post(new { type = meter ? "meter-image" : "sale-image", png = Convert.ToBase64String(png) });
     }
 
     private void Reload()

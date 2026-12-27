@@ -4,8 +4,8 @@
     const host = window.chrome?.webview;
     if (!host || window !== window.top) return;
 
-    // 在網站原本的貼上按鈕旁邊加按鈕。id = 按鈕代號，message = 傳給程式的訊息，text = 說明文字，findDesc = 說明文字在哪裡
-    const addCapture = ({ pasteId, id, message, text, findDesc }) => {
+    // 在網站原本的貼上按鈕旁邊加按鈕。id = 按鈕代號，message = 傳給程式的訊息，text = 說明文字，more = 接在最後的補充，findDesc = 說明文字在哪裡
+    const addCapture = ({ pasteId, id, message, text, more = '', findDesc }) => {
         const paste = document.getElementById(pasteId);
         if (!paste || document.getElementById(`btn-capture-${id}`)) return;
         const btn = document.createElement('button');
@@ -33,7 +33,7 @@
         if (desc?.classList.contains('card-desc')) {
             desc.textContent = text;
             // 第二行：只框第一次，位置不對時從這裡改
-            desc.append(document.createElement('br'), '第一次要框選範圍，之後會記住；位置不對時可以', pick, '。');
+            desc.append(document.createElement('br'), '第一次要框選範圍，之後會記住；位置不對時可以', pick, '。' + more);
         } else box.after(pick); // 找不到說明文字時也要按得到
         return box;
     };
@@ -47,11 +47,24 @@
         const meter = addCapture({
             pasteId: 'btn-paste-meter', id: 'meter', message: 'capture-meter',
             text: '在遊戲停止狩獵測量器，按「＋」展開（看得到藍色的「每分鐘」），再按「截遊戲畫面」，時間、經驗和楓幣會自動填好。',
+            more: '也可以到「設定」→「截測量器」選快捷鍵，在遊戲裡直接截。',
             findDesc: box => box.nextElementSibling,
         });
         // 兩個按鈕放在原本一個按鈕的寬度會太擠，改成上下兩排
+        watchMeter();
         if (meter?.parentElement?.classList.contains('meter-bar')) meter.parentElement.style.gridTemplateColumns = '1fr';
     };
+    // 測量器辨識完（辨識中貼上按鈕不能按，恢復時就是好了），告訴程式有沒有讀到經驗；按快捷鍵截的會發出提示音
+    const watchMeter = () => {
+        const paste = document.getElementById('btn-paste-meter');
+        if (!paste) return;
+        let busy = paste.disabled;
+        new MutationObserver(() => {
+            if (busy && !paste.disabled) host.postMessage(document.getElementById('meter-exp')?.value ? 'meter-ok' : 'meter-fail');
+            busy = paste.disabled;
+        }).observe(paste, { attributes: true, attributeFilter: ['disabled'] });
+    };
+
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', setup); else setup();
 
     // 程式傳來截好的圖（PNG 的 base64）：切到對應的分頁再貼上
@@ -60,6 +73,9 @@
         'meter-image': { page: 'exp-calc',    tab: 'btn-tab-exp',   name: '貼上測量器截圖' },
     };
     host.addEventListener('message', e => {
+        // 快捷鍵截不到時，把原因留在頁面上，切回來就看得到
+        const notice = document.getElementById('meter-notice');
+        if (e.data?.type === 'meter-notice' && notice) { notice.innerText = `⚠️ ${e.data.text}`; notice.style.display = 'block'; return; }
         const to = targets[e.data?.type];
         if (!to) return;
         const bytes = Uint8Array.from(atob(e.data.png), c => c.charCodeAt(0));

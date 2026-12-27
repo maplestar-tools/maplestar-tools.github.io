@@ -104,6 +104,13 @@ internal sealed class CaptureForm : Form
         if (bmp != null && !Blank(bmp)) return bmp;
         bmp?.Dispose();
         // 有些電腦截不到被擋住的遊戲：先把遊戲切到最上層，從螢幕上截，再切回來
+        // 本來就在最上層（在遊戲裡按快捷鍵）就直接截，不要把使用者拉離遊戲
+        if (Native.IsForeground(h))
+        {
+            bmp = Native.CaptureScreen(h);
+            if (bmp == null || !Blank(bmp)) return bmp;
+            bmp.Dispose(); return null;
+        }
         Native.SetForegroundWindow(h);
         await Task.Delay(400);
         bmp = Native.IsForeground(h) ? Native.CaptureScreen(h) : null;

@@ -18,7 +18,7 @@ Start-Sleep 5
 
 # 先存好上次框的範圍：畫面右半的上半部，應該整塊是藍色
 $dir = "$env:APPDATA\MapleToolbox"; New-Item -ItemType Directory -Force $dir | Out-Null
-Set-Content "$dir\config.json" '{"Bosses":[{"Name":"A"}],"Game":{"SaleBox":[0.5,0,0.5,0.5]}}'
+Set-Content "$dir\config.json" '{"MeterKey":120,"Bosses":[{"Name":"A"}],"Game":{"SaleBox":[0.5,0,0.5,0.5]}}'
 # 開除錯埠來操作網頁。用系統管理員執行時環境變數沒有作用，要寫在登錄檔；前一步留下的 WebView2 也要先關掉
 $key = "HKLM:\SOFTWARE\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments"
 New-Item -Force $key | Out-Null; Set-ItemProperty $key "MapleToolbox.exe" "--remote-debugging-port=9222 --remote-allow-origins=*"
@@ -117,6 +117,27 @@ document.getElementById('btn-tab-money').click(); const b = document.getElementB
     Start-Sleep 3
     if ((Js "window.__got || ''") -ne "400,300,0,0,255,255") { throw "販售的範圍被改掉了" }
     Write-Host "測量器：正常"
+
+    # 快捷鍵（F9）：工具箱在最上層時不觸發；在遊戲裡按會截圖，而且不會離開遊戲
+    Js "window.__got = ''; 0" | Out-Null
+    [Windows.Forms.SendKeys]::SendWait("{F9}"); Start-Sleep 2
+    if (Js "window.__got || ''") { throw "工具箱在最上層時不應該觸發" }
+    $gh = (Get-Process powershell | Where-Object { $_.MainWindowTitle -eq "MapleStory Test" } | Select-Object -First 1).MainWindowHandle
+    [void](New-Object -ComObject WScript.Shell).AppActivate("MapleStory Test"); Start-Sleep 1
+    if ([T.U]::GetForegroundWindow() -ne $gh) { throw "測試沒有切到假遊戲" }
+    [Windows.Forms.SendKeys]::SendWait("{F9}"); Start-Sleep 3; Shot "8b-快捷鍵"
+    $got = Js "window.__got || ''"
+    Write-Host "快捷鍵收到：$got"
+    if ($got -ne $first) { throw "快捷鍵沒有截圖" }
+    if ([T.U]::GetForegroundWindow() -ne $gh) { throw "按快捷鍵後離開了遊戲" }
+    # 還在等辨識結果時不重複截；網頁回報後可以再截
+    Js "window.__got = ''; 0" | Out-Null
+    [Windows.Forms.SendKeys]::SendWait("{F9}"); Start-Sleep 2
+    if (Js "window.__got || ''") { throw "還在等結果時不應該再截" }
+    Js "const b = document.getElementById('btn-paste-meter'); b.disabled = true; setTimeout(() => { b.disabled = false; }, 200); 0" | Out-Null; Start-Sleep 1
+    [Windows.Forms.SendKeys]::SendWait("{F9}"); Start-Sleep 3
+    if ((Js "window.__got || ''") -ne $first) { throw "回報後沒有再截" }
+    Write-Host "快捷鍵：正常"
 }
 finally {
     Shot "9-結束"

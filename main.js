@@ -4339,12 +4339,14 @@ async function importMeterImage(blob) {
     // 先清空，辨識失敗時才不會留著上一次的數值
     setMeterFields({ seconds: null, exp: null, meso: null });
     clearExpResult();
+    document.getElementById('meter-shot').innerHTML = '';
     try {
         const bitmap = await createImageBitmap(blob);
         const canvas = document.createElement('canvas');
         canvas.width  = bitmap.width;
         canvas.height = bitmap.height;
         canvas.getContext('2d').drawImage(bitmap, 0, 0);
+        showCanvasInEl(canvas, 'meter-shot'); // 留著截圖，讀錯時可以看著圖手動改
         // 測量器的字很小，放大兩倍比較容易讀對；整個遊戲畫面的大圖就照原圖送
         const data = await requestOcr(canvas.height <= 400 ? resizeCanvas(canvas, canvas.height * 2) : canvas);
         if (typeof data.text !== 'string') throw new Error(data.error || 'no text'); // 服務出錯時沒有 text
@@ -4358,7 +4360,7 @@ async function importMeterImage(blob) {
         showMeterNotice(`${getOcrErrorReason(e.message)}，請手動輸入時間和經驗。`);
     } finally {
         meterBusy = false;
-        btn.disabled = false;
+        btn.disabled = false; // 桌面版看這個按鈕恢復，知道辨識完了（desktop/Assets/site.js）
         btn.innerText = btnText;
     }
 }
