@@ -3496,7 +3496,7 @@ let timedMinutes      = 0;     // 這次計時開始當下選的時間（計時�
 let timerCountingDown = false; // 是否還在開始前的倒數（含截起始截圖），此時按停止視為取消
 let timerRunId        = 0;     // 每次開始/取消都會加 1，用來判斷截圖等待期間是否已被取消
 let timerAutoStop     = false; // 本次是否為時間到自動停止（決定是否自動解析）
-let lastExpResult     = null;  // 目前顯示的結果 { source: 'timer' | 'meter', seconds, exp, meso }，meso 為 null 代表沒有楓幣；儲存紀錄用這份
+let lastExpResult     = null;  // 目前顯示的結果 { source: 'timer' | 'meter', seconds, exp, meso, sauna }，meso 為 null 代表沒有楓幣；儲存紀錄用這份
 let meterBusy         = false; // 測量器截圖辨識中
 
 // --- 初始化：從 localStorage 還原上次框選座標 ---
@@ -4267,7 +4267,8 @@ function showExpResult(result) {
 function renderExpBase() {
     const rate  = Math.max(0, parseFloat(document.getElementById('exp-rate').value) || 0);
     const bonus = rate / 100 + (document.getElementById('bonus-rest').checked ? 1 : 0);
-    if (!lastExpResult || bonus === 0) { resetExpBase(); return; }
+    // 桑拿（計時選 1 分）不受加成影響，不換算，儲存紀錄也會存原始經驗
+    if (!lastExpResult || lastExpResult.sauna || bonus === 0) { resetExpBase(); return; }
 
     const base = lastExpResult.exp / (1 + bonus);
     const values = { total: base, per10: base / lastExpResult.seconds * 600, per30: base / lastExpResult.seconds * 1800 };
@@ -4296,7 +4297,7 @@ function calculateExpResult(silent = false) {
         const mesoEndStr   = document.getElementById('ocr-end-val-meso').value.trim();
         if (mesoStartStr !== '' && mesoEndStr !== '') totalMeso = (parseFloat(mesoEndStr) || 0) - (parseFloat(mesoStartStr) || 0);
     }
-    showExpResult({ source: 'timer', seconds: timerSeconds, exp: totalExp, meso: totalMeso });
+    showExpResult({ source: 'timer', seconds: timerSeconds, exp: totalExp, meso: totalMeso, sauna: timedMinutes === 1 });
 
     // 選 1 分計時才額外計算桑拿經驗（8/16/20 小時），看的是開始計時當下選的時間
     // 桑拿固定每分鐘給一次經驗，所以直接用總經驗，不除以秒數
