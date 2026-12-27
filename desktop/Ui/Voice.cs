@@ -30,6 +30,9 @@ internal sealed class Voice : IDisposable
         if (!_queue.IsAddingCompleted) _queue.Add(new(text, voiceId, rate, Environment.TickCount64, force));
     }
 
+    /// <summary>用快捷鍵截圖後的提示音：讀到了、沒讀到。沒開語音提醒也會響</summary>
+    public void Shot(bool ok) => Say("", ok ? "beep:dingdong" : "beep:beep", 0);
+
     private void Run()
     {
         object? sp = null;

@@ -95,7 +95,7 @@ internal sealed class TimerForm : OverlayForm
         Render(); SavePlace();
     }
 
-    private void ResetAll() { foreach (var c in _state.Values) c.Reset(); Render(); }
+    public void ResetAll() { foreach (var c in _state.Values) c.Reset(); Render(); }
 
     /// <summary>放到遊戲下方空出來的地方；放不下會先縮小。回傳是否放得下</summary>
     public bool PlaceBelow(Rc game, Rc work)

@@ -78,7 +78,7 @@ public class AppConfig
 
     public bool HotkeysOn { get; set; } = true;
     public bool HotkeysGameOnly { get; set; } = true; // 只有遊戲在最上層時才觸發（要先選過遊戲視窗）
-    public int MeterKey { get; set; }                 // 截狩獵測量器的快捷鍵（0 = 沒有），沒開打王計時也能用
+    public Dictionary<string, int> Keys { get; set; } = []; // 其他快捷鍵：功能代號（見 Actions）→ 按鍵，沒開打王計時也能用
     public bool VoiceOn { get; set; }             // 預設關閉，要用的人自己開
     public int VoiceLead { get; set; } = 5;
     public string VoiceId { get; set; } = "";
@@ -134,18 +134,39 @@ public class AppConfig
             : Player.Concat(Bosses.FirstOrDefault(b => b.Skills.Contains(skill))?.Skills ?? []);
         var cleared = scope.Where(s => s != skill && s.Key == key).ToList();
         cleared.ForEach(s => s.Key = 0);
-        if (MeterKey == key) MeterKey = 0;
         return cleared;
     }
 
-    /// <summary>設定截測量器的快捷鍵；不管現在是哪隻王都能按，所以和所有技能都不能重複。回傳被清掉的技能</summary>
-    public List<Skill> AssignMeterKey(int key)
+    /// <summary>技能以外可以設快捷鍵的功能：代號、名稱、說明</summary>
+    public static readonly (string Id, string Name, string Note)[] Actions =
+    [
+        ("meter", "截狩獵測量器", "經驗計算；測量器要按「＋」展開，不用按停止"),
+        ("sale", "截販售畫面", "團隊分紅；要先在網頁選好王"),
+        ("timer", "開關打王計時", "關掉時，正在跑的倒數會清掉"),
+        ("ruler", "開關血條刻度", ""),
+        ("reset", "全部重置倒數", "和打王計時右上角的「重置」一樣"),
+    ];
+
+    public int KeyOf(string action) => Keys.GetValueOrDefault(action);
+
+    /// <summary>這個鍵被哪個功能用掉了就清掉，回傳功能名稱</summary>
+    public List<string> ReleaseKey(int key)
     {
-        MeterKey = key;
+        var used = Actions.Where(a => key != 0 && KeyOf(a.Id) == key).ToList();
+        used.ForEach(a => Keys.Remove(a.Id));
+        return used.Select(a => a.Name).ToList();
+    }
+
+    /// <summary>設定功能的快捷鍵；不管現在是哪隻王都能按，所以和所有技能、其他功能都不能重複。回傳原本在用這個鍵的名稱</summary>
+    public List<string> AssignAction(string action, int key)
+    {
+        Keys.Remove(action);
         if (key == 0) return [];
-        var cleared = Player.Concat(Bosses.SelectMany(b => b.Skills)).Where(s => s.Key == key).ToList();
-        cleared.ForEach(s => s.Key = 0);
-        return cleared;
+        var skills = Player.Concat(Bosses.SelectMany(b => b.Skills)).Where(s => s.Key == key).ToList();
+        skills.ForEach(s => s.Key = 0);
+        List<string> names = [.. skills.Select(s => s.Name).Distinct(), .. ReleaseKey(key)];
+        Keys[action] = key;
+        return names;
     }
 
     /// <summary>快捷鍵現在能不能用。沒選過遊戲，或查不到最上層是哪個程式時，不擋</summary>
@@ -196,8 +217,10 @@ public class AppConfig
         Game.Exe ??= ""; Game.Title ??= ""; Game.Ratio ??= "21:9"; Game.Position ??= "top";
         if (!Crop.Valid(Game.SaleBox)) Game.SaleBox = null;
         if (!Crop.Valid(Game.MeterBox)) Game.MeterBox = null;
-        // 和技能重複時（例如匯入別人的設定）以技能為準
-        if (MeterKey is < 0 or > 255 || Player.Concat(Bosses.SelectMany(b => b.Skills)).Any(s => s.Key == MeterKey)) MeterKey = 0;
+        // 和技能或前面的功能重複時（例如匯入別人的設定）清掉
+        var used = Player.Concat(Bosses.SelectMany(b => b.Skills)).Select(s => s.Key).ToHashSet();
+        var old = Keys ?? []; Keys = [];
+        foreach (var a in Actions) if (old.TryGetValue(a.Id, out int k) && k is > 0 and <= 255 && used.Add(k)) Keys[a.Id] = k;
     }
 
     private static List<int> CleanMarks(List<int>? marks) => (marks ?? []).Where(m => m is >= 0 and <= 40).Distinct().ToList();
@@ -225,7 +248,7 @@ public class AppConfig
         Zoom = other.Zoom; BgAlpha = other.BgAlpha; CardAlpha = other.CardAlpha;
         HotkeysOn = other.HotkeysOn; HotkeysGameOnly = other.HotkeysGameOnly; VoiceOn = other.VoiceOn; VoiceLead = other.VoiceLead; VoiceRate = other.VoiceRate;
         Ruler.Height = other.Ruler.Height; Ruler.BaseAlpha = other.Ruler.BaseAlpha; Ruler.Color = other.Ruler.Color; Ruler.LineColor = other.Ruler.LineColor; Ruler.Marks = other.Ruler.Marks;
-        if (other.MeterKey != 0) MeterKey = other.MeterKey; // 檔案裡沒設定時保留自己的
+        foreach (var (id, key) in other.Keys) { ReleaseKey(key); Keys[id] = key; } // 檔案裡沒設定的保留自己的
         Normalize();
     }
 }

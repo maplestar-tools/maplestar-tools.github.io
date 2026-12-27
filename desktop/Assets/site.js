@@ -39,15 +39,17 @@
     };
 
     const setup = () => {
+        const more = '也可以到「設定」→「其他快捷鍵」選按鍵，在遊戲裡直接截。';
         addCapture({
             pasteId: 'btn-paste-drops', id: 'drops', message: 'capture-sale',
             text: '先選賣家，在遊戲打開販售畫面，再按「截遊戲畫面」，物品和售價會自動填好。別人賣的物品再到該列改賣家。',
+            more,
             findDesc: box => box.parentElement?.nextElementSibling,
         });
         const meter = addCapture({
             pasteId: 'btn-paste-meter', id: 'meter', message: 'capture-meter',
             text: '在遊戲停止狩獵測量器，按「＋」展開（看得到藍色的「每分鐘」），再按「截遊戲畫面」，時間、經驗和楓幣會自動填好。',
-            more: '也可以到「設定」→「截測量器」選快捷鍵，在遊戲裡直接截。',
+            more,
             findDesc: box => box.nextElementSibling,
         });
         // 兩個按鈕放在原本一個按鈕的寬度會太擠，改成上下兩排
@@ -73,9 +75,12 @@
         'meter-image': { page: 'exp-calc',    tab: 'btn-tab-exp',   name: '貼上測量器截圖' },
     };
     host.addEventListener('message', e => {
+        const notice = (id, msg) => {
+            const el = document.getElementById(id);
+            if (el) { el.innerText = msg ? `⚠️ ${msg}` : ''; el.style.display = msg ? 'block' : 'none'; }
+        };
         // 快捷鍵截不到時，把原因留在頁面上，切回來就看得到
-        const notice = document.getElementById('meter-notice');
-        if (e.data?.type === 'meter-notice' && notice) { notice.innerText = `⚠️ ${e.data.text}`; notice.style.display = 'block'; return; }
+        if (e.data?.type === 'shot-notice') { notice(e.data.meter ? 'meter-notice' : 'paste-notice', e.data.text); return; }
         const to = targets[e.data?.type];
         if (!to) return;
         const bytes = Uint8Array.from(atob(e.data.png), c => c.charCodeAt(0));
@@ -83,7 +88,23 @@
         data.items.add(new File([bytes], 'game.png', { type: 'image/png' }));
         if (!document.getElementById(to.page)?.classList.contains('active')) document.getElementById(to.tab)?.click();
         // 網站有處理貼上時會取消預設動作；沒人處理就提醒，不要默默沒反應
-        if (document.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true })))
-            alert(`網頁沒有收到截圖，請改用「${to.name}」。`);
+        const send = () => {
+            if (document.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true })))
+                alert(`網頁沒有收到截圖，請改用「${to.name}」。`);
+        };
+        const paste = document.getElementById('btn-paste-drops');
+        if (e.data.type !== 'sale-image' || !e.data.byKey || !paste) { send(); return; }
+
+        // 在遊戲裡按快捷鍵截販售畫面：人不在網頁前面，網站跳出的提醒改成留在頁面上，再回報程式發出提示音
+        if (paste.disabled) { notice('paste-notice', '請先選擇王，再用快捷鍵截圖。'); host.postMessage('sale-fail'); return; }
+        const realAlert = window.alert;
+        let failed = false;
+        window.alert = msg => { failed = true; notice('paste-notice', msg); };
+        const done = () => { window.alert = realAlert; host.postMessage(failed ? 'sale-fail' : 'sale-ok'); };
+        send();
+        if (!paste.disabled) { done(); return; }
+        // 辨識中貼上按鈕不能按，恢復時就是好了
+        const watch = new MutationObserver(() => { if (!paste.disabled) { watch.disconnect(); done(); } });
+        watch.observe(paste, { attributes: true, attributeFilter: ['disabled'] });
     });
 })();

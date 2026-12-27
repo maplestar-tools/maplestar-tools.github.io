@@ -15,12 +15,15 @@ internal sealed class App : ApplicationContext
     private MainForm? _main; private TimerForm? _timer; private RulerForm? _ruler; private SettingsForm? _settings; private GameWindowForm? _game;
     private readonly NotifyIcon _tray;
     private readonly System.Windows.Forms.Timer _save = new() { Interval = 600 };
+    private readonly System.Windows.Forms.Timer _keys = new() { Interval = 30 };
+    private readonly HashSet<int> _keyDown = [];
     private bool _dirty, _saveFailed, _quitting;
 
     public App(string[] args)
     {
         Config = LoadConfig();
         _save.Tick += (_, _) => SaveNow();
+        _keys.Tick += (_, _) => PollKeys(); _keys.Start();
         var menu = new ContextMenuStrip();
         menu.Items.Add("開啟工具箱", null, (_, _) => ShowMain());
         menu.Items.Add("打王計時", null, (_, _) => ToggleTimer());
@@ -52,6 +55,29 @@ internal sealed class App : ApplicationContext
     public void ToggleTimer() { if (_timer != null) _timer.Close(); else _timer = Open(_timer, () => new TimerForm(this), () => { _timer = null; RefreshRuler(); }); RefreshRuler(); }
     public void ToggleRuler() { if (_ruler != null) _ruler.Close(); else _ruler = Open(_ruler, () => new RulerForm(this), () => _ruler = null); }
 
+    // ----- 技能以外的快捷鍵（技能的在打王計時裡） -----
+    private void PollKeys()
+    {
+        foreach (var a in AppConfig.Actions)
+        {
+            int vk = Config.KeyOf(a.Id);
+            if (vk == 0) continue;
+            if (!Native.KeyPressed(vk)) { _keyDown.Remove(vk); continue; }
+            if (!_keyDown.Add(vk) || !Config.HotkeysOn) continue; // 按著不放只算一次
+            if (Native.ForegroundIsMe() || !Config.HotkeyAllowed(Native.ForegroundExe())) continue; // 在工具箱或別的程式打字時不觸發
+            switch (a.Id)
+            {
+                case "timer": ToggleTimer(); break;
+                case "ruler": ToggleRuler(); break;
+                case "reset": _timer?.ResetAll(); break;
+                default:
+                    // 截圖要靠主視窗的網頁，只開計時的時候不能用
+                    if (_main != null) _ = _main.ShotByKey(a.Id == "meter"); else Voice.Shot(false);
+                    break;
+            }
+        }
+    }
+
     // ----- 血條刻度的標記：每隻王各一組，跟著打王計時；沒開計時用預設那組 -----
     public List<int> RulerMarks => Config.MarksFor(_timer != null);
     /// <summary>清除標記的按鈕文字，寫出會清掉哪一組（&& 才會顯示成 &）</summary>
@@ -77,6 +103,7 @@ internal sealed class App : ApplicationContext
         _quitting = true;
         // 設定視窗關閉時會收下還在輸入的內容，要在存檔前關
         foreach (var f in new Form?[] { _settings, _game, _timer, _ruler, _main }) f?.Close();
+        _keys.Dispose();
         SaveNow();
         _tray.Visible = false; _tray.Dispose(); Voice.Dispose(); Updater.Dispose();
         ExitThread();

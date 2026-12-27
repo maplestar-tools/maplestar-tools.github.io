@@ -18,7 +18,7 @@ Start-Sleep 5
 
 # 先存好上次框的範圍：畫面右半的上半部，應該整塊是藍色
 $dir = "$env:APPDATA\MapleToolbox"; New-Item -ItemType Directory -Force $dir | Out-Null
-Set-Content "$dir\config.json" '{"MeterKey":120,"Bosses":[{"Name":"A"}],"Game":{"SaleBox":[0.5,0,0.5,0.5]}}'
+Set-Content "$dir\config.json" '{"Keys":{"meter":120,"sale":119,"timer":118,"ruler":117,"reset":116},"Bosses":[{"Name":"A"}],"Game":{"SaleBox":[0.5,0,0.5,0.5]}}'
 # 開除錯埠來操作網頁。用系統管理員執行時環境變數沒有作用，要寫在登錄檔；前一步留下的 WebView2 也要先關掉
 $key = "HKLM:\SOFTWARE\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments"
 New-Item -Force $key | Out-Null; Set-ItemProperty $key "MapleToolbox.exe" "--remote-debugging-port=9222 --remote-allow-origins=*"
@@ -137,6 +137,35 @@ document.getElementById('btn-tab-money').click(); const b = document.getElementB
     Js "{ const m = document.getElementById('btn-paste-meter'); m.disabled = true; setTimeout(() => { m.disabled = false; }, 200); } 0" | Out-Null; Start-Sleep 1
     [Windows.Forms.SendKeys]::SendWait("{F9}"); Start-Sleep 3
     if ((Js "window.__got || ''") -ne $first) { throw "回報後沒有再截" }
+    Js "{ const m = document.getElementById('btn-paste-meter'); m.disabled = true; setTimeout(() => { m.disabled = false; }, 200); } 0" | Out-Null; Start-Sleep 1
+
+    # 販售的快捷鍵（F8）：沒選王時不送，原因留在頁面上；可以截的時候收到販售的範圍
+    Js "window.__got = ''; document.getElementById('btn-paste-drops').disabled = true; 0" | Out-Null
+    [Windows.Forms.SendKeys]::SendWait("{F8}"); Start-Sleep 3
+    if (Js "window.__got || ''") { throw "沒選王時不應該送出" }
+    if ((Js "document.getElementById('paste-notice').innerText") -notlike "*請先選擇王*") { throw "沒選王時沒有提醒" }
+    Js "document.getElementById('btn-paste-drops').disabled = false; 0" | Out-Null
+    [Windows.Forms.SendKeys]::SendWait("{F8}"); Start-Sleep 3
+    $got = Js "window.__got || ''"
+    Write-Host "販售快捷鍵收到：$got"
+    if ($got -ne "400,300,0,0,255,255") { throw "販售快捷鍵沒有截圖" }
+    if ([T.U]::GetForegroundWindow() -ne $gh) { throw "按販售快捷鍵後離開了遊戲" }
+
+    # 開關打王計時（F7）、血條刻度（F6）、重置（F5，沒開計時也不能出錯）
+    Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
+    function Wins { @([Windows.Automation.AutomationElement]::RootElement.FindAll("Children", (New-Object Windows.Automation.PropertyCondition ([Windows.Automation.AutomationElement]::ProcessIdProperty), $app.Id)) | ForEach-Object { $_.Current.Name }) }
+    $n = (Wins).Count
+    foreach ($k in "{F7}", "{F6}") {
+        [Windows.Forms.SendKeys]::SendWait($k); Start-Sleep 2; $on = Wins; Shot "8c-$($k.Trim('{}'))"
+        Write-Host "$k 開啟後的視窗：$($on -join '、')"
+        if ($on.Count -ne $n + 1) { throw "$k 沒有開啟視窗" }
+        if ([T.U]::GetForegroundWindow() -ne $gh) { throw "按 $k 後離開了遊戲" }
+        [Windows.Forms.SendKeys]::SendWait("{F5}"); Start-Sleep 1
+        [Windows.Forms.SendKeys]::SendWait($k); Start-Sleep 2
+        if ((Wins).Count -ne $n) { throw "$k 沒有關閉視窗" }
+        if ([T.U]::GetForegroundWindow() -ne $gh) { throw "用 $k 關閉後離開了遊戲" }
+    }
+    if ($app.HasExited) { throw "程式結束了" }
     Write-Host "快捷鍵：正常"
 }
 finally {

@@ -62,10 +62,11 @@
 - 血條刻度的標記每隻王各記一組（`Boss.Marks`）：有開打王計時就用目前的王，沒開用預設那組（`Ruler.Marks`，舊版的標記就是這組）；位置、長度、高度和顏色所有王共用
 - 調整遊戲視窗：遊戲畫面和螢幕一樣寬時（`PlaceFullWidth`），先最大化再改高度，和 Windows + ↑ 一樣由 Windows 裁掉超出螢幕的邊框。寬度不能為了邊框少幾個像素，否則遊戲會把畫面縮小約 0.15% 而變模糊；用一般視窗放滿寬度，邊框會跑到隔壁的螢幕。已經最大化時直接改高度，不要先還原再最大化：遊戲會跳，而且來不及反應時會變成一般視窗（右上角圖示不同）。最大高度用外框（`win`）算，套用前是不是最大化結果才會一樣。實際流程用 `desktop/tests/window-flow.ps1` 在 Windows 上測
 - 通用技能（舊名「角色技能」，程式裡是 `Player`）：每隻王都顯示。計時右上角的「通用」和設定的「顯示通用技能」是同一個設定（`ShowPlayer`）；標題列加按鈕時要一起檢查最小寬度（`CardLayout.TimerMin`）。流程用 `desktop/tests/timer-flow.ps1` 在 Windows 上測
+- 技能以外的快捷鍵（截圖、開關計時和刻度、全部重置）：清單在 `AppConfig.Actions`，按鍵存在 `Keys`，由 `App.PollKeys` 觸發；要加新的就加一筆，再到 `PollKeys` 加動作
 - 打王計時的圓環：弧線短到 0.002～0.05 度時 Windows 會丟例外，角度一律用 `TimerCard.Sweep`（`desktop/tests/ring-flow.ps1` 在 Windows 上測）
 - 設定只存在自己的電腦：`%AppData%\MapleToolbox\config.json`
 - 只讀取「有設定成快捷鍵的鍵」有沒有按下，不攔截、不送出按鍵，也不讀取遊戲資料（截圖只看畫面）；選過遊戲視窗後，預設只有遊戲在最上層時才觸發
-- 截遊戲畫面（`Ui/CaptureForm.cs`、`Assets/site.js`）：網站載入時由程式加上按鈕，截好的圖當成 Ctrl+V 貼上，網站本身不用改。販售畫面和狩獵測量器共用同一套流程，框的範圍分開記（`GameWindowConfig.ShotBox`）。所以網站改 `#btn-paste-drops`、`#btn-tab-money`、`#money-split`、`#btn-paste-meter`、`#btn-tab-exp`、`#exp-calc`、`.meter-bar` 或貼上的處理時，要一起檢查 `site.js`。只在使用者按下時截一次，只送出框起來的部分。測量器可以設快捷鍵（`MeterKey`，`MainForm.PollMeterKey`）：在遊戲裡按不會開視窗，`site.js` 看 `#btn-paste-meter` 恢復可按時 `#meter-exp` 有沒有值，再用提示音通知。框過一次後直接截，找不到遊戲、縮到最小、比例變了或截不到時才開框選視窗
+- 截遊戲畫面（`Ui/CaptureForm.cs`、`Assets/site.js`）：網站載入時由程式加上按鈕，截好的圖當成 Ctrl+V 貼上，網站本身不用改。販售畫面和狩獵測量器共用同一套流程，框的範圍分開記（`GameWindowConfig.ShotBox`）。所以網站改 `#btn-paste-drops`、`#btn-tab-money`、`#money-split`、`#btn-paste-meter`、`#btn-tab-exp`、`#exp-calc`、`.meter-bar` 或貼上的處理時，要一起檢查 `site.js`。只在使用者按下時截一次，只送出框起來的部分。可以設快捷鍵（`MainForm.ShotByKey`）：在遊戲裡按不會開視窗，`site.js` 看貼上按鈕恢復可按時有沒有讀到（測量器看 `#meter-exp`，販售看有沒有跳提醒），再用提示音通知；販售的 `alert` 會改成留在 `#paste-notice`。框過一次後直接截，找不到遊戲、縮到最小、比例變了或截不到時才開框選視窗
 - 測試：`dotnet run --project desktop/tests`；截圖流程要在真正的 Windows 上測，在分支手動執行 GitHub 的「發布桌面版」（`desktop/tests/capture-flow.ps1`）
 - 產生 exe：`dotnet publish desktop/MapleToolbox.csproj -c Release -o desktop/publish -p:PublishSingleFile=true`
 - 傳測試檔給使用者：在分支手動執行「發布桌面版」，通過後 (1) 用同一份程式碼產生 exe（在 Linux 要加 `-p:EnableWindowsTargeting=true`），包成 `MapleToolbox-test.zip` 直接傳到對話裡，不要直接傳 exe（使用者下載不了）；(2) 同時附上 GitHub 測試檔的直接下載連結 `https://github.com/maplestar-tools/maplestar-tools.github.io/actions/runs/{run_id}/artifacts/{artifact_id}`（要登入 GitHub，保留 14 天）

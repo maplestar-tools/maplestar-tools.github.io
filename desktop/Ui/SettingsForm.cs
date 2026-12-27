@@ -8,7 +8,7 @@ internal sealed class SettingsForm : Form
     private const string PlayerLabel = "通用技能（每隻王都顯示）";
     private readonly App _app;
     // 分頁自己做：內建的分頁列是白色，和視窗標題分不出來
-    private static readonly string[] Tabs = ["打王技能", "語音", "計時外觀", "血條刻度", "截測量器", "備份"];
+    private static readonly string[] Tabs = ["打王技能", "語音", "計時外觀", "血條刻度", "其他快捷鍵", "備份"];
     private readonly FlowLayoutPanel _nav = Theme.Flow();
     private readonly Panel _body = new() { Dock = DockStyle.Fill };
     private readonly Dictionary<string, Button> _navBtn = [];
@@ -21,7 +21,7 @@ internal sealed class SettingsForm : Form
     private readonly Label _hint = new() { AutoSize = true, ForeColor = Theme.Accent, Margin = new Padding(6, 8, 3, 3) };
     private bool _loading;
     private Button? _clearMarks; // 血條刻度的清除標記
-    private Action? _meterKey;   // 更新「截測量器」分頁顯示的快捷鍵
+    private Action? _keyTexts;   // 更新「其他快捷鍵」分頁顯示的按鍵
 
     private AppConfig Cfg => _app.Config;
     private List<Skill> Skills => _boss.SelectedIndex <= 0 ? Cfg.Player : Cfg.Bosses[_boss.SelectedIndex - 1].Skills;
@@ -48,7 +48,7 @@ internal sealed class SettingsForm : Form
     private void BuildOthers()
     {
         foreach (var t in Tabs.Skip(1)) if (_pages.Remove(t, out var old)) old.Dispose();
-        VoiceTab(); LookTab(); RulerTab(); MeterTab(); BackupTab();
+        VoiceTab(); LookTab(); RulerTab(); KeyTab(); BackupTab();
         // 開啟之後才做的分頁，要自己照螢幕縮放比例放大
         if (_scaled) foreach (var t in Tabs.Skip(1)) _pages[t].Scale(new SizeF(DeviceDpi / 96f, DeviceDpi / 96f));
     }
@@ -189,11 +189,11 @@ internal sealed class SettingsForm : Form
         var s = Skills[row];
         using var f = new KeyCaptureForm(s.Name);
         if (f.ShowDialog(this) != DialogResult.OK) return;
-        bool fromMeter = f.Key != 0 && f.Key == Cfg.MeterKey;
+        var names = Cfg.ReleaseKey(f.Key);
         var cleared = Cfg.AssignKey(s, f.Key);
         LoadSkills(row);
-        var names = cleared.Select(c => c.Name).Distinct().ToList();
-        if (fromMeter) { names.Add("截測量器"); _meterKey?.Invoke(); }
+        names.InsertRange(0, cleared.Select(c => c.Name).Distinct());
+        _keyTexts?.Invoke();
         if (names.Count > 0) _hint.Text = $"「{KeyNames.Of(f.Key)}」原本是「{string.Join("、", names)}」在用，已經改給「{s.Name}」。";
         _app.ConfigChanged(this);
     }
@@ -332,30 +332,35 @@ internal sealed class SettingsForm : Form
         return f;
     }
 
-    // ===== 截測量器 =====
-    private void MeterTab()
+    // ===== 其他快捷鍵 =====
+    private void KeyTab()
     {
         var t = Table(Page(Tabs[4]));
         var hint = Theme.Label(""); hint.ForeColor = Theme.Accent; hint.UseMnemonic = false;
-        Button key = null!;
-        void Show() { if (key.IsDisposed) return; key.Text = Cfg.MeterKey == 0 ? "設定" : KeyNames.Of(Cfg.MeterKey).Replace("&", "&&"); }
-        key = Theme.Button("設定", () =>
+        _keyTexts = null;
+        Wide(t, Theme.Label("在遊戲裡按一下就好，不用切視窗。技能的快捷鍵在「打王技能」分頁設定。"));
+        foreach (var a in AppConfig.Actions)
         {
-            using var f = new KeyCaptureForm("截測量器");
-            if (f.ShowDialog(this) != DialogResult.OK) return;
-            var names = Cfg.AssignMeterKey(f.Key).Select(s => s.Name).Distinct().ToList();
-            Show();
-            hint.Text = names.Count > 0 ? $"「{KeyNames.Of(f.Key)}」原本是「{string.Join("、", names)}」在用，已經改給截測量器。"
-                : f.Key != 0 && !Cfg.HotkeysOn ? "「打王技能」分頁的「使用快捷鍵」目前是關的，要打開才有作用。" : "";
-            _app.ConfigChanged(this); LoadSkills();
-        });
-        Show(); _meterKey = Show;
-        var kf = Theme.Flow(); kf.Controls.AddRange([key, Theme.Label("在遊戲裡按一下就截圖並計算，和經驗計算的「截遊戲畫面」一樣")]);
-        Row(t, "快捷鍵", kf);
-        var sf = Theme.Flow(); sf.Controls.AddRange([Theme.Button("成功", () => MainForm.MeterSound(_app, true)), Theme.Button("沒讀到", () => MainForm.MeterSound(_app, false)), Theme.Label("按快捷鍵後，用聲音知道要不要再按一次")]);
-        Row(t, "試聽提示音", sf);
+            Button key = null!;
+            void Show() { if (!key.IsDisposed) key.Text = Cfg.KeyOf(a.Id) == 0 ? "設定" : KeyNames.Of(Cfg.KeyOf(a.Id)).Replace("&", "&&"); }
+            key = Theme.Button("設定", () =>
+            {
+                using var f = new KeyCaptureForm(a.Name);
+                if (f.ShowDialog(this) != DialogResult.OK) return;
+                var names = Cfg.AssignAction(a.Id, f.Key);
+                _keyTexts?.Invoke();
+                hint.Text = names.Count > 0 ? $"「{KeyNames.Of(f.Key)}」原本是「{string.Join("、", names)}」在用，已經改給「{a.Name}」。"
+                    : f.Key != 0 && !Cfg.HotkeysOn ? "「打王技能」分頁的「使用快捷鍵」目前是關的，要打開才有作用。" : "";
+                _app.ConfigChanged(this); LoadSkills();
+            });
+            Show(); _keyTexts += Show;
+            var kf = Theme.Flow(); kf.Controls.AddRange([key, Theme.Label(a.Note)]);
+            Row(t, a.Name, kf);
+        }
+        var sf = Theme.Flow(); sf.Controls.AddRange([Theme.Button("成功", () => _app.Voice.Shot(true)), Theme.Button("沒讀到", () => _app.Voice.Shot(false)), Theme.Label("用快捷鍵截圖後，聽聲音就知道要不要再按一次")]);
+        Row(t, "試聽截圖提示音", sf);
         Wide(t, hint);
-        Wide(t, Theme.Label("第一次使用前，先到經驗計算按「截遊戲畫面」框選測量器的位置。\n測量器要按「＋」展開，不用按停止；移動過位置就重新框選。"));
+        Wide(t, Theme.Label("截圖第一次使用前，先在網頁按一次「截遊戲畫面」框選範圍；位置移動過就按「重新框選」。"));
     }
 
     // ===== 備份 =====
@@ -393,7 +398,7 @@ internal sealed class SettingsForm : Form
     private void ResetDefault()
     {
         if (!Ask("所有技能、秒數、快捷鍵和外觀都會變回一開始的樣子，確定嗎？\n想保留的話，請先匯出。")) return;
-        Cfg.MeterKey = 0; Cfg.ImportFrom(AppConfig.CreateDefault()); _app.ConfigChanged(this); BuildOthers(); LoadBosses(Cfg.CurrentBoss);
+        Cfg.Keys.Clear(); Cfg.ImportFrom(AppConfig.CreateDefault()); _app.ConfigChanged(this); BuildOthers(); LoadBosses(Cfg.CurrentBoss);
     }
 
     // ===== 共用 =====
@@ -424,7 +429,7 @@ internal sealed class SettingsForm : Form
     {
         // 正在表格裡打字時不重做表格，但上面的勾選框還是要跟著變
         _loading = true; ShowKeyOptions(); _loading = false;
-        _meterKey?.Invoke();
+        _keyTexts?.Invoke();
         if (_grid.IsCurrentCellInEditMode && ContainsFocus) return;
         LoadBosses(_boss.SelectedIndex <= 0 ? null : _boss.SelectedItem as string);
         BuildOthers();
