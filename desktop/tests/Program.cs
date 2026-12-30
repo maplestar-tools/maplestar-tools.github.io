@@ -127,9 +127,9 @@ Eq("只點一下不算", Crop.FromDrag(100, 100, 105, 300, 1000, 800) == null, t
 Eq("等比例放大可以直接截", Crop.SameShape(1000 / 800.0, 2001, 1600), true); Eq("比例變了要重新確認", Crop.SameShape(16 / 9.0, 2100, 900), false); Eq("沒記過比例要確認", Crop.SameShape(0, 1000, 800), false);
 Eq("設定檔的框超出範圍不用", AppConfig.Parse("""{"Game":{"SaleBox":[0.5,0,0.9,1]}}""").Game.SaleBox == null, true);
 Eq("設定檔的框會留著", AppConfig.Parse(new AppConfig { Game = new() { SaleBox = box } }.ToJson()).Game.SaleBox?[2], 0.2);
-var shot = new GameWindowConfig(); shot.SetShotBox(false, [0, 0, 1, 1], 2); shot.SetShotBox(true, box, 1.5);
+var shot = new GameWindowConfig(); shot.SetShotBox(ShotKind.Sale, [0, 0, 1, 1], 2); shot.SetShotBox(ShotKind.Meter, box, 1.5);
 shot = AppConfig.Parse(new AppConfig { Game = shot }.ToJson()).Game;
-Eq("測量器和販售的框分開記", (shot.ShotBox(false).Box?[2], shot.ShotBox(false).Aspect, shot.ShotBox(true).Box?[2], shot.ShotBox(true).Aspect), (1, 2, 0.2, 1.5));
+Eq("測量器和販售的框分開記", (shot.ShotBox(ShotKind.Sale).Box?[2], shot.ShotBox(ShotKind.Sale).Aspect, shot.ShotBox(ShotKind.Meter).Box?[2], shot.ShotBox(ShotKind.Meter).Aspect), (1, 2, 0.2, 1.5));
 Eq("測量器的框超出範圍不用", AppConfig.Parse("""{"Game":{"MeterBox":[0.5,0,0.9,1]}}""").Game.MeterBox == null, true);
 
 // ----- 快捷鍵只在遊戲裡觸發 -----
@@ -154,6 +154,28 @@ mt.AssignAction("ruler", 0); Eq("可以清除", mt.KeyOf("ruler"), 0);
 Eq("自訂大小會記住", AppConfig.Parse(AppConfig.Parse("""{"Game":{"Applied":true,"Ratio":"custom","Width":2560,"Height":1000}}""").ToJson()).Game is { Ratio: WindowPlan.Custom, Width: 2560, Height: 1000 }, true);
 Eq("遊戲視窗大小不合理就用最大", AppConfig.Parse("""{"Game":{"Applied":true,"Width":1920,"Height":5}}""").Game is { Applied: true, Width: 0, Height: 0 }, true);
 Eq("壞的內容會去掉", AppConfig.Parse("""{"Keys":{"meter":999,"sale":50,"reset":50,"??":60}}""").Keys.Count, 1); Eq("Keys 是 null 也讀得進來", AppConfig.Parse("""{"Keys":null}""").Keys.Count, 0);
+
+// ----- 技能測速 -----
+// 模擬 5 秒的畫面：every = 幾秒放一次，regen = MP 自動回復的時間，slow = MP 條慢慢縮短的雜訊
+CastRate.Result Sim(double every, double fps, double[]? regen = null, double jitter = 0, bool slow = false, Func<double, bool>? skip = null)
+{
+    var rnd = new Random(1); var at = new List<double>();
+    for (double t = 0.21; t < 5; t += every) if (skip?.Invoke(t) != true) at.Add(t + (rnd.NextDouble() - 0.5) * jitter);
+    at.AddRange(regen ?? []);
+    var fr = new List<(double, int)>(); double prev = -1;
+    for (double t = 0; t < 5; t += 1 / fps * (0.8 + 0.4 * rnd.NextDouble())) { int n = at.Count(x => x > prev && x <= t); fr.Add((t, n > 0 ? 20 + rnd.Next(40) : slow && rnd.Next(3) == 0 ? 4 : 0)); prev = t; }
+    return CastRate.Analyze(fr);
+}
+bool Close(CastRate.Result r, double every) => r.Error == null && Math.Abs(r.PerSecond * every - 1) < 0.02;
+foreach (var (every, fps) in new[] { (0.63, 60.0), (0.81, 30.0), (0.36, 30.0), (0.12, 60.0), (0.12, 30.0) }) Eq($"{every} 秒一次，每秒 {fps} 張", Close(Sim(every, fps), every), true);
+Eq("MP 自動回復不影響", Close(Sim(0.6, 60, [0.9, 2.55, 4.15]), 0.6), true);
+Eq("很快的技能加上自動回復", Close(Sim(0.12, 60, [0.9, 2.55, 4.15]), 0.12), true);
+Eq("間隔有一點不準也可以", Close(Sim(0.6, 60, jitter: 0.06), 0.6), true);
+Eq("MP 條慢慢縮短不影響", Close(Sim(0.6, 60, slow: true), 0.6), true);
+Eq("漏看一次也算得對", Close(Sim(0.5, 60, skip: t => t is > 2 and < 2.5), 0.5), true);
+Eq("沒有變化", Sim(9, 60).Error != null, true); Eq("太快看不清楚", Sim(0.05, 30).Error != null, true);
+Eq("亂按不給數字", CastRate.Analyze(Enumerable.Range(0, 300).Select(i => (i / 60.0, i is 10 or 22 or 70 or 85 or 140 or 149 or 200 or 260 or 275 ? 30 : 0)).ToList()).Error != null, true);
+Eq("MP 的框會記住，也不影響別的", AppConfig.Parse(AppConfig.Parse("""{"Game":{"MpBox":[0.1,0.9,0.05,0.02],"MpAspect":2.5}}""").ToJson()).Game is { MpBox.Length: 4, MpAspect: 2.5, SaleBox: null, MeterBox: null }, true);
 
 // ----- 更新 -----
 string Rel(string tag, string url, string digest, string body = "修正語音\\r\\n第二行") =>

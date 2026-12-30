@@ -54,13 +54,17 @@ public class GameWindowConfig
     public double SaleAspect { get; set; }        // 框選當時遊戲畫面的寬高比，變了就要重新確認
     public double[]? MeterBox { get; set; }       // 狩獵測量器截圖上次框的範圍，和販售截圖分開記
     public double MeterAspect { get; set; }
+    public double[]? MpBox { get; set; }          // MP 數字的位置（技能測速）
+    public double MpAspect { get; set; }
 
-    /// <summary>上次框的範圍和當時的寬高比。meter = 狩獵測量器，否則是販售畫面</summary>
-    public (double[]? Box, double Aspect) ShotBox(bool meter) => meter ? (MeterBox, MeterAspect) : (SaleBox, SaleAspect);
+    /// <summary>上次框的範圍和當時的寬高比</summary>
+    public (double[]? Box, double Aspect) ShotBox(ShotKind kind) => kind switch { ShotKind.Meter => (MeterBox, MeterAspect), ShotKind.Mp => (MpBox, MpAspect), _ => (SaleBox, SaleAspect) };
 
-    public void SetShotBox(bool meter, double[] box, double aspect)
+    public void SetShotBox(ShotKind kind, double[] box, double aspect)
     {
-        if (meter) (MeterBox, MeterAspect) = (box, aspect); else (SaleBox, SaleAspect) = (box, aspect);
+        if (kind == ShotKind.Meter) (MeterBox, MeterAspect) = (box, aspect);
+        else if (kind == ShotKind.Mp) (MpBox, MpAspect) = (box, aspect);
+        else (SaleBox, SaleAspect) = (box, aspect);
     }
 }
 
@@ -145,6 +149,7 @@ public class AppConfig
     [
         ("meter", "截狩獵測量器", "經驗計算；測量器要按「＋」展開，不用按停止"),
         ("sale", "截販售畫面", "團隊分紅；要先在網頁選好王"),
+        ("speed", "技能測速", "在遊戲裡按住技能再按；要先在「技能測速」框選 MP 數字"),
         ("timer", "開關打王計時", "關掉時，正在跑的倒數會清掉"),
         ("ruler", "開關血條刻度", ""),
         ("window", "套用遊戲視窗", "用上次的比例、大小和位置；要先在「調整遊戲視窗」套用過一次"),
@@ -223,6 +228,7 @@ public class AppConfig
         if (Game.Width is < 320 or > 10000 || Game.Height is < 200 or > 6000) Game.Width = Game.Height = 0;
         if (!Crop.Valid(Game.SaleBox)) Game.SaleBox = null;
         if (!Crop.Valid(Game.MeterBox)) Game.MeterBox = null;
+        if (!Crop.Valid(Game.MpBox)) Game.MpBox = null;
         // 和技能或前面的功能重複時（例如匯入別人的設定）清掉
         var used = Player.Concat(Bosses.SelectMany(b => b.Skills)).Select(s => s.Key).ToHashSet();
         var old = Keys ?? []; Keys = [];

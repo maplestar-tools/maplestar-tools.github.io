@@ -1,0 +1,63 @@
+namespace MapleToolbox.Core;
+
+/// <summary>
+/// 技能測速：連續看 MP 數字那一小塊，每次改變就是放了一次技能，不用認出數字是多少。
+/// 看的是「每次改變隔多久」，所以 MP 自動回復（偶爾多變一次）不影響結果；不規律時回傳原因，不硬給數字
+/// </summary>
+public static class CastRate
+{
+    /// <summary>PerSecond = 每秒幾次；Fps = 每秒看幾張；Events = MP 改變的時間（秒）；Error = 測不出來的原因，成功是 null</summary>
+    public record Result(double PerSecond, int Casts, double Fps, List<double> Events, string? Error);
+
+    /// <summary>T = 秒，Changed = 和前一張相比，有幾個像素變了</summary>
+    public static Result Analyze(IReadOnlyList<(double T, int Changed)> frames)
+    {
+        if (frames.Count < 10) return new(0, 0, 0, [], "看到的畫面太少，請再測一次。");
+        double fps = (frames.Count - 1) / (frames[^1].T - frames[0].T), gap = 1 / fps;
+
+        // 和變最多的幾次比，差太多的當成雜訊（例如 MP 條慢慢縮短）
+        var top = frames.Select(f => f.Changed).OrderDescending().Take(5).ToList();
+        double min = Math.Max(3, top[top.Count / 2] * 0.25);
+        var ev = new List<double>();
+        double lastHit = double.NegativeInfinity;
+        for (int i = 1; i < frames.Count; i++)
+        {
+            if (frames[i].Changed < min) continue;
+            // 連續兩張都在變，是同一次改變只畫到一半
+            if (frames[i].T - lastHit > gap * 1.5) ev.Add(frames[i].T);
+            lastHit = frames[i].T;
+        }
+        Result Fail(string why) => new(0, 0, fps, ev, why);
+        if (ev.Count == 0) return Fail("MP 數字沒有變化。請確認框的位置，並在測速時按住技能。");
+        if (ev.Count < 5) return Fail("放的次數太少（至少要 5 次），請一直按住技能再測一次。");
+
+        var d = ev.Zip(ev.Skip(1), (a, b) => b - a).Order().ToList();
+        double mid = d[d.Count / 2];
+        if (mid < gap * 2.5) return Fail($"技能太快，或 MP 旁邊有東西一直在動，看不清楚（每秒只看到 {fps:0} 張）。請把框縮小到只有數字，再測一次。");
+
+        // 從前面幾次各試一遍，一次接一次往後找，留下接得最長的
+        int casts = 0, hits = 0; double from = 0, to = 0;
+        for (int s = 0; s < Math.Min(5, ev.Count); s++)
+        {
+            double last = ev[s], step = mid; int c = 0, h = 0;
+            while (true)
+            {
+                double tol = Math.Min(step * 0.45, Math.Max(step * 0.25, gap * 1.2)), next = -1; int k = 1;
+                for (; k <= 2; k++) // 2 = 中間漏看一次
+                {
+                    double want = last + step * k;
+                    var near = ev.Where(t => t > last && Math.Abs(t - want) <= tol).ToList();
+                    if (near.Count == 0) continue;
+                    next = near.MinBy(t => Math.Abs(t - want)); break;
+                }
+                if (next < 0) break;
+                last = next; c += k; h++;
+                if (c >= 4) step = (last - ev[s]) / c;
+            }
+            if (c > casts) (casts, hits, from, to) = (c, h, ev[s], last);
+        }
+        // 對得上的太少，或漏看太多，就不採用
+        if (casts < 4 || hits < (ev.Count - 1) * 0.7 || casts - hits > casts * 0.2) return Fail("間隔忽長忽短，不能確定。請站著不動、一直按住技能，也不要喝水，再測一次。");
+        return new(casts / (to - from), casts, fps, ev, null);
+    }
+}

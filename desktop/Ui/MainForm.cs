@@ -35,7 +35,7 @@ internal sealed class MainForm : Form
         _timerBtn = Theme.Button("打王計時", app.ToggleTimer, true); _rulerBtn = Theme.Button("血條刻度", app.ToggleRuler); _windowBtn = Theme.Button("調整遊戲視窗", app.ShowGameWindow);
         bar.Controls.AddRange([
             _timerBtn, _rulerBtn, _windowBtn,
-            Theme.Button("設定", () => app.ShowSettings()), Theme.Button("重新整理", Reload)]);
+            Theme.Button("技能測速", app.ShowSpeed), Theme.Button("設定", () => app.ShowSettings()), Theme.Button("重新整理", Reload)]);
         _web.Visible = false;
         _upBar.Dock = DockStyle.Top; _upBar.Padding = new Padding(8, 3, 6, 3); _upBar.BackColor = Color.FromArgb(58, 48, 34); _upBar.Visible = false;
         _upText.UseMnemonic = false; _upText.ForeColor = Theme.Accent;
@@ -131,24 +131,26 @@ internal sealed class MainForm : Form
         catch (Exception ex) { _msg.Text = "網站無法顯示：" + ex.Message + "\n打王計時等其他功能可以照常使用。"; }
     }
 
+    private static ShotKind Kind(bool meter) => meter ? ShotKind.Meter : ShotKind.Sale;
+
     /// <summary>截販售畫面（meter = 狩獵測量器）交給網頁。框過一次就直接截；pick = 使用者要重新框選</summary>
     private async Task CaptureGame(bool meter, bool pick)
     {
         if (_shooting) return;
         if (_capture is { IsDisposed: false })
         {
-            if (_capture.Meter == meter) { _capture.Activate(); return; }
+            if (_capture.Kind == Kind(meter)) { _capture.Activate(); return; }
             _capture.Close(); // 正在框另一種，換成現在要的
         }
         if (!pick)
         {
             _shooting = true;
             byte[]? png;
-            try { png = await CaptureForm.Direct(_app.Config.Game, meter, this); } finally { _shooting = false; }
+            try { png = await CaptureForm.Direct(_app.Config.Game, Kind(meter), this); } finally { _shooting = false; }
             if (IsDisposed) return;
             if (png != null) { SendImage(meter, png); return; }
         }
-        _capture = new CaptureForm(_app, meter, png => { SendImage(meter, png); if (!IsDisposed) Activate(); });
+        _capture = new CaptureForm(_app, Kind(meter), png => { SendImage(meter, png); if (!IsDisposed) Activate(); });
         _capture.Show(this);
     }
 
@@ -160,11 +162,11 @@ internal sealed class MainForm : Form
         int id = _waiting = ++_shotId; _waitMeter = meter;
         _shooting = true;
         byte[]? png;
-        try { png = _ready ? await CaptureForm.Direct(_app.Config.Game, meter, this) : null; } finally { _shooting = false; }
+        try { png = _ready ? await CaptureForm.Direct(_app.Config.Game, Kind(meter), this) : null; } finally { _shooting = false; }
         if (IsDisposed) return;
         if (png == null)
         {
-            Post(new { type = "shot-notice", meter, text = Crop.Valid(_app.Config.Game.ShotBox(meter).Box) ? "快捷鍵截不到遊戲畫面。請確認遊戲沒有縮到最小；改過遊戲視窗大小的話，請按「重新框選」。" : "還沒框選過範圍。請先按一次「截遊戲畫面」框選，之後就能用快捷鍵。" });
+            Post(new { type = "shot-notice", meter, text = Crop.Valid(_app.Config.Game.ShotBox(Kind(meter)).Box) ? "快捷鍵截不到遊戲畫面。請確認遊戲沒有縮到最小；改過遊戲視窗大小的話，請按「重新框選」。" : "還沒框選過範圍。請先按一次「截遊戲畫面」框選，之後就能用快捷鍵。" });
             ShotDone(meter, false); return;
         }
         if (!SendImage(meter, png, true)) { ShotDone(meter, false); return; }

@@ -95,6 +95,11 @@ jobs:
         shell: pwsh
         run: ./desktop/tests/window-flow.ps1 -Exe $env:EXE -Out capture-test
 
+      - name: 走一次「技能測速」（只在手動執行時）
+        if: github.event_name == 'workflow_dispatch'
+        shell: pwsh
+        run: ./desktop/tests/speed-flow.ps1 -Exe $env:EXE -Out capture-test
+
       - name: 走一次「檢查更新」（只在手動執行時）
         if: github.event_name == 'workflow_dispatch'
         shell: pwsh

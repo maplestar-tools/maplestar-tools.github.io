@@ -1,0 +1,102 @@
+using System.Diagnostics;
+using System.Drawing.Imaging;
+using System.Runtime.InteropServices;
+using MapleToolbox.Core;
+
+namespace MapleToolbox.Ui;
+
+/// <summary>技能測速：按快捷鍵後，連續看遊戲的 MP 數字 5 秒。只看框起來的那一小塊，畫面不存檔也不送出</summary>
+internal sealed class SpeedTest(App app)
+{
+    public const double Seconds = 5;
+    private bool _running;
+    public bool Running => _running;
+    public string Message { get; private set; } = "";      // 還沒測到數字時要顯示的原因
+    public CastRate.Result? Last { get; private set; }
+    public List<string> History { get; } = [];             // 最近幾次的結果，新的在前
+    public string Details { get; private set; } = "";      // 給開發者看的紀錄
+    public Bitmap? Picture { get; private set; }           // 最後看到的那一小塊，讓使用者確認有沒有框對
+    public event Action? Changed;
+
+    /// <summary>在遊戲裡按快捷鍵：響一聲開始，結束時用提示音說有沒有測到</summary>
+    public async Task Start()
+    {
+        if (_running) return;
+        _running = true; Last = null; Message = "測速中…請一直按住技能"; Changed?.Invoke();
+        string? error; Bitmap? pic = null; CastRate.Result? r = null; List<(double T, int Changed)> frames = [];
+        try
+        {
+            var (where, why) = Locate();
+            error = why;
+            if (where is { } w)
+            {
+                app.Voice.Say("", "beep:ding", 0);
+                await Task.Delay(500); // 等提示音響完，也讓技能先穩定下來
+                (frames, pic, error) = await Task.Run(() => Watch(w.Handle, w.Area));
+                if (error == null) { r = CastRate.Analyze(frames); error = r.Error; }
+            }
+        }
+        catch (Exception ex) { error = "測速失敗：" + ex.Message; }
+        _running = false;
+        Last = error == null ? r : null; Message = error ?? "";
+        if (Last is { } ok) { History.Insert(0, $"每秒 {ok.PerSecond:0.00} 次"); if (History.Count > 5) History.RemoveAt(5); }
+        if (pic != null) { var old = Picture; Picture = pic; Changed?.Invoke(); old?.Dispose(); } else Changed?.Invoke();
+        Details = $"結果：{(Last is { } x ? $"{x.PerSecond:0.000} 次／秒，共 {x.Casts} 次" : error)}\n範圍：{pic?.Width}×{pic?.Height}，每秒 {r?.Fps:0.0} 張，共 {frames.Count} 張\n"
+            + $"改變的時間：{string.Join(" ", (r?.Events ?? []).Select(t => t.ToString("0.000")))}\n"
+            + $"每張變了幾點：{string.Join(" ", frames.Where(f => f.Changed > 0).Select(f => $"{f.T:0.000}:{f.Changed}"))}";
+        app.Voice.Shot(Last != null);
+    }
+
+    /// <summary>遊戲視窗和 MP 數字在螢幕上的位置；不能測時回傳原因</summary>
+    private ((IntPtr Handle, Rc Area)? Where, string? Error) Locate()
+    {
+        var g = app.Config.Game;
+        var (box, aspect) = g.ShotBox(ShotKind.Mp);
+        if (!Crop.Valid(box)) return (null, "還沒框選 MP 數字。請先按「框選 MP 數字」。");
+        if (Native.FindGame(Native.ListWindows(), g) is not { } t || !Native.IsForeground(t.Handle)) return (null, "要在遊戲裡按快捷鍵才能測。");
+        var c = Native.Geometry(t.Handle).Client;
+        if (!Crop.SameShape(aspect, c.W, c.H)) return (null, "遊戲視窗的比例變了，請重新框選 MP 數字。");
+        var r = Crop.ToPixels(box!, c.W, c.H);
+        return ((t.Handle, new Rc(c.L + r.L, c.T + r.T, c.L + r.R, c.T + r.B)), null);
+    }
+
+    /// <summary>連續截那一小塊，記下每張和前一張差多少。在背景執行，不會卡住畫面</summary>
+    private static (List<(double, int)> Frames, Bitmap Picture, string? Error) Watch(IntPtr game, Rc a)
+    {
+        var bmp = new Bitmap(a.W, a.H, PixelFormat.Format32bppRgb);
+        var frames = new List<(double, int)>();
+        int[] now = new int[a.W * a.H], old = new int[a.W * a.H];
+        string? error = null;
+        using (var g = Graphics.FromImage(bmp))
+        {
+            var sw = Stopwatch.StartNew();
+            for (double next = 0; sw.Elapsed.TotalSeconds < Seconds;)
+            {
+                if (!Native.IsForeground(game)) { error = "測到一半離開了遊戲，請再測一次。"; break; }
+                g.CopyFromScreen(a.L, a.T, 0, 0, bmp.Size);
+                double t = sw.Elapsed.TotalSeconds;
+                var data = bmp.LockBits(new Rectangle(0, 0, a.W, a.H), ImageLockMode.ReadOnly, PixelFormat.Format32bppRgb);
+                Marshal.Copy(data.Scan0, now, 0, now.Length); // 每個像素 4 個位元組，列與列之間沒有空隙
+                bmp.UnlockBits(data);
+                frames.Add((t, frames.Count == 0 ? 0 : Diff(now, old)));
+                (now, old) = (old, now);
+                // 大約每秒 80 張就夠，不要讓遊戲變慢
+                next = Math.Max(next + 0.012, t);
+                while (sw.Elapsed.TotalSeconds < next) Thread.Sleep(1);
+            }
+        }
+        return (frames, bmp, error);
+    }
+
+    /// <summary>顏色明顯不同的像素有幾個</summary>
+    private static int Diff(int[] a, int[] b)
+    {
+        int n = 0;
+        for (int i = 0; i < a.Length; i++)
+        {
+            int x = a[i], y = b[i];
+            if (Math.Abs((x >> 16 & 255) - (y >> 16 & 255)) + Math.Abs((x >> 8 & 255) - (y >> 8 & 255)) + Math.Abs((x & 255) - (y & 255)) > 90) n++;
+        }
+        return n;
+    }
+}

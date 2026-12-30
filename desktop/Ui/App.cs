@@ -12,7 +12,8 @@ internal sealed class App : ApplicationContext
     public AppConfig Config { get; private set; }
     public Voice Voice { get; } = new();
     public Updater Updater { get; } = new();
-    private MainForm? _main; private TimerForm? _timer; private RulerForm? _ruler; private SettingsForm? _settings; private GameWindowForm? _game;
+    public SpeedTest Speed { get; }
+    private MainForm? _main; private TimerForm? _timer; private RulerForm? _ruler; private SettingsForm? _settings; private GameWindowForm? _game; private SpeedForm? _speed;
     private readonly NotifyIcon _tray;
     private readonly System.Windows.Forms.Timer _save = new() { Interval = 600 };
     private readonly System.Windows.Forms.Timer _keys = new() { Interval = 30 };
@@ -22,6 +23,7 @@ internal sealed class App : ApplicationContext
     public App(string[] args)
     {
         Config = LoadConfig();
+        Speed = new SpeedTest(this);
         _save.Tick += (_, _) => SaveNow();
         _keys.Tick += (_, _) => PollKeys(); _keys.Start();
         var menu = new ContextMenuStrip();
@@ -29,6 +31,7 @@ internal sealed class App : ApplicationContext
         menu.Items.Add("打王計時", null, (_, _) => ToggleTimer());
         menu.Items.Add("血條刻度", null, (_, _) => ToggleRuler());
         menu.Items.Add("調整遊戲視窗", null, (_, _) => ShowGameWindow());
+        menu.Items.Add("技能測速", null, (_, _) => ShowSpeed());
         menu.Items.Add("設定", null, (_, _) => ShowSettings());
         menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add("結束", null, (_, _) => Quit());
@@ -52,6 +55,7 @@ internal sealed class App : ApplicationContext
     /// <summary>tab = 直接切到哪個分頁，不填就停在目前的</summary>
     public void ShowSettings(string? tab = null) { _settings = Open(_settings, () => new SettingsForm(this), () => _settings = null); if (tab != null) _settings.SelectTab(tab); }
     public void ShowGameWindow() => _game = Open(_game, () => new GameWindowForm(this), () => _game = null);
+    public void ShowSpeed() => _speed = Open(_speed, () => new SpeedForm(this), () => _speed = null);
     public void ToggleTimer() { if (_timer != null) _timer.Close(); else _timer = Open(_timer, () => new TimerForm(this), () => { _timer = null; RefreshRuler(); }); RefreshRuler(); }
     public void ToggleRuler() { if (_ruler != null) _ruler.Close(); else _ruler = Open(_ruler, () => new RulerForm(this), () => _ruler = null); }
 
@@ -72,6 +76,7 @@ internal sealed class App : ApplicationContext
             if (Native.ForegroundIsMe() || !Config.HotkeyAllowed(Native.ForegroundExe())) continue; // 在工具箱或別的程式打字時不觸發
             switch (a.Id)
             {
+                case "speed": _ = Speed.Start(); break;
                 case "timer": ToggleTimer(); break;
                 case "ruler": ToggleRuler(); break;
                 case "window": if (!GameWindow.ApplyLast(this)) Voice.Shot(false); break;
@@ -101,7 +106,7 @@ internal sealed class App : ApplicationContext
 
     private void ExitIfIdle()
     {
-        if (!_quitting && _main == null && _timer == null && _ruler == null && _settings == null && _game == null) Quit();
+        if (!_quitting && _main == null && _timer == null && _ruler == null && _settings == null && _game == null && _speed == null) Quit();
     }
 
     private void Quit()
@@ -109,7 +114,7 @@ internal sealed class App : ApplicationContext
         if (_quitting) return;
         _quitting = true;
         // 設定視窗關閉時會收下還在輸入的內容，要在存檔前關
-        foreach (var f in new Form?[] { _settings, _game, _timer, _ruler, _main }) f?.Close();
+        foreach (var f in new Form?[] { _settings, _game, _speed, _timer, _ruler, _main }) f?.Close();
         _keys.Dispose();
         SaveNow();
         _tray.Visible = false; _tray.Dispose(); Voice.Dispose(); Updater.Dispose();
@@ -131,6 +136,7 @@ internal sealed class App : ApplicationContext
         if (_settings != null && _settings != from) _settings.Reload();
         RefreshRuler();
         _main?.ShowKeys();
+        _speed?.ShowState();
         SaveSoon();
     }
 

@@ -4,11 +4,11 @@ using MapleToolbox.Core;
 
 namespace MapleToolbox.Ui;
 
-/// <summary>截遊戲畫面：框住販售畫面或狩獵測量器後交給網頁辨識，只會送出框起來的部分</summary>
+/// <summary>截遊戲畫面：框住販售畫面或狩獵測量器後交給網頁辨識，只會送出框起來的部分。技能測速也用這裡框 MP 數字，只記位置</summary>
 internal sealed class CaptureForm : Form
 {
     private readonly App _app;
-    public readonly bool Meter; // true = 狩獵測量器，false = 販售畫面
+    public readonly ShotKind Kind;
     private readonly Action<byte[]> _send;
     private readonly ComboBox _win = Theme.Combo();
     private readonly Label _msg = Theme.Label("");
@@ -18,19 +18,20 @@ internal sealed class CaptureForm : Form
     private double[]? _box;
     private PointF? _from;
     private bool _busy, _loading;
+    private float _zoom = 1; private PointF _pan; // 框 MP 數字時用滾輪放大
 
     private sealed class Canvas : Panel { public Canvas() { DoubleBuffered = ResizeRedraw = true; } }
 
-    public CaptureForm(App app, bool meter, Action<byte[]> send)
+    public CaptureForm(App app, ShotKind kind, Action<byte[]> send)
     {
-        _app = app; Meter = meter; _send = send;
-        Theme.Apply(this, meter ? "截狩獵測量器" : "截遊戲畫面", new Size(1000, 680));
+        _app = app; Kind = kind; _send = send;
+        Theme.Apply(this, kind switch { ShotKind.Meter => "截狩獵測量器", ShotKind.Mp => "框選 MP 數字", _ => "截遊戲畫面" }, new Size(1000, 680));
         MinimumSize = new Size(520, 360); MinimizeBox = false; ShowInTaskbar = false; StartPosition = FormStartPosition.CenterParent;
-        _box = app.Config.Game.ShotBox(meter).Box is { } old && Crop.Valid(old) ? old : null;
+        _box = app.Config.Game.ShotBox(kind).Box is { } old && Crop.Valid(old) ? old : null;
 
         var bar = Theme.Flow(); bar.Dock = DockStyle.Top; bar.Padding = new Padding(8, 4, 8, 4); bar.BackColor = Theme.Panel;
         _win.Width = 300;
-        _ok = Theme.Button("辨識", Send, true); _again = Theme.Button("重新截圖", () => _ = Shoot());
+        _ok = Theme.Button(kind == ShotKind.Mp ? "確定" : "辨識", Send, true); _again = Theme.Button("重新截圖", () => _ = Shoot());
         bar.Controls.AddRange([Theme.Label("遊戲視窗"), _win, _again, _ok]);
         _msg.ForeColor = Theme.Accent; _msg.UseMnemonic = false;
         var note = Theme.Flow(); note.Dock = DockStyle.Top; note.Padding = new Padding(8, 0, 8, 0); note.Controls.Add(_msg);
@@ -43,7 +44,7 @@ internal sealed class CaptureForm : Form
         _win.SelectedIndexChanged += (_, _) => { if (!_loading) _ = Shoot(); };
         _view.Paint += (_, e) => Draw(e.Graphics);
         _view.MouseDown += (_, e) => { if (e.Button == MouseButtons.Left && _img != null && !_busy) { _from = ToImage(e.Location); _box = null; ShowState(); } };
-        _view.MouseMove += (_, e) => { if (_from is { } a && _img != null) { var b = ToImage(e.Location); _box = Crop.FromDrag(a.X, a.Y, b.X, b.Y, _img.Width, _img.Height); _view.Invalidate(); } };
+        _view.MouseMove += (_, e) => { if (_from is { } a && _img != null) { var b = ToImage(e.Location); _box = Crop.FromDrag(a.X, a.Y, b.X, b.Y, _img.Width, _img.Height, Kind == ShotKind.Mp ? Crop.MinMp : Crop.Min); _view.Invalidate(); } };
         _view.MouseUp += (_, _) => { _from = null; ShowState(); if (_ok.Enabled) _ok.Focus(); }; // 框完按 Enter 就是辨識，不是重新截圖
         ShowState();
     }
@@ -81,7 +82,7 @@ internal sealed class CaptureForm : Form
                 var bmp = await Grab(t.Handle, this);
                 if (IsDisposed) { bmp?.Dispose(); return; }
                 _img = bmp;
-                if (bmp == null) error = $"截不到遊戲畫面。請改用 Win + Shift + S 框選，再按「{(Meter ? "貼上測量器截圖" : "貼上販售截圖")}」。";
+                if (bmp == null) error = Kind == ShotKind.Mp ? "截不到遊戲畫面，請按「重新截圖」再試一次。" : $"截不到遊戲畫面。請改用 Win + Shift + S 框選，再按「{(Kind == ShotKind.Meter ? "貼上測量器截圖" : "貼上販售截圖")}」。";
             }
         }
         catch (Exception ex) { error = "截圖失敗：" + ex.Message; }
@@ -120,9 +121,9 @@ internal sealed class CaptureForm : Form
     }
 
     /// <summary>框過一次之後直接截，不開視窗；需要使用者處理時（找不到遊戲、縮到最小、比例變了、截不到）回傳 null</summary>
-    public static async Task<byte[]?> Direct(GameWindowConfig g, bool meter, Form back)
+    public static async Task<byte[]?> Direct(GameWindowConfig g, ShotKind kind, Form back)
     {
-        var (box, aspect) = g.ShotBox(meter);
+        var (box, aspect) = g.ShotBox(kind);
         if (!Crop.Valid(box)) return null;
         try
         {
@@ -159,7 +160,7 @@ internal sealed class CaptureForm : Form
     private void ShowState(string? text = null)
     {
         _ok.Enabled = !_busy && _img != null && _box != null; _again.Enabled = !_busy;
-        _msg.Text = text ?? (_box == null ? (Meter ? "先按測量器的「＋」展開，再用滑鼠框住整個測量器。" : "用滑鼠框住販售畫面，要包含物品名稱、銷售完畢和價格。") : "範圍正確就按「辨識」（Enter）；不對的話直接重新框選。範圍會記住，之後不會再跳出這個視窗。");
+        _msg.Text = text ?? (Kind == ShotKind.Mp ? (_box == null ? "滾輪放大畫面，再用滑鼠框住 MP 的數字，不要框到 HP 或其他會動的東西。" : "範圍正確就按「確定」（Enter）；不對的話直接重新框選。") : _box == null ? (Kind == ShotKind.Meter ? "先按測量器的「＋」展開，再用滑鼠框住整個測量器。" : "用滑鼠框住販售畫面，要包含物品名稱、銷售完畢和價格。") : "範圍正確就按「辨識」（Enter）；不對的話直接重新框選。範圍會記住，之後不會再跳出這個視窗。");
         _view.Invalidate();
     }
 
@@ -168,7 +169,21 @@ internal sealed class CaptureForm : Form
     {
         if (_img == null) return default;
         float s = Math.Min((float)_view.Width / _img.Width, (float)_view.Height / _img.Height);
-        return new((_view.Width - _img.Width * s) / 2, (_view.Height - _img.Height * s) / 2, _img.Width * s, _img.Height * s);
+        s *= _zoom;
+        return new((_view.Width - _img.Width * s) / 2 + _pan.X, (_view.Height - _img.Height * s) / 2 + _pan.Y, _img.Width * s, _img.Height * s);
+    }
+
+    /// <summary>框 MP 數字時，滾輪以滑鼠的位置為中心放大縮小</summary>
+    protected override void OnMouseWheel(MouseEventArgs e)
+    {
+        base.OnMouseWheel(e);
+        if (Kind != ShotKind.Mp || _img == null || _from != null) return;
+        var p = _view.PointToClient(Cursor.Position);
+        var at = ToImage(p);
+        _zoom = Math.Clamp(_zoom * (e.Delta > 0 ? 1.4f : 1 / 1.4f), 1, 12);
+        _pan = default;
+        if (_zoom > 1) { var a = Area(); _pan = new(p.X - (a.X + at.X * a.Width / _img.Width), p.Y - (a.Y + at.Y * a.Height / _img.Height)); } // 滑鼠指的地方不動
+        _view.Invalidate();
     }
 
     private PointF ToImage(Point p) { var a = Area(); return new((p.X - a.X) * _img!.Width / a.Width, (p.Y - a.Y) * _img.Height / a.Height); }
@@ -193,7 +208,7 @@ internal sealed class CaptureForm : Form
         if (Cut(_img, _box) is not { } png) return;
         var g = _app.Config.Game;
         (g.Exe, g.Title) = (t.Exe, t.Title);
-        g.SetShotBox(Meter, _box, (double)_img.Width / _img.Height);
+        g.SetShotBox(Kind, _box, (double)_img.Width / _img.Height);
         _app.SaveSoon();
         Close();
         _send(png);
