@@ -551,7 +551,8 @@ function toggleSection(headerEl, sectionId) {
     const content = document.getElementById(sectionId);
     if (!content) return;
     // 優先找有 id 的箭頭 span（避免標題列有多個 span 時找錯）
-    const arrowId = sectionId.replace('-section', '-toggle-arrow');
+    // 共用結算紀錄的 id 是 -content 結尾，也要換掉，否則會找到內容本身，把整個卡片清掉
+    const arrowId = sectionId.replace(/-(section|content)$/, '-toggle-arrow');
     const span = document.getElementById(arrowId) || headerEl.querySelector('span');
     if (content.style.maxHeight === '0px') {
         content.style.maxHeight = content.scrollHeight + 1000 + "px";
