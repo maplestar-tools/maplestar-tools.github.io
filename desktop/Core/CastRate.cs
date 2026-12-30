@@ -33,7 +33,7 @@ public static class CastRate
 
         var d = ev.Zip(ev.Skip(1), (a, b) => b - a).Order().ToList();
         double mid = d[d.Count / 2];
-        if (mid < gap * 2.5) return Fail($"技能太快，或 MP 旁邊有東西一直在動，看不清楚（每秒只看到 {fps:0} 張）。請把框縮小到只有數字，再測一次。");
+        if (mid < gap * 2) return Fail($"技能太快，或 MP 旁邊有東西一直在動，看不清楚（每秒只看到 {fps:0} 張）。請把框縮小到只有數字，再測一次。");
 
         // 從前面幾次各試一遍，一次接一次往後找，留下接得最長的
         int casts = 0, hits = 0; double from = 0, to = 0;
@@ -57,7 +57,24 @@ public static class CastRate
             if (c > casts) (casts, hits, from, to) = (c, h, ev[s], last);
         }
         // 對得上的太少，或漏看太多，就不採用
-        if (casts < 4 || hits < (ev.Count - 1) * 0.7 || casts - hits > casts * 0.2) return Fail("間隔忽長忽短，不能確定。請站著不動、一直按住技能，也不要喝水，再測一次。");
+        bool bad = casts < 4 || hits < (ev.Count - 1) * 0.7 || casts - hits > casts * 0.2;
+        // 很快的技能（例如每秒 16 次）每次只隔三四張畫面，一次一次接容易接錯，改看整段時間的節奏
+        if (mid < 0.2 && Rhythm(ev, mid) is { } f) return new(f, (int)Math.Round(f * (ev[^1] - ev[0])), fps, ev, null);
+        if (bad) return Fail("間隔忽長忽短，不能確定。請站著不動、一直按住技能，也不要喝水，再測一次。");
         return new(casts / (to - from), casts, fps, ev, null);
+    }
+
+    /// <summary>找出最符合整段改變時間的固定節奏（每秒幾次）；不夠規律回傳 null。多一兩次（回復）、少一兩次（漏看）都不影響</summary>
+    private static double? Rhythm(List<double> ev, double mid)
+    {
+        double span = ev[^1] - ev[0], best = 0, at = 0;
+        for (double f = 0.7 / mid; f <= 1.4 / mid; f += 0.05 / span)
+        {
+            double x = 0, y = 0;
+            foreach (double t in ev) { double a = 2 * Math.PI * f * t; x += Math.Cos(a); y += Math.Sin(a); }
+            double r = Math.Sqrt(x * x + y * y) / ev.Count; // 1 = 完全規律，0 = 亂的
+            if (r > best) (best, at) = (r, f);
+        }
+        return best >= 0.6 && ev.Count >= 20 && ev.Count >= at * span * 0.75 ? at : null;
     }
 }

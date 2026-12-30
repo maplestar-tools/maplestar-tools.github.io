@@ -13,6 +13,11 @@ internal static partial class Native
     /// <summary>這個鍵現在按著，或上次查詢之後按過</summary>
     public static bool KeyPressed(int vk) => (GetAsyncKeyState(vk) & 0x8001) != 0;
 
+    // ----- 計時精準度（技能測速時用） -----
+    [DllImport("winmm.dll")] private static extern uint timeBeginPeriod(uint ms);
+    [DllImport("winmm.dll")] private static extern uint timeEndPeriod(uint ms);
+    public static void FineTimer(bool on) { if (on) _ = timeBeginPeriod(1); else _ = timeEndPeriod(1); }
+
     // ----- 視窗 -----
     private delegate bool EnumProc(IntPtr h, IntPtr l);
     [DllImport("user32.dll")] private static extern bool EnumWindows(EnumProc cb, IntPtr l);

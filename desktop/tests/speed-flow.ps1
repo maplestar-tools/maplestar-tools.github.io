@@ -43,7 +43,7 @@ try {
     for ($i = 0; $i -lt 30 -and !$main; $i++) { Start-Sleep 1; $app.Refresh(); if ($app.MainWindowHandle -ne 0) { $main = $AE::FromHandle($app.MainWindowHandle) } }
     (Find $main "Descendants" "技能測速").GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke()
     $win = Find $AE::RootElement "Children" "技能測速"
-    foreach ($every in 0.6, 0.18, 0) {
+    foreach ($every in 0.6, 0.18, 0.0625, 0) {
         $game = Start-Process powershell -ArgumentList "-NoProfile -ExecutionPolicy Bypass -File $Out/fake-mp.ps1 $every" -PassThru
         Start-Sleep 5
         [void](New-Object -ComObject WScript.Shell).AppActivate("MapleStory Test"); Start-Sleep 1

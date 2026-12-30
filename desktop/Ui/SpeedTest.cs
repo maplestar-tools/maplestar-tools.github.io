@@ -69,21 +69,27 @@ internal sealed class SpeedTest(App app)
         string? error = null;
         using (var g = Graphics.FromImage(bmp))
         {
+            // Windows 平常最短只能等 15 毫秒，測速的 5 秒內改成 1 毫秒，結束就還原
+            Native.FineTimer(true);
             var sw = Stopwatch.StartNew();
-            for (double next = 0; sw.Elapsed.TotalSeconds < Seconds;)
+            try
             {
-                if (!Native.IsForeground(game)) { error = "測到一半離開了遊戲，請再測一次。"; break; }
-                g.CopyFromScreen(a.L, a.T, 0, 0, bmp.Size);
-                double t = sw.Elapsed.TotalSeconds;
-                var data = bmp.LockBits(new Rectangle(0, 0, a.W, a.H), ImageLockMode.ReadOnly, PixelFormat.Format32bppRgb);
-                Marshal.Copy(data.Scan0, now, 0, now.Length); // 每個像素 4 個位元組，列與列之間沒有空隙
-                bmp.UnlockBits(data);
-                frames.Add((t, frames.Count == 0 ? 0 : Diff(now, old)));
-                (now, old) = (old, now);
-                // 大約每秒 80 張就夠，不要讓遊戲變慢
-                next = Math.Max(next + 0.012, t);
-                while (sw.Elapsed.TotalSeconds < next) Thread.Sleep(1);
+                for (double next = 0; sw.Elapsed.TotalSeconds < Seconds;)
+                {
+                    if (!Native.IsForeground(game)) { error = "測到一半離開了遊戲，請再測一次。"; break; }
+                    g.CopyFromScreen(a.L, a.T, 0, 0, bmp.Size);
+                    double t = sw.Elapsed.TotalSeconds;
+                    var data = bmp.LockBits(new Rectangle(0, 0, a.W, a.H), ImageLockMode.ReadOnly, PixelFormat.Format32bppRgb);
+                    Marshal.Copy(data.Scan0, now, 0, now.Length); // 每個像素 4 個位元組，列與列之間沒有空隙
+                    bmp.UnlockBits(data);
+                    frames.Add((t, frames.Count == 0 ? 0 : Diff(now, old)));
+                    (now, old) = (old, now);
+                    // 最快的技能每秒 16 次，看到每秒 100 張左右就夠，不要讓遊戲變慢
+                    next = Math.Max(next + 0.01, t);
+                    while (sw.Elapsed.TotalSeconds < next) Thread.Sleep(1);
+                }
             }
+            finally { Native.FineTimer(false); }
         }
         return (frames, bmp, error);
     }

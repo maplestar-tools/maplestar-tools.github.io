@@ -157,11 +157,12 @@ Eq("壞的內容會去掉", AppConfig.Parse("""{"Keys":{"meter":999,"sale":50,"r
 
 // ----- 技能測速 -----
 // 模擬 5 秒的畫面：every = 幾秒放一次，regen = MP 自動回復的時間，slow = MP 條慢慢縮短的雜訊
-CastRate.Result Sim(double every, double fps, double[]? regen = null, double jitter = 0, bool slow = false, Func<double, bool>? skip = null)
+CastRate.Result Sim(double every, double fps, double[]? regen = null, double jitter = 0, bool slow = false, Func<double, bool>? skip = null, int seed = 1)
 {
-    var rnd = new Random(1); var at = new List<double>();
+    var rnd = new Random(seed); var at = new List<double>();
     for (double t = 0.21; t < 5; t += every) if (skip?.Invoke(t) != true) at.Add(t + (rnd.NextDouble() - 0.5) * jitter);
     at.AddRange(regen ?? []);
+    at = at.Select(x => Math.Ceiling(x * 60) / 60).ToList(); // 遊戲自己每秒只畫 60 張
     var fr = new List<(double, int)>(); double prev = -1;
     for (double t = 0; t < 5; t += 1 / fps * (0.8 + 0.4 * rnd.NextDouble())) { int n = at.Count(x => x > prev && x <= t); fr.Add((t, n > 0 ? 20 + rnd.Next(40) : slow && rnd.Next(3) == 0 ? 4 : 0)); prev = t; }
     return CastRate.Analyze(fr);
@@ -170,6 +171,10 @@ bool Close(CastRate.Result r, double every) => r.Error == null && Math.Abs(r.Per
 foreach (var (every, fps) in new[] { (0.63, 60.0), (0.81, 30.0), (0.36, 30.0), (0.12, 60.0), (0.12, 30.0) }) Eq($"{every} 秒一次，每秒 {fps} 張", Close(Sim(every, fps), every), true);
 Eq("MP 自動回復不影響", Close(Sim(0.6, 60, [0.9, 2.55, 4.15]), 0.6), true);
 Eq("很快的技能加上自動回復", Close(Sim(0.12, 60, [0.9, 2.55, 4.15]), 0.12), true);
+// 最快的技能每秒 16 次；電腦慢一點、加上自動回復也要測得準，每種情況試 40 次
+foreach (var (every, fps) in new[] { (0.0625, 100.0), (0.0625, 60.0), (0.0625, 45.0), (0.09, 60.0), (0.12, 45.0), (0.15, 30.0) })
+    Eq($"快技能 {every} 秒，每秒 {fps} 張", Enumerable.Range(1, 40).Count(k => Close(Sim(every, fps, [0.9, 2.55, 4.15], seed: k), every)), 40);
+Eq("快但是亂的不給數字", Enumerable.Range(1, 40).Count(k => { var rr = new Random(k); return CastRate.Analyze(Enumerable.Range(0, 300).Select(i => (i / 60.0, rr.Next(6) == 0 ? 30 : 0)).ToList()).Error == null; }), 0);
 Eq("間隔有一點不準也可以", Close(Sim(0.6, 60, jitter: 0.06), 0.6), true);
 Eq("MP 條慢慢縮短不影響", Close(Sim(0.6, 60, slow: true), 0.6), true);
 Eq("漏看一次也算得對", Close(Sim(0.5, 60, skip: t => t is > 2 and < 2.5), 0.5), true);
