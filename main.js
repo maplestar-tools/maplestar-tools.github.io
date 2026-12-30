@@ -272,6 +272,7 @@ function bindEvents() {
     document.getElementById('btn-tab-exp').addEventListener('click',   () => switchTab('exp-calc'));
     document.getElementById('btn-tab-party').addEventListener('click', () => switchTab('party-plan'));
     document.getElementById('btn-tab-ratio').addEventListener('click', () => switchTab('ratio-calc'));
+    initToTopButton();
 
     // 雲端同步
     document.getElementById('btn-load-cloud').addEventListener('click', () => loadFromCloud(false));
@@ -542,6 +543,15 @@ function switchTab(tabId) {
     document.getElementById(tabId).classList.add('active');
     const map = { home: 'btn-tab-home', 'money-split': 'btn-tab-money', 'equip-calc': 'btn-tab-equip', 'exp-calc': 'btn-tab-exp', 'party-plan': 'btn-tab-party', 'ratio-calc': 'btn-tab-ratio' };
     if (map[tabId]) document.getElementById(map[tabId]).classList.add('active');
+}
+
+// 右下角「回到最上面」按鈕：往下捲超過 300 像素才出現
+function initToTopButton() {
+    const btn = document.getElementById('btn-to-top');
+    const update = () => btn.classList.toggle('show', window.scrollY > 300);
+    window.addEventListener('scroll', update, { passive: true });
+    btn.addEventListener('click', () => window.scrollTo({ top: 0, behavior: 'smooth' }));
+    update();
 }
 
 // ==========================================================================

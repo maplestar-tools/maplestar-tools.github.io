@@ -966,3 +966,27 @@ h1 {
 @media (max-width: 600px) {
     .meter-bar, .meter-fields { grid-template-columns: 1fr; }
 }
+
+/* ==== 右下角「回到最上面」按鈕 ==== */
+/* 平常半透明，盡量不擋內容；層級比視窗和提醒訊息低 */
+#btn-to-top {
+    position: fixed;
+    right: 10px;
+    bottom: 20px;
+    width: 40px;
+    height: 40px;
+    padding: 0;
+    border: 1px solid #555;
+    border-radius: 50%;
+    background: #2d2d2d;
+    color: #fff;
+    font-size: 14px;
+    line-height: 1;
+    cursor: pointer;
+    z-index: 900;
+    opacity: 0;
+    visibility: hidden;
+    transition: opacity 0.2s, visibility 0.2s;
+}
+#btn-to-top.show { opacity: 0.55; visibility: visible; }
+#btn-to-top.show:hover, #btn-to-top.show:focus-visible { opacity: 1; }

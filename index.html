@@ -6,7 +6,7 @@
     <title>楓星工具箱</title>
     <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🍁</text></svg>">
     <!-- ?v= 是版本號碼：改了 style.css 或 main.js 就要換，否則重新整理後可能還是舊的（瀏覽器會暫存 10 分鐘） -->
-    <link rel="stylesheet" href="style.css?v=20261230-1">
+    <link rel="stylesheet" href="style.css?v=20261230-2">
 </head>
 <body>
 
@@ -928,7 +928,9 @@
 </div><!-- end content -->
 
 <!-- Toast 提示訊息（右下角） -->
-<div id="toast" style="position:fixed;bottom:20px;right:20px;padding:15px 25px;background:#333;color:#fff;border-radius:5px;display:none;z-index:9999;box-shadow:0 4px 6px rgba(0,0,0,0.3);"></div>
+<!-- 回到最上面：往下捲才出現；提醒訊息固定顯示在它的上方，不會互相蓋住 -->
+<button id="btn-to-top" type="button" title="回到最上面" aria-label="回到最上面">▲</button>
+<div id="toast" style="position:fixed;bottom:70px;right:20px;max-width:calc(100vw - 40px);box-sizing:border-box;padding:15px 25px;background:#333;color:#fff;border-radius:5px;display:none;z-index:9999;box-shadow:0 4px 6px rgba(0,0,0,0.3);"></div>
 
 <!-- 同步狀態面板（右上角固定） -->
 <div id="sync-panel" style="position:fixed;top:20px;right:20px;background:rgba(40,44,52,0.9);color:white;padding:12px;border-radius:12px;z-index:9999;box-shadow:0 4px 6px rgba(0,0,0,0.3);font-family:sans-serif;">
@@ -1069,6 +1071,6 @@
 </div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
-<script type="module" src="main.js?v=20261230-1"></script>
+<script type="module" src="main.js?v=20261230-2"></script>
 </body>
 </html>
