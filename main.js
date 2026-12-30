@@ -3039,12 +3039,11 @@ const EQ_CAL_AFTER = ['cm','cS','cP']; // 脫掉後的面板，至少要填一�
 const EQ_CAL_LIMIT = 5; // 最多校正幾件
 const EQ_CAL_NAMES = { cx: '主屬', cp: '主屬 %', cs: '副屬', csp: '副屬 %', call: '全屬性 %', ca: '攻擊力', cap: '攻擊力 %' };
 // 能力價值：[代號, 名稱, 增加 1 單位的能力差異, 預設數量]
+// 副屬影響很小、全屬性 % 幾乎等於主屬 %，所以能力價值和能力換算都不列；裝備比較（EQ_CMP）仍保留
 const EQ_ROWS = [
     ['atk',  '攻擊力',      { A: 1 },         10],
     ['main', '主屬',        { M: 1 },         10],
-    ['sub',  '副屬',        { S: 1 },         10],
     ['mainp','主屬 %',      { Mp: 1 },        9],
-    ['all',  '全屬性 %',    { Mp: 1, Sp: 1 }, 6],
     ['ap',   '攻擊力 %',    { Ap: 1 },        9],
     ['d',    '總傷害 %',    { D: 1 },         9],
     ['bd',   'BOSS 傷害 %', { BD: 1 },        30],
@@ -3321,9 +3320,10 @@ function renderEquipChar() {
 
     eqEl('now').innerHTML = [['基礎主屬', c.B], ['最大表攻', c.P], ['主屬', c.M], ['副屬', c.S]]
         .map(([n, v]) => `<div>${n}<b>${v}</b></div>`).join('');
-    eqEl('pct').innerHTML = [['主屬 %','p'],['副屬 %','ps'],['攻擊力 %','a']].map(([n, k]) => {
+    // 攻擊力（A）是反推出來的，還沒乘上攻擊力 %
+    eqEl('pct').innerHTML = [['主屬 %','p','%'],['副屬 %','ps','%'],['攻擊力 %','a','%'],['攻擊力','A','']].map(([n, k, unit]) => {
         const u = [...new Set(out.map(o => o[k]))].sort((x, y) => x - y);
-        const [text, cls, tag] = !u.length ? ['—','bad','對不上，請更新角色'] : u.length === 1 ? [u[0] + '%','ok','已確定'] : [`${u[0]}～${u.at(-1)}%`,'maybe',`${u.length} 種可能`];
+        const [text, cls, tag] = !u.length ? ['—','bad','對不上，請更新角色'] : u.length === 1 ? [u[0] + unit,'ok','已確定'] : [`${u[0]}～${u.at(-1)}${unit}`,'maybe',`${u.length} 種可能`];
         if (k === 'ps' && eqSubWide(out)) return `<div>${n}<b>${text}</b><span class="eq-tag mute">範圍大，影響小</span></div>`;
         return `<div>${n}<b>${text}</b><span class="eq-tag ${cls}">${tag}</span></div>`;
     }).join('');
