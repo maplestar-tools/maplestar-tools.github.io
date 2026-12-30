@@ -75,6 +75,7 @@ public static class CastRate
             double r = Math.Sqrt(x * x + y * y) / ev.Count; // 1 = 完全規律，0 = 亂的
             if (r > best) (best, at) = (r, f);
         }
-        return best >= 0.6 && ev.Count >= 20 && ev.Count >= at * span * 0.75 ? at : null;
+        // 門檻：Windows 上實測每秒 16 次、每秒看 46 張時是 0.59；次數少時亂變也可能碰巧很規律，所以門檻跟著提高（用 2000 組亂數試過）
+        return best >= Math.Max(0.5, 3 / Math.Sqrt(ev.Count)) && ev.Count >= 20 && ev.Count >= at * span * 0.75 ? at : null;
     }
 }

@@ -174,7 +174,12 @@ Eq("很快的技能加上自動回復", Close(Sim(0.12, 60, [0.9, 2.55, 4.15]), 
 // 最快的技能每秒 16 次；電腦慢一點、加上自動回復也要測得準，每種情況試 40 次
 foreach (var (every, fps) in new[] { (0.0625, 100.0), (0.0625, 60.0), (0.0625, 45.0), (0.09, 60.0), (0.12, 45.0), (0.15, 30.0) })
     Eq($"快技能 {every} 秒，每秒 {fps} 張", Enumerable.Range(1, 40).Count(k => Close(Sim(every, fps, [0.9, 2.55, 4.15], seed: k), every)), 40);
-Eq("快但是亂的不給數字", Enumerable.Range(1, 40).Count(k => { var rr = new Random(k); return CastRate.Analyze(Enumerable.Range(0, 300).Select(i => (i / 60.0, rr.Next(6) == 0 ? 30 : 0)).ToList()).Error == null; }), 0);
+// GitHub 的 Windows 上實際錄到的：每秒 16 次、每秒只看到 46 張
+double[] real = [0.050, 0.113, 0.177, 0.258, 0.306, 0.386, 0.434, 0.514, 0.562, 0.642, 0.691, 0.754, 0.803, 0.883, 0.931, 0.995, 1.059, 1.124, 1.203, 1.252, 1.301, 1.365, 1.445, 1.493, 1.557, 1.621, 1.685, 1.765, 1.829, 1.861, 1.926, 1.990, 2.054, 2.150, 2.182, 2.246, 2.311, 2.390, 2.439, 2.519, 2.551, 2.615, 2.679, 2.775, 2.807, 2.872, 2.936, 3.000, 3.064, 3.128, 3.192, 3.240, 3.304, 3.368, 3.432, 3.496, 3.560, 3.624, 3.688, 3.736, 3.816, 3.864, 3.929, 4.008, 4.073, 4.136, 4.185, 4.216, 4.266, 4.313, 4.393, 4.457, 4.489, 4.585, 4.633, 4.697, 4.761, 4.825, 4.890, 4.954, 5.018];
+var realFr = new List<(double, int)> { (0, 0) };
+foreach (double t in real) { int gaps = (int)Math.Round((t - realFr[^1].Item1) * 45.6); double p0 = realFr[^1].Item1; for (int g = 1; g < gaps; g++) realFr.Add((p0 + (t - p0) * g / gaps, 0)); realFr.Add((t, 200)); }
+Eq("實際錄到的每秒 16 次", Close(CastRate.Analyze(realFr), 0.0625), true);
+Eq("快但是亂的不給數字", Enumerable.Range(1, 2000).Count(k => { var rr = new Random(k); return CastRate.Analyze(Enumerable.Range(0, 300).Select(i => (i / 60.0, rr.Next(4 + k % 6) == 0 ? 30 : 0)).ToList()).Error == null; }), 0);
 Eq("間隔有一點不準也可以", Close(Sim(0.6, 60, jitter: 0.06), 0.6), true);
 Eq("MP 條慢慢縮短不影響", Close(Sim(0.6, 60, slow: true), 0.6), true);
 Eq("漏看一次也算得對", Close(Sim(0.5, 60, skip: t => t is > 2 and < 2.5), 0.5), true);
