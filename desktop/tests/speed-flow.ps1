@@ -66,6 +66,8 @@ try {
             if (!($all -like "*沒有變化*")) { throw "沒有說明原因" }
         }
         else {
+            # 遊戲最快的技能約每秒 8 次（0.12 秒）。每秒 16 次在 GitHub 的電腦上每次不到 3 張畫面，可以說不能確定，但不能給錯的數字
+            if (!$r -and $every -lt 0.1 -and ($all -like "*不能確定*")) { Write-Host "每秒 16 次：不能確定（可以接受）"; Stop-Process -Id $game.Id -Force; Start-Sleep 1; continue }
             if (!$r) { throw "沒有測出結果" }
             $got = [double]($r -replace '[^\d.]', '')
             if ([Math]::Abs($got * $every - 1) -gt 0.03) { throw "速度不對：$got，應該是 $(1 / $every)" }
