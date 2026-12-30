@@ -8,16 +8,20 @@ Add-Type -Namespace T -Name S -MemberDefinition '[DllImport("user32.dll")] publi
 
 # 假遊戲：每 every 秒扣 MP，另外每 1.7 秒自動回復一次；every = 0 時不變
 $fake = @'
-param([double]$every)
+param([double]$every, [string]$log)
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing
 $f = New-Object Windows.Forms.Form; $f.Text = "MapleStory Test"; $f.StartPosition = "Manual"; $f.Location = "40,40"; $f.ClientSize = "800,600"; $f.BackColor = "DimGray"
 $l = New-Object Windows.Forms.Label; $l.SetBounds(100, 500, 160, 40); $l.BackColor = "Navy"; $l.ForeColor = "White"; $l.Font = New-Object Drawing.Font "Arial", 16; $f.Controls.Add($l)
 $sw = [Diagnostics.Stopwatch]::StartNew()
 $t = New-Object Windows.Forms.Timer; $t.Interval = 10
+$script:old = -1; $script:times = New-Object Collections.Generic.List[string]
 $t.add_Tick({
     $s = $sw.Elapsed.TotalSeconds; $mp = 30000
     if ($every -gt 0) { $mp = 30000 - 37 * [Math]::Floor($s / $every) + 25 * [Math]::Floor($s / 1.7) }
-    $l.Text = "$mp"
+    if ($mp -ne $script:old) {
+        $script:old = $mp; $l.Text = "$mp"; $l.Refresh(); $script:times.Add($sw.Elapsed.TotalSeconds.ToString("0.000"))
+        if ($s -gt 12 -and $log) { [IO.File]::WriteAllLines($log, $script:times); $script:log = "" } # 測完才寫，不影響速度
+    }
 })
 $t.Start(); [Windows.Forms.Application]::Run($f)
 '@
@@ -43,8 +47,8 @@ try {
     for ($i = 0; $i -lt 30 -and !$main; $i++) { Start-Sleep 1; $app.Refresh(); if ($app.MainWindowHandle -ne 0) { $main = $AE::FromHandle($app.MainWindowHandle) } }
     (Find $main "Descendants" "技能測速").GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke()
     $win = Find $AE::RootElement "Children" "技能測速"
-    foreach ($every in 0.6, 0.18, 0.0625, 0) {
-        $game = Start-Process powershell -ArgumentList "-NoProfile -ExecutionPolicy Bypass -File $Out/fake-mp.ps1 $every" -PassThru
+    foreach ($every in 0.6, 0.18, 0.12, 0.0625, 0) {
+        $game = Start-Process powershell -ArgumentList "-NoProfile -ExecutionPolicy Bypass -File $Out/fake-mp.ps1 $every $PWD/$Out/times.txt" -PassThru
         Start-Sleep 5
         [void](New-Object -ComObject WScript.Shell).AppActivate("MapleStory Test"); Start-Sleep 1
         $fg = [T.S]::GetForegroundWindow()
@@ -52,6 +56,10 @@ try {
         if ([T.S]::GetForegroundWindow() -ne $fg) { throw "測速後離開了遊戲" }
         $all = Texts $win; Shot "speed-$every"
         Write-Host "every=$every 視窗內容：$($all -join ' | ')"
+        # 印出詳細資料，和假遊戲自己記的時間對照，失敗時才知道是哪一邊的問題
+        (Find $win "Descendants" "複製詳細資料").GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke(); Start-Sleep 1
+        Write-Host "詳細資料：$([Windows.Forms.Clipboard]::GetText())"
+        if (Test-Path "$Out/times.txt") { Write-Host "假遊戲改變的時間：$((Get-Content "$Out/times.txt") -join ' ')"; Remove-Item "$Out/times.txt" }
         $r = $all | Where-Object { $_ -match '^每秒 ([\d.]+) 次$' } | Select-Object -First 1
         if ($every -eq 0) {
             if ($r) { throw "MP 沒變卻有結果" }
