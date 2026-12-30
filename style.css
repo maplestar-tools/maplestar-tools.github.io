@@ -243,7 +243,8 @@ h1 {
 .eq-conv .cloud-input { padding: 9px 10px; }
 .eq-conv input.cloud-input { width: 80px; }
 .eq-conv select.cloud-input { flex: 1; width: auto; min-width: 0; }
-.eq-eqs { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 8px; }
+/* 能力換算：打王 8 格剛好兩排，窄的時候一排 2 格 */
+.eq-eqs { display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap: 8px; }
 .eq-eqs div { background: #262626; border-radius: 8px; padding: 9px 12px; font-size: 13px; color: #bbb; display: flex; justify-content: space-between; gap: 8px; align-items: baseline; }
 .eq-eqs b { color: #fff; font-size: 15px; font-variant-numeric: tabular-nums; white-space: nowrap; }
 
@@ -260,6 +261,13 @@ h1 {
 .eq .down { color: #ff8a8a; }
 .eq-out { margin-top: 10px; background: #262626; border-radius: 10px; padding: 14px 18px; font-size: 17px; color: #fff; }
 
+/* 能力價值和裝備比較左右並排時，列高一點，下面才不會空一塊 */
+@media (min-width: 1001px) {
+    .eq #eq-tb td { padding-top: 10px; padding-bottom: 10px; }
+}
+@media (max-width: 760px) {
+    .eq-eqs { grid-template-columns: repeat(2, minmax(0,1fr)); }
+}
 @media (max-width: 1000px) {
     .eq, .eq-char, .eq-char.editing .eq-steps { grid-template-columns: minmax(0,1fr); }
     .eq-char.editing .eq-row-wide { grid-template-columns: repeat(3, minmax(0,1fr)); }
@@ -272,7 +280,6 @@ h1 {
     .eq-chars .calc-btn { flex: 1; }
     .eq-row, .eq-char.editing .eq-row-wide { grid-template-columns: repeat(2, minmax(0,1fr)); }
     .eq-weapon { grid-column: 1 / -1; }
-    .eq-eqs { grid-template-columns: repeat(2, minmax(0,1fr)); }
     .eq #eq-tb td:nth-child(n+3), .eq .eq-cmp tfoot td { white-space: normal; }
     .eq #eq-tb td, .eq table:not(.eq-cmp) th { padding-left: 3px; padding-right: 3px; font-size: 13px; }
     .eq #eq-tb .cloud-input { width: 52px; }
