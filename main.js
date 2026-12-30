@@ -345,6 +345,7 @@ function bindEvents() {
     document.getElementById('btn-save-record').addEventListener('click', saveSettlementRecord);
     document.getElementById('btn-delete-record').addEventListener('click', deleteHistoryRecord);
     document.getElementById('btn-toggle-shared-history').addEventListener('click', (e) => toggleSection(e.currentTarget, 'shared-history-content'));
+    document.getElementById('shared-history-check-all').addEventListener('change', (e) => toggleAllShared(e.target.checked));
     document.getElementById('btn-merge-payments').addEventListener('click', mergePayments);
     document.getElementById('btn-settle-clear').addEventListener('click', settleAndClear);
     // 分紅複製圖片
@@ -2255,10 +2256,40 @@ async function loadSharedHistory() {
     renderSharedHistoryList();
 }
 
+// 更新全選框、已選筆數和合併按鈕
+function updateSharedSelection() {
+    const total = sharedHistory.length;
+    // 只算還在清單上的，別人已經結清的不算
+    const count = sharedHistory.filter(r => selectedSharedIds.includes(r.id)).length;
+    const all   = document.getElementById('shared-history-check-all');
+    all.checked       = total > 0 && count === total;
+    all.indeterminate = count > 0 && count < total; // 只勾一部分時顯示「－」
+    document.getElementById('shared-history-count').textContent = `已選 ${count}／${total} 筆`;
+    document.getElementById('shared-history-select-all').style.display = total > 0 ? 'flex' : 'none';
+    // 有勾選才啟用合併按鈕
+    document.getElementById('btn-merge-payments').disabled = count === 0;
+}
+
+// 勾選有變動（逐筆或全選）：清空已結清按鈕和合併結果，要重新合併才能結清
+function onSharedSelectionChange() {
+    updateSharedSelection();
+    document.getElementById('btn-settle-clear').disabled = true;
+    document.getElementById('merged-payment-result').style.display = 'none';
+    lastMergedDiff = null;
+}
+
+// 全選／取消全選
+function toggleAllShared(checked) {
+    selectedSharedIds = checked ? sharedHistory.map(r => r.id) : [];
+    document.querySelectorAll('#shared-history-list input[type="checkbox"]').forEach(cb => { cb.checked = checked; });
+    onSharedSelectionChange();
+}
+
 // 渲染共用紀錄勾選清單
 function renderSharedHistoryList() {
     const el = document.getElementById('shared-history-list');
     if (!el) return;
+    updateSharedSelection();
     if (sharedHistory.length === 0) {
         el.innerHTML = '<div style="padding:16px;text-align:center;color:#555;font-size:13px;">尚無共用紀錄</div>';
         return;
@@ -2280,16 +2311,9 @@ function renderSharedHistoryList() {
             } else {
                 selectedSharedIds = selectedSharedIds.filter(i => i !== id);
             }
-            // 有勾選才啟用合併按鈕
-            document.getElementById('btn-merge-payments').disabled = selectedSharedIds.length === 0;
-            // 清空已結清按鈕和合併結果
-            document.getElementById('btn-settle-clear').disabled = true;
-            document.getElementById('merged-payment-result').style.display = 'none';
-            lastMergedDiff = null;
+            onSharedSelectionChange();
         });
     });
-
-    document.getElementById('btn-merge-payments').disabled = selectedSharedIds.length === 0;
 }
 
 // 合併付款指示：把勾選的紀錄差額加總重新計算

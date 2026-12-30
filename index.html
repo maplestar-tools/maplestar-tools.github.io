@@ -344,6 +344,14 @@
             <div id="shared-history-content" style="overflow:hidden;transition:max-height 0.5s ease-out;max-height:3000px;">
                 <p class="card-desc" style="margin-top:12px;">勾選多筆紀錄後按「合併付款指示」，確認後按「已結清」刪除已勾選的紀錄。</p>
 
+                <!-- 全選：放在清單外面，清單捲動時還看得到；沒有紀錄時不顯示 -->
+                <div id="shared-history-select-all" style="display:none;justify-content:space-between;align-items:center;padding:0 15px 8px;font-size:13px;color:#e0e0e0;">
+                    <label style="display:flex;align-items:center;gap:10px;cursor:pointer;">
+                        <input type="checkbox" id="shared-history-check-all" style="width:15px;height:15px;cursor:pointer;"> 全選
+                    </label>
+                    <span id="shared-history-count" style="color:#aaa;"></span>
+                </div>
+
                 <!-- 共用紀錄勾選清單 -->
                 <div id="shared-history-list" style="margin-bottom:12px;max-height:300px;overflow-y:auto;border:1px solid #333;border-radius:8px;"></div>
 
