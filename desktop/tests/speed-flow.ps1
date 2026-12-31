@@ -22,7 +22,7 @@ $t.add_Tick({
     if ($cast -gt 0) { $mp = 30000; if ($s -ge 7) { $mp -= 450 }; if ($s -ge 7 + $cast) { $mp -= 37 * (1 + [Math]::Floor(($s - 7 - $cast) / $every)) } }
     if ($mp -ne $script:old) {
         $script:old = $mp; $l.Text = "$mp"; $l.Refresh(); $script:times.Add($sw.Elapsed.TotalSeconds.ToString("0.000"))
-        if ($s -gt 12 -and $log) { [IO.File]::WriteAllLines($log, $script:times); $script:log = "" } # 測完才寫，不影響速度
+        if ($s -gt 17 -and $log) { [IO.File]::WriteAllLines($log, $script:times); $script:log = "" } # 測完才寫，不影響速度
     }
 })
 $t.Start(); [Windows.Forms.Application]::Run($f)
@@ -69,12 +69,12 @@ try {
     Js "window.__speed = []; window.addEventListener('skill-speed', e => { if (e.detail.rate) window.__speed.push(e.detail.rate); else window.__fail = e.detail.error; }); 0" | Out-Null
     (Find $main "Descendants" "技能測速").GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke()
     $win = Find $AE::RootElement "Children" "技能測速"
-    foreach ($every in 0.6, 0.18, 0.12, 0.0625, 0) {
+    foreach ($every in 0.6, 0.18, 0.12, 0.81, 0.0625, 0) {
         $game = Start-Process powershell -ArgumentList "-NoProfile -ExecutionPolicy Bypass -File $Out/fake-mp.ps1 $every $PWD/$Out/times.txt" -PassThru
         Start-Sleep 5
         [void](New-Object -ComObject WScript.Shell).AppActivate("MapleStory Test"); Start-Sleep 1
         $fg = [T.S]::GetForegroundWindow()
-        [Windows.Forms.SendKeys]::SendWait("{F9}"); Start-Sleep 8
+        [Windows.Forms.SendKeys]::SendWait("{F9}"); Start-Sleep 13
         if ([T.S]::GetForegroundWindow() -ne $fg) { throw "測速後離開了遊戲" }
         $all = Texts $win; Shot "speed-$every"
         Write-Host "every=$every 視窗內容：$($all -join ' | ')"
@@ -107,7 +107,7 @@ try {
         $game = Start-Process powershell -ArgumentList "-NoProfile -ExecutionPolicy Bypass -File $Out/fake-mp.ps1 0.18 $PWD/$Out/times.txt $cast" -PassThru
         Start-Sleep 5
         [void](New-Object -ComObject WScript.Shell).AppActivate("MapleStory Test"); Start-Sleep 1
-        [Windows.Forms.SendKeys]::SendWait("{F9}"); Start-Sleep 11
+        [Windows.Forms.SendKeys]::SendWait("{F9}"); Start-Sleep 16
         $all = Texts $win; Shot "speed-cast-$cast"; Write-Host "cast=$cast 視窗內容：$($all -join ' | ')"
         (Find $win "Descendants" "複製詳細資料").GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke(); Start-Sleep 1
         Write-Host "詳細資料：$([Windows.Forms.Clipboard]::GetText())"

@@ -229,13 +229,13 @@ foreach (int rare in new[] { 12, 25, 45 })
     Console.WriteLine($"  大小不一又全亂（{rare}）：給了數字 {fake} 次"); Eq($"大小不一又全亂，1000 次最多碰巧 5 次 {rare}", fake <= 5, true); // 改之前是 5～19 次
 }
 // 施放時間：先放一次冷卻技能，再按住主要技能。noise = MP 條邊緣的小變化，regen = 自動回復的時間
-(double Seconds, double Step, string? Error) Cast(double cast, double every, double fps = 100, double at = 0.8, bool noise = false, double? regen = null, bool held = false, int seed = 1)
+(double Seconds, double Step, string? Error) Cast(double cast, double every, double fps = 100, double len = 8, double at = 0.8, bool noise = false, double? regen = null, bool held = false, int seed = 1)
 {
     var rr = new Random(seed); at += rr.NextDouble() * 0.2;
     var hits = new List<double>(); if (!held) hits.Add(at);
-    for (double t = held ? -0.05 : at + cast; t < 8; t += every) hits.Add(t + rr.NextDouble() * 0.015);
+    for (double t = held ? -0.05 : at + cast; t < len; t += every) hits.Add(t + rr.NextDouble() * 0.015);
     if (regen is { } g) hits.Add(g);
-    return CastRate.CastTime(Enumerable.Range(0, (int)(8 * fps)).Select(i =>
+    return CastRate.CastTime(Enumerable.Range(0, (int)(len * fps)).Select(i =>
     {
         double t = i / fps; bool hit = hits.Any(h => h > t - 1 / fps && h <= t);
         return (t, hit ? 150 + rr.Next(200) : noise && rr.Next(12) == 0 ? 3 + rr.Next(14) : 0);
@@ -253,6 +253,16 @@ foreach (double every in new[] { 0.12, 0.18, 0.54 })
                 int ok = all.Count(r => r.Error == null);
                 Eq($"　大多測得出來 {cast}/{every}/{fps}（{ok}/40）{string.Join("、", all.Where(x => x.Error != null).GroupBy(x => x.Error![..8]).Select(g => g.Key + g.Count()))}", ok >= (noise ? 24 : 38), true);
             }
+// 使用者實測：0.81 秒一次的技能，5 秒只有 6 次，要說不確定；繼續看久一點就測得出來
+var slowHits = "0.428:83 1.228:607 1.248:832 2.043:567 2.067:848 2.857:15 2.927:63 3.657:55 4.496:109 4.527:1 4.577:12 4.627:5 4.716:1 4.766:12 4.816:5 4.896:1 4.946:12".Split(' ').Select(x => x.Split(':')).Select(x => (T: double.Parse(x[0]), C: int.Parse(x[1]))).ToList();
+CastRate.Result Slow(int rounds)
+{
+    // 同樣的 5 次（4.068 秒）重複接下去，當成繼續按住
+    var m = Enumerable.Range(0, rounds).SelectMany(r => slowHits.Where(h => rounds == 1 || h.T < 4.45).Select(h => (T: h.T + r * 4.068, h.C))).ToList();
+    return CastRate.Analyze(Enumerable.Range(0, rounds == 1 ? 500 : 1000).Select(i => { double t = i / 100.0; return (t, m.Where(h => h.T > t - 0.01 && h.T <= t).Select(h => h.C).DefaultIfEmpty(0).Max()); }).ToList());
+}
+Eq("慢的技能 5 秒不夠", Slow(1).Error != null, true);
+Eq($"慢的技能看 10 秒（{Slow(3).PerSecond:0.000}）", Slow(3).Error == null && Math.Abs(Slow(3).PerSecond * 0.8136 - 1) < 0.02, true);
 // 藍色寬度：40 格寬，前 25 格是藍的，第 10～14 格的下半被白色數字蓋住
 Eq("藍色寬度", CastRate.BlueWidth(Enumerable.Range(0, 40 * 12).Select(i => i % 40 is >= 10 and < 15 && i / 40 >= 6 ? 0xFFFFFF : i % 40 < 25 ? 0x20A0F0 : 0x707070).ToArray(), 40), 25);
 Eq("沒有藍色", CastRate.BlueWidth(new int[400], 40), 0);
@@ -266,6 +276,11 @@ foreach (var (cast, log) in new[] { (0.72, "1.356:253 2.078:158 2.254:242 2.430:
 Eq("後面自動回復一次不影響", Cast(0.72, 0.18, regen: 5.03) is { Error: null, Seconds: > 0.69 and < 0.75 }, true);
 Eq("中間剛好自動回復就不給數字", Cast(0.72, 0.18, regen: 1.3).Error != null, true);
 Eq("一開始就按住主要技能不給數字", Cast(0, 0.18, held: true).Error != null, true);
+foreach (double cast in new[] { 0.4, 0.55, 1.5 })
+    Eq($"主要技能 0.81 秒一次，施放 {cast} 秒", Enumerable.Range(1, 40).Count(k => Cast(cast, 0.81, len: 13, seed: k) is { Error: null } r && Math.Abs(r.Seconds - cast) < 0.05) >= 36, true);
+// 施放時間和主要技能差不多、又太早放：分不清楚是不是一開始就按住主要技能，可以說不確定，但不能錯
+Eq("施放 0.85 秒、主要技能 0.81 秒，不給錯的數字", Enumerable.Range(1, 40).All(k => Cast(0.85, 0.81, len: 13, seed: k) is var r && (r.Error != null || Math.Abs(r.Seconds - 0.85) < 0.05)), true);
+Eq("　晚一點放就測得出來", Enumerable.Range(1, 40).Count(k => Cast(0.85, 0.81, at: 1.4, len: 13, seed: k) is { Error: null } r && Math.Abs(r.Seconds - 0.85) < 0.05) >= 36, true);
 Eq("都沒按不給數字", CastRate.CastTime(Enumerable.Range(0, 800).Select(i => (i / 100.0, 0)).ToList()).Error != null, true);
 Eq("快但是亂的不給數字", Enumerable.Range(1, 2000).Count(k => { var rr = new Random(k); return CastRate.Analyze(Enumerable.Range(0, 300).Select(i => (i / 60.0, rr.Next(4 + k % 6) == 0 ? 30 : 0)).ToList()).Error == null; }), 0);
 Eq("間隔有一點不準也可以", Close(Sim(0.6, 60, jitter: 0.06), 0.6), true);

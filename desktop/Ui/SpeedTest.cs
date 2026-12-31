@@ -5,12 +5,14 @@ using MapleToolbox.Core;
 
 namespace MapleToolbox.Ui;
 
-/// <summary>技能測速：按快捷鍵後，連續看遊戲的 MP 數字 5 秒。只看框起來的那一小塊，畫面不存檔也不送出</summary>
+/// <summary>技能測速：按快捷鍵後，連續看遊戲的 MP 數字 5～10 秒。只看框起來的那一小塊，畫面不存檔也不送出</summary>
 internal sealed class SpeedTest(App app)
 {
     /// <summary>true = 測「放一下的技能要多久」，false = 測每秒幾次</summary>
     public bool CastMode { get; private set; }
     public double Seconds => CastMode ? 8 : 5;
+    /// <summary>慢的技能（例如 0.8 秒一次）看 5 秒次數不夠，還看不出來時最多看到這麼久</summary>
+    public double MaxSeconds => CastMode ? 13 : 10;
     public double? LastCast { get; private set; }          // 施放時間（秒）
     public bool SameAsMain { get; private set; }           // 和主要技能差不多久：也可能是冷卻技能沒放出來
     public void SetMode(bool cast) { if (_running || CastMode == cast) return; CastMode = cast; Last = null; LastCast = null; Message = ""; History.Clear(); Changed?.Invoke(); }
@@ -27,7 +29,7 @@ internal sealed class SpeedTest(App app)
     public async Task Start()
     {
         if (_running) return;
-        bool cast = CastMode; double secs = Seconds, step = 0;
+        bool cast = CastMode; double secs = Seconds, max = MaxSeconds, step = 0;
         _running = true; Last = null; LastCast = null; Message = cast ? "測速中…先放一次冷卻技能，馬上按住主要技能" : "測速中…請一直按住技能"; Changed?.Invoke();
         string? error; Bitmap? pic = null; CastRate.Result? r = null; List<(double T, int Changed)> frames = []; List<int> blue = [];
         try
@@ -38,7 +40,7 @@ internal sealed class SpeedTest(App app)
             {
                 app.Voice.Say("", "beep:ding", 0);
                 if (!cast) await Task.Delay(500); // 測施放時間時，使用者一聽到聲音就會放，不能等。其他時候 等提示音響完，也讓技能先穩定下來
-                (frames, blue, pic, error) = await Task.Run(() => Watch(w.Handle, w.Area, secs));
+                (frames, blue, pic, error) = await Task.Run(() => Watch(w.Handle, w.Area, secs, max, f => (cast ? CastRate.CastTime(f).Error : CastRate.Analyze(f).Error) == null));
                 if (error == null && cast) { double sec; (sec, step, error) = CastRate.CastTime(frames); if (error == null) { LastCast = sec; SameAsMain = Math.Abs(sec / step - 1) < 0.3; } }
                 else if (error == null) { r = CastRate.Analyze(frames); error = r.Error; }
             }
@@ -71,21 +73,24 @@ internal sealed class SpeedTest(App app)
     }
 
     /// <summary>連續截那一小塊，記下每張和前一張差多少。在背景執行，不會卡住畫面</summary>
-    private static (List<(double, int)> Frames, List<int> Blue, Bitmap Picture, string? Error) Watch(IntPtr game, Rc a, double seconds)
+    private static (List<(double, int)> Frames, List<int> Blue, Bitmap Picture, string? Error) Watch(IntPtr game, Rc a, double seconds, double max, Func<List<(double T, int Changed)>, bool> clear)
     {
         var bmp = new Bitmap(a.W, a.H, PixelFormat.Format32bppRgb);
-        var frames = new List<(double, int)>(); var blue = new List<int>();
+        var frames = new List<(double T, int Changed)>(); Task<bool>? check = null; double again = seconds; var blue = new List<int>();
         int[] now = new int[a.W * a.H], old = new int[a.W * a.H];
         string? error = null;
         using (var g = Graphics.FromImage(bmp))
         {
-            // Windows 平常最短只能等 15 毫秒，測速的 5 秒內改成 1 毫秒，結束就還原
+            // Windows 平常最短只能等 15 毫秒，測速時改成 1 毫秒，結束就還原
             Native.FineTimer(true);
             var sw = Stopwatch.StartNew();
             try
             {
-                for (double next = 0; sw.Elapsed.TotalSeconds < seconds;)
+                for (double next = 0; sw.Elapsed.TotalSeconds < max;)
                 {
+                    // 時間到了先算算看，算得出來就結束，不然繼續看，2.5 秒後再算。在另一個執行緒算，才不會漏看
+                    if (check is { IsCompleted: true }) { if (check.IsFaulted || check.Result) break; check = null; again = sw.Elapsed.TotalSeconds + 2.5; }
+                    if (check == null && sw.Elapsed.TotalSeconds >= again) { var copy = frames.ToList(); check = Task.Run(() => clear(copy)); }
                     if (!Native.IsForeground(game)) { error = "測到一半離開了遊戲，請再測一次。"; break; }
                     g.CopyFromScreen(a.L, a.T, 0, 0, bmp.Size);
                     double t = sw.Elapsed.TotalSeconds;

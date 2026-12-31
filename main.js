@@ -3580,7 +3580,7 @@ function renderDpmGot() {
     box.style.display = dpmGot || dpmWait ? '' : 'none';
     if (dpmWait) {
         const key = window.skillSpeed?.key;
-        box.innerHTML = `<span>⏱ 要測<b>${escapeHtml(String(dpmWait.n || '這個技能'))}</b>：${key ? `回遊戲按住技能，再按 <b>${escapeHtml(key)}</b>，5 秒後會自動填好。` : '先在跳出的視窗框選 MP、設定快捷鍵。'}</span>`
+        box.innerHTML = `<span>⏱ 要測<b>${escapeHtml(String(dpmWait.n || '這個技能'))}</b>：${key ? `回遊戲按住技能，再按 <b>${escapeHtml(key)}</b>，等 5～10 秒會自動填好。` : '先在跳出的視窗框選 MP、設定快捷鍵。'}</span>`
             + (dpmFail ? `<span class="dpm-fail">剛才沒測到：${escapeHtml(dpmFail)}</span>` : '') + '<button class="calc-btn btn-gray" data-got="no">取消</button>';
         return;
     }

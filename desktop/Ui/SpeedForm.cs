@@ -37,8 +37,8 @@ internal sealed class SpeedForm : Form
         _step.Text = "1. 按「框選 MP」，框住整條 MP，框一次就會記住。\n"
             + (key == "" ? "2. 按「設定快捷鍵」，選「技能測速」的按鍵。\n" : $"2. 快捷鍵是 {key}。\n")
             + (s.CastMode
-                ? $"3. 在遊戲裡站好，按{(key == "" ? "快捷鍵" : $" {key}")}。聽到聲音後，放一次冷卻技能，馬上按住主要技能不放。{s.Seconds:0} 秒後再響一次就好了。\n測的時候不要喝水。兩個技能都要會扣 MP。"
-                : $"3. 在遊戲裡按住技能，再按{(key == "" ? "快捷鍵" : $" {key}")}。{s.Seconds:0} 秒後再響一次就好了。\n測的時候不要喝水。不扣 MP 的技能不能測。");
+                ? $"3. 在遊戲裡站好，按{(key == "" ? "快捷鍵" : $" {key}")}。聽到聲音後等 1 秒，放一次冷卻技能，馬上按住主要技能不放。等到再響一次就好了（約 {s.Seconds:0}～{s.MaxSeconds:0} 秒）。\n測的時候不要喝水。兩個技能都要會扣 MP。"
+                : $"3. 在遊戲裡按住技能，再按{(key == "" ? "快捷鍵" : $" {key}")}。等到再響一次就好了（約 {s.Seconds:0}～{s.MaxSeconds:0} 秒）。\n測的時候不要喝水。不扣 MP 的技能不能測。");
         _cast.Enabled = !s.Running;
         bool framed = Crop.Valid(_app.Config.Game.ShotBox(ShotKind.Mp).Box);
         _result.Text = s.LastCast is { } c ? $"施放 {c:0.00} 秒" : s.Last is { } r ? $"每秒 {r.Rate:0.00} 次" : s.Running ? "測速中…" : "還沒有結果";

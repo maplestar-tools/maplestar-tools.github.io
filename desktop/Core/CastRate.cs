@@ -61,10 +61,10 @@ public static class CastRate
     /// </summary>
     public static (double Seconds, double Step, string? Error) CastTime(IReadOnlyList<(double T, int Changed)> frames)
     {
-        // 最後 4.5 秒應該都是主要技能，先量它多久一次
-        var tail = frames.Count == 0 ? [] : frames.Where(f => f.T > frames[^1].T - 4.5).ToList();
+        // 前 3.5 秒留給冷卻技能，之後應該都是主要技能，先量它多久一次
+        var tail = frames.Count == 0 ? [] : frames.Where(f => f.T > frames[0].T + 3.5).ToList();
         var main = Analyze(tail);
-        if (main.Error != null) return (0, 0, "主要技能的節奏量不出來。請放完冷卻技能馬上按住主要技能，一直按到再響一聲。");
+        if (main.Error != null || tail.Count == 0) return (0, 0, "主要技能的節奏量不出來。請放完冷卻技能馬上按住主要技能，一直按到再響一聲。");
         double step = 1 / main.PerSecond, tol = Math.Min(step * 0.3, Math.Max(0.045, 1.2 / main.Fps)); // Windows 上實測，同一招前後可以差 0.04 秒
 
         // 0.04 秒內的變化是同一次，只是分成兩張畫面
@@ -101,7 +101,7 @@ public static class CastRate
         var before = ev.Take(at).Where(x => x.Size >= small).ToList();
         // 施放時間剛好和主要技能的間隔差不多時，會全部接在一起：前面有一段時間都沒變，第一次就是冷卻技能
         if (before.Count == 0 && ev[at].T > step * 1.5 && at + 1 < ev.Count) return (ev.Skip(at + 1).First(x => x.Size >= small).T - ev[at].T, step, null);
-        if (before.Count == 0) return (0, step, "沒看到冷卻技能扣 MP。請聽到聲音後，先放冷卻技能，再按住主要技能。");
+        if (before.Count == 0) return (0, step, "沒看到冷卻技能扣 MP。請聽到聲音後等一下（約 1 秒），先放冷卻技能，再按住主要技能。");
         if (before.Count > 1) return (0, step, "主要技能開始前，MP 變了不只一次（可能剛好自動回復），請再測一次。");
         return (ev[at].T - before[0].T, step, null);
     }
