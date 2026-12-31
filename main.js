@@ -3897,7 +3897,7 @@ function cardCompareHtml(a, b) {
     const notes = [
         same ? '' : '<p class="eq-hint eq-warn">目標不同，不能直接比高低，所以不顯示 %。</p>',
         vague.length ? `<p class="eq-hint">${vague.join('、')}還有多種可能，看不出有沒有變，沒有列出來。</p>` : '',
-        rows.length === 1 ? '<p class="eq-hint">兩張的能力和技能都一樣。</p>' : '',
+        rows.length === 1 && !vague.length ? '<p class="eq-hint">兩張的能力和技能都一樣。</p>' : '',
     ].join('');
     return `<h5>比較兩張卡片（只列不一樣的）</h5><table class="card-cmp"><thead><tr><th></th><th>${escapeHtml(a.n)}</th><th>${escapeHtml(b.n)}</th></tr></thead><tbody>${rows.join('')}</tbody></table>${notes}`;
 }
