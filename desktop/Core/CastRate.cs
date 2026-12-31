@@ -120,23 +120,54 @@ public static class CastRate
         int at = ev.FindIndex(e => e.T >= tail[0].T && e.Size >= small && Starts(e));
         if (at < 0) return (0, step, "找不到主要技能從哪裡開始，請再測一次。");
         // 從那一次開始一次一次往前接，接不到的地方就是主要技能的第一次；每次都和後一次比，前後差一點不會累積
-        int Back(int i0, int k) // 第 i0 次往前 k 步的那一次，沒有是 -1
+        // 遊戲畫面顯示的時間會忽早忽晚（使用者實測 0.12 秒的技能，相鄰兩下是 0.08～0.15 秒），所以用後面幾下的平均節奏推算，不只看相鄰的
+        int Back(List<double> run, int k) // run = 已經接上的時間，越後面越早；往前 k 步的是哪一次，沒有是 -1
         {
-            int found = -1;
-            for (int i = i0 - 1; i >= 0 && ev[i0].T - ev[i].T <= step * k + tol; i--)
-                if (ev[i0].T - ev[i].T >= step * k - tol && (found < 0 || ev[i].Size > ev[found].Size)) found = i;
+            int found = -1, n = Math.Min(run.Count, 8);
+            double want = Enumerable.Range(0, n).Average(j => run[run.Count - 1 - j] - j * step) - k * step;
+            double wide = Math.Min(step * 0.42, Math.Max(0.045, tol)); // 已經是平均的節奏，可以放寬一點
+            for (int i = 0; i < ev.Count && ev[i].T <= want + wide; i++)
+                if (ev[i].T >= want - wide && ev[i].T < run[^1] - 0.04 && (found < 0
+                    // 有藍條時雜訊已經去掉，挑最近的；沒有時挑變化最大的
+                    || (blue != null ? Math.Abs(ev[i].T - want) < Math.Abs(ev[found].T - want) : ev[i].Size > ev[found].Size))) found = i;
             return found;
         }
+        // 用起點之後的每一下重新算準節奏：差 1% 時，往前接 8 下就會差到接不上
+        for (int again = 0; again < 2; again++)
+        {
+            var pts = new List<(int N, double T)>(); int last = 0;
+            foreach (var e in ev.Skip(at).Where(x => x.Size >= small))
+            {
+                int n = (int)Math.Round((e.T - ev[at].T) / step);
+                if ((pts.Count == 0 || n > last) && n - last <= 3 && Math.Abs(e.T - ev[at].T - n * step) <= step * 0.3) { pts.Add((n, e.T)); last = n; }
+            }
+            if (pts.Count < 5) break;
+            double mn = pts.Average(p => p.N), mt = pts.Average(p => p.T);
+            double better = pts.Sum(p => (p.N - mn) * (p.T - mt)) / pts.Sum(p => (p.N - mn) * (p.N - mn));
+            if (Math.Abs(better / step - 1) < 0.05) step = better;
+        }
+        // 起點那一下本身也可能忽早忽晚，先用它後面 8 下平均出來的節奏當開頭
+        double head = Enumerable.Range(0, 8).Select(k => (K: k, T: ev.MinBy(x => Math.Abs(x.T - ev[at].T - k * step)).T))
+            .Where(x => Math.Abs(x.T - ev[at].T - x.K * step) <= step * 0.45).Average(x => x.T - x.K * step);
+        var line = Enumerable.Range(0, 8).Select(k => head + (7 - k) * step).ToList();
+        double first = head; // 主要技能第一下的時間（照節奏推算的，比直接看那一下準）
         int from = at; double least = ev[at].Size; // from = 最前面一次夠大的變化，least = 接到的裡面最小的
         while (true)
         {
-            int prev2 = Back(at, 1);
+            int prev2 = Back(line, 1);
             // 中間偶爾有一下慢了或沒看到（使用者實測慢了 0.08 秒）：再往前還有連續三下照節奏，才當成同一段。單獨一下可能是自動回復，不接
             for (int k = 2; k <= 3 && prev2 < 0; k++)
-                if (Back(at, k) is >= 0 and var a && Back(a, 1) is >= 0 and var b && Back(b, 1) >= 0) prev2 = a;
+            {
+                var more = line.Select((x, j) => x - (k - 1) * step).ToList(); // 中間空了 k - 1 下
+                int a = Back(more, 1), b, c;
+                if (a < 0) continue;
+                more.Add(ev[a].T); b = Back(more, 1); if (b < 0) continue;
+                more.Add(ev[b].T); c = Back(more, 1); if (c < 0) continue;
+                prev2 = a; line = line.Select(x => x - (k - 1) * step).ToList();
+            }
             if (prev2 < 0) break;
-            at = prev2;
-            if (ev[at].Size >= small) (from, least) = (at, Math.Min(least, ev[at].Size));
+            at = prev2; line.Add(ev[at].T);
+            if (ev[at].Size >= small) (from, least, first) = (at, Math.Min(least, ev[at].Size), Enumerable.Range(0, 8).Average(j => line[line.Count - 1 - j] - j * step));
         }
         // 再往前只有小變化：後面從來沒有這麼小的才當成雜訊，不然就是分不清楚
         if (at != from && ev.Skip(at).Take(from - at).Any(x => ev[from].T - x.T >= step - tol && x.Size > least * 0.5)) return (0, step, "看不清楚主要技能是從哪一次開始，請再測一次。");
@@ -151,10 +182,13 @@ public static class CastRate
             int i0 = Enumerable.Range(1, frames.Count - 1).FirstOrDefault(i => frames[i].T >= before[0].T && frames[i].T < ev[at].T && blue[i] < blue[i - 1]
                 && blue[i - 1] - Enumerable.Range(i, frames.Count - i).TakeWhile(j => frames[j].T < Math.Min(frames[i].T + 1, ev[at].T)).Min(j => blue[j]) >= 3);
             var near = i0 == 0 ? [] : before.Where(x => x.T <= frames[i0].T && x.T > frames[i0].T - 0.35).ToList();
-            if (near.Count == 1) return (ev[at].T - near[0].T, step, null);
+            // 冷卻技能到主要技能之間還有的變化，只能是自動回復。如果有兩次以上靠得很近，或剛好在主要技能前一下，可能是主要技能沒接上，不給數字
+            var rest = near.Count == 1 ? before.Where(x => x.T > near[0].T).ToList() : [];
+            if (rest.Zip(rest.Skip(1), (x, y) => y.T - x.T).Any(x => x < 0.9) || rest.Any(x => Math.Abs(first - x.T - step) < step * 0.4)) near = [];
+            if (near.Count == 1) return (first - near[0].T, step, null);
         }
         if (before.Count > 1) return (0, step, "主要技能開始前，MP 變了不只一次（可能剛好自動回復），請再測一次。");
-        return (ev[at].T - before[0].T, step, null);
+        return (first - before[0].T, step, null);
     }
 
     /// <summary>
