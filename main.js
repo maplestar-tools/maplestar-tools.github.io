@@ -3914,6 +3914,31 @@ function renderCards() {
     eqEl('card-view').innerHTML = !cur ? '' : `<div class="card-open"><div>${cardHtml(cur)}<div class="card-btns"><button class="calc-btn btn-blue" data-do="copy">複製圖片</button><button class="calc-btn btn-gray" data-do="apply">套用技能</button><button class="calc-btn btn-gray" data-do="rename">改名</button><button class="calc-btn btn-gray" data-do="del">刪除</button></div></div>${other ? `<div class="card-side">${cardCompareHtml(cur, other)}</div>` : ''}</div>`;
 }
 
+// 套用卡片：卡片的技能照原樣放回，現在有、卡片沒有的接在後面，改成不算進傷害
+function cardMerge(saved, current) {
+    const list = cloneData(saved), rest = [...list], extra = [], to = new Map(); // to：現在的 buff 編號 → 套用後的 buff
+    // 種類和名稱相同就是同一個；沒取名字的要內容全部相同
+    const key = s => (s.n ? `${s.t}:${s.n}` : `${s.t}|${JSON.stringify(Object.entries(s).filter(([k]) => !['on', 'x', 'u', 'b'].includes(k)).sort())}`);
+    cloneData(current).forEach(s => {
+        const i = rest.findIndex(y => key(y) === key(s)), same = i >= 0 ? rest.splice(i, 1)[0] : null;
+        if (s.u) to.set(s.u, same || s);
+        if (!same) extra.push(s);
+    });
+    let id = Math.max(0, ...list.map(s => s.u || 0));
+    extra.forEach(s => {
+        if (s.t === 'buff') { delete s.u; if (s.in) s.on = 1; else delete s.on; } // 「已計入」的保持勾選才不會影響傷害
+        else if (s.t === 'main') delete s.on;
+        else s.x = 1;
+    });
+    extra.filter(s => s.t === 'buff').forEach(s => { s.u = ++id; });
+    // 會抽到的 buff 換成新的編號；卡片裡沒有人抽的 buff 不接上去，否則卡片的結果會變
+    extra.filter(s => s.b).forEach(s => {
+        const b = to.get(s.b);
+        if (b && (extra.includes(b) || list.some(y => y.b && y.b === b.u))) s.b = b.u; else delete s.b;
+    });
+    return [...list, ...extra];
+}
+
 function cardSave() {
     const name = eqEl('card-name').value.trim();
     if (cardRename) {
@@ -3950,8 +3975,10 @@ function initCards() {
         if (act === 'copy') copyHtmlAsImage(cardHtml(x), e.target, 560);
         else if (act === 'rename') { cardRename = true; eqEl('card-name').value = x.n; renderCards(); eqEl('card-name').focus(); }
         else if (act === 'apply') {
-            if (dpm.list.length && !confirm('要把這張卡片的技能和 buff 放回 DPM 估算嗎？現在填的會被換掉，角色能力不變。')) return;
-            eqEl('dpm').value = JSON.stringify({ list: x.list });
+            const list = cardMerge(x.list, dpm.list);
+            if (list.length > DPM_LIMIT) { alert(`卡片的技能加上現在的，會超過 ${DPM_LIMIT} 個。請先在 DPM 估算刪掉不用的，再套用。`); return; }
+            if (dpm.list.length && !confirm('要套用這張卡片的技能和 buff 嗎？\n同名的會換成卡片裡的數字；卡片裡沒有的會留著，只是取消勾選。角色能力不變。')) return;
+            eqEl('dpm').value = JSON.stringify({ list });
             dpmLoad();
             renderEquip();
             triggerAutoSave();
