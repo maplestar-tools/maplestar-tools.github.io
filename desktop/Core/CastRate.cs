@@ -26,10 +26,11 @@ public static class CastRate
 
     /// <summary>
     /// 顯示用的施放時間：對齊 0.03 秒的倍數，和每秒幾次一樣。施放時間只量一次，會差一兩個畫面（使用者實測 2.70、2.72、2.73），
-    /// 所以和前幾次差不到 0.05 秒時視為同一招，先平均再對齊，多測幾次會更準。recent = 每次量到的秒數，新的在前
+    /// 而且只會多不會少：主要技能要等動作做完才接得上。
+    /// 所以和前幾次差不到 0.05 秒時視為同一招，取最短的再對齊（使用者也覺得 2.70 才對）。recent = 每次量到的秒數，新的在前
     /// </summary>
     public static double CastShown(IReadOnlyList<double> recent) =>
-        Math.Round(recent.TakeWhile(x => Math.Abs(x - recent[0]) <= 0.05).Average() / 0.03) * 0.03;
+        Math.Round(recent.TakeWhile(x => Math.Abs(x - recent[0]) <= 0.05).Min() / 0.03) * 0.03;
 
     /// <summary>MP 條的藍色有幾格寬（像素是 0xRRGGBB，一列 width 個）。數字蓋在藍色上，所以一直行裡有一部分是藍的就算</summary>
     public static int BlueWidth(int[] pixels, int width) => Blue(pixels, width).Count;

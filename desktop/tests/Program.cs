@@ -288,7 +288,7 @@ foreach (var (every, most) in new[] { (0.12, 3.6), (0.54, 4.6), (0.81, 6.1) })
     Eq($"{every} 秒一次，{stop:0.0} 秒就停", stop > 0 && stop <= most && Math.Abs(chk.Rate!.PerSecond * every - 1) < 0.02, true);
 }
 Eq("施放時間對齊 0.03 秒", string.Join(" ", new[] { 2.70, 2.72, 2.73, 0.71, 0.61 }.Select(x => CastRate.CastShown([x]).ToString("0.00"))), "2.70 2.73 2.73 0.72 0.60");
-Eq("同一招先平均", CastRate.CastShown([2.70, 2.72, 2.73]).ToString("0.00"), "2.73");
+Eq("同一招取最短的", CastRate.CastShown([2.73, 2.72, 2.70]).ToString("0.00"), "2.70");
 Eq("換一招不混在一起", CastRate.CastShown([0.72, 2.70, 2.72]).ToString("0.00"), "0.72");
 Eq("沒有藍色", CastRate.BlueWidth(new int[400], 40), 0);
 // GitHub 的 Windows 實際錄到的：施放 0.72 和 0.4 秒，主要技能 0.18 秒一次
