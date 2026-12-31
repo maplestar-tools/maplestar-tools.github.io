@@ -56,14 +56,13 @@ public static class CastRate
         var tail = frames.Count == 0 ? [] : frames.Where(f => f.T > frames[^1].T - 4.5).ToList();
         var main = Analyze(tail);
         if (main.Error != null) return (0, 0, "主要技能的節奏量不出來。請放完冷卻技能馬上按住主要技能，一直按到再響一聲。");
-        double step = 1 / main.PerSecond, tol = Math.Min(step * 0.3, Math.Max(0.03, 1.2 / main.Fps));
+        double step = 1 / main.PerSecond, tol = Math.Min(step * 0.3, Math.Max(0.045, 1.2 / main.Fps)); // Windows 上實測，同一招前後可以差 0.04 秒
 
         // 0.04 秒內的變化是同一次，只是分成兩張畫面
-        var ev = new List<(double T, int Size)>(); double prev = double.NegativeInfinity;
+        var ev = new List<(double T, int Size)>();
         foreach (var (t, c) in frames.Skip(1).Where(f => f.Changed >= 3))
         {
-            if (t - prev <= 0.04) { if (c > ev[^1].Size) ev[^1] = (t, c); } else ev.Add((t, c));
-            prev = t;
+            if (ev.Count > 0 && t - ev[^1].T <= 0.04) { if (c > ev[^1].Size) ev[^1] = (t, c); } else ev.Add((t, c));
         }
         // 主要技能平常變幾個點；比它小很多的可能是 MP 條的邊緣在動，不是放技能
         var usual = ev.Where(x => x.T >= tail[0].T).Select(x => x.Size).OrderDescending().Take(Math.Max(3, main.Casts)).ToList();
@@ -74,13 +73,25 @@ public static class CastRate
             var next = Enumerable.Range(1, 6).Select(k => ev.Where(x => Math.Abs(x.T - e.T - k * step) <= tol).Select(x => x.Size).DefaultIfEmpty(0).Max()).ToList();
             return next.All(x => x > 0) && next.Count(x => x >= small) >= 4;
         }
-        int at = ev.FindIndex(Starts);
-        // 前面剛好有小雜訊落在節奏上：比後面每一次都小很多，就不是主要技能
-        while (at >= 0 && ev.Skip(at + 1).Where(x => Math.Abs((x.T - ev[at].T) / step - Math.Round((x.T - ev[at].T) / step)) * step <= tol / 2).GroupBy(x => Math.Round((x.T - ev[at].T) / step)).Select(g => g.Max(x => x.Size)).DefaultIfEmpty(0).Min() * 0.5 > ev[at].Size)
-            at = ev.FindIndex(at + 1, Starts);
+        int at = ev.FindIndex(e => e.T >= tail[0].T && e.Size >= small && Starts(e));
         if (at < 0) return (0, step, "找不到主要技能從哪裡開始，請再測一次。");
-        if (ev[at].Size < small) return (0, step, "看不清楚主要技能是從哪一次開始，請再測一次。");
+        // 從那一次開始一次一次往前接，接不到的地方就是主要技能的第一次；每次都和後一次比，前後差一點不會累積
+        int from = at; double least = ev[at].Size; // from = 最前面一次夠大的變化，least = 接到的裡面最小的
+        while (true)
+        {
+            int prev2 = -1;
+            for (int i = at - 1; i >= 0 && ev[at].T - ev[i].T <= step + tol; i--)
+                if (ev[at].T - ev[i].T >= step - tol && (prev2 < 0 || ev[i].Size > ev[prev2].Size)) prev2 = i;
+            if (prev2 < 0) break;
+            at = prev2;
+            if (ev[at].Size >= small) (from, least) = (at, Math.Min(least, ev[at].Size));
+        }
+        // 再往前只有小變化：後面從來沒有這麼小的才當成雜訊，不然就是分不清楚
+        if (at != from && ev.Skip(at).Take(from - at).Any(x => ev[from].T - x.T >= step - tol && x.Size > least * 0.5)) return (0, step, "看不清楚主要技能是從哪一次開始，請再測一次。");
+        at = from;
         var before = ev.Take(at).Where(x => x.Size >= small).ToList();
+        // 施放時間剛好和主要技能的間隔差不多時，會全部接在一起：前面有一段時間都沒變，第一次就是冷卻技能
+        if (before.Count == 0 && ev[at].T > step * 1.5 && at + 1 < ev.Count) return (ev.Skip(at + 1).First(x => x.Size >= small).T - ev[at].T, step, null);
         if (before.Count == 0) return (0, step, "沒看到冷卻技能扣 MP。請聽到聲音後，先放冷卻技能，再按住主要技能。");
         if (before.Count > 1) return (0, step, "主要技能開始前，MP 變了不只一次（可能剛好自動回復），請再測一次。");
         return (ev[at].T - before[0].T, step, null);

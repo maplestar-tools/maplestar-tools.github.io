@@ -233,7 +233,7 @@ foreach (int rare in new[] { 12, 25, 45 })
 {
     var rr = new Random(seed); at += rr.NextDouble() * 0.2;
     var hits = new List<double>(); if (!held) hits.Add(at);
-    for (double t = held ? -0.05 : at + cast; t < 8; t += every) hits.Add(t);
+    for (double t = held ? -0.05 : at + cast; t < 8; t += every) hits.Add(t + rr.NextDouble() * 0.015);
     if (regen is { } g) hits.Add(g);
     return CastRate.CastTime(Enumerable.Range(0, (int)(8 * fps)).Select(i =>
     {
@@ -253,6 +253,13 @@ foreach (double every in new[] { 0.12, 0.18, 0.54 })
                 int ok = all.Count(r => r.Error == null);
                 Eq($"　大多測得出來 {cast}/{every}/{fps}（{ok}/40）{string.Join("、", all.Where(x => x.Error != null).GroupBy(x => x.Error![..8]).Select(g => g.Key + g.Count()))}", ok >= (noise ? 24 : 38), true);
             }
+// GitHub 的 Windows 實際錄到的：施放 0.72 和 0.4 秒，主要技能 0.18 秒一次
+foreach (var (cast, log) in new[] { (0.72, "1.356:253 2.078:158 2.254:242 2.430:157 2.607:130 2.782:231 2.974:144 3.151:243 3.327:151 3.504:191 3.696:306 3.872:165 4.048:175 4.240:221 4.416:133 4.592:253 4.768:132 4.944:194 5.136:225 5.328:198 5.488:186 5.680:243 5.856:152 6.017:242 6.193:138 6.402:172 6.562:197 6.754:166 6.914:173 7.106:272 7.267:204 7.475:172 7.635:210 7.827:156 8.019:203"), (0.417, "1.342:253 1.759:158 1.904:242 2.095:157 2.271:130 2.432:231 2.640:144 2.816:243 3.008:151 3.169:191 3.345:306 3.537:165 3.697:175 3.873:221 4.050:133 4.258:253 4.434:132 4.610:194 4.803:225 4.995:198 5.155:186 5.331:243 5.523:152 5.715:242 5.860:138 6.052:172 6.260:197 6.405:166 6.597:173 6.773:272 6.965:204 7.125:172 7.301:210 7.493:156 7.669:203 7.861:160") })
+{
+    var hit = log.Split(' ').Select(x => x.Split(':')).Select(x => (T: double.Parse(x[0]), Changed: int.Parse(x[1]))).ToList();
+    var r = CastRate.CastTime(Enumerable.Range(0, 460).Select(i => i / 57.5).Where(t => hit.All(x => Math.Abs(x.T - t) > 0.008)).Select(t => (T: t, Changed: 0)).Concat(hit).OrderBy(x => x.T).ToList());
+    Eq($"Windows 錄到的施放 {cast} 秒（{r.Seconds:0.000}）", r.Error == null && Math.Abs(r.Seconds - cast) < 0.03, true);
+}
 Eq("後面自動回復一次不影響", Cast(0.72, 0.18, regen: 5.03) is { Error: null, Seconds: > 0.69 and < 0.75 }, true);
 Eq("中間剛好自動回復就不給數字", Cast(0.72, 0.18, regen: 1.3).Error != null, true);
 Eq("一開始就按住主要技能不給數字", Cast(0, 0.18, held: true).Error != null, true);

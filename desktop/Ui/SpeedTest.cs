@@ -12,6 +12,7 @@ internal sealed class SpeedTest(App app)
     public bool CastMode { get; private set; }
     public double Seconds => CastMode ? 8 : 5;
     public double? LastCast { get; private set; }          // 施放時間（秒）
+    public bool SameAsMain { get; private set; }           // 和主要技能差不多久：也可能是冷卻技能沒放出來
     public void SetMode(bool cast) { if (_running || CastMode == cast) return; CastMode = cast; Last = null; LastCast = null; Message = ""; History.Clear(); Changed?.Invoke(); }
     private bool _running;
     public bool Running => _running;
@@ -38,7 +39,7 @@ internal sealed class SpeedTest(App app)
                 app.Voice.Say("", "beep:ding", 0);
                 if (!cast) await Task.Delay(500); // 測施放時間時，使用者一聽到聲音就會放，不能等。其他時候 等提示音響完，也讓技能先穩定下來
                 (frames, pic, error) = await Task.Run(() => Watch(w.Handle, w.Area, secs));
-                if (error == null && cast) { double sec; (sec, step, error) = CastRate.CastTime(frames); if (error == null) LastCast = sec; }
+                if (error == null && cast) { double sec; (sec, step, error) = CastRate.CastTime(frames); if (error == null) { LastCast = sec; SameAsMain = Math.Abs(sec / step - 1) < 0.3; } }
                 else if (error == null) { r = CastRate.Analyze(frames); error = r.Error; }
             }
         }
