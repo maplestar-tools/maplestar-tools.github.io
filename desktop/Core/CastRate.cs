@@ -25,12 +25,32 @@ public static class CastRate
     }
 
     /// <summary>MP 條的藍色有幾格寬（像素是 0xRRGGBB，一列 width 個）。數字蓋在藍色上，所以一直行裡有一部分是藍的就算</summary>
-    public static int BlueWidth(int[] pixels, int width)
+    public static int BlueWidth(int[] pixels, int width) => Blue(pixels, width).Count;
+
+    /// <summary>Edge = 藍色最右邊在第幾格，沒有藍色是 -1</summary>
+    public static (int Count, int Edge) Blue(int[] pixels, int width)
     {
         var cols = new int[width];
         for (int i = 0; i < pixels.Length; i++) { int p = pixels[i], b = p & 255; if (b > 120 && b - (p >> 16 & 255) > 60) cols[i % width]++; }
         int most = cols.Max();
-        return most < 3 ? 0 : cols.Count(c => c * 3 >= most);
+        return most < 3 ? (0, -1) : (cols.Count(c => c * 3 >= most), Array.FindLastIndex(cols, c => c * 3 >= most));
+    }
+
+    /// <summary>
+    /// 顏色明顯不同的像素有幾個。藍條扣 MP 後會慢慢縮短，邊緣每動一格就變十幾個點，和數字只變一位時差不多（使用者實測），
+    /// 所以藍條邊緣附近不算，只看數字
+    /// </summary>
+    public static int Changes(int[] a, int[] b, int width, int edgeA, int edgeB)
+    {
+        int lo = Math.Min(edgeA, edgeB) - 2, hi = Math.Max(edgeA, edgeB) + 2, n = 0;
+        if (edgeA < 0 || edgeB < 0 || hi - lo > 12) lo = hi = -9; // 一次跳很多格就不是慢慢縮短，照常全部算
+        for (int i = 0; i < a.Length; i++)
+        {
+            int x = a[i], y = b[i];
+            if (x == y || i % width >= lo && i % width <= hi) continue;
+            if (Math.Abs((x >> 16 & 255) - (y >> 16 & 255)) + Math.Abs((x >> 8 & 255) - (y >> 8 & 255)) + Math.Abs((x & 255) - (y & 255)) > 90) n++;
+        }
+        return n;
     }
 
     /// <summary>T = 秒，Changed = 和前一張相比，有幾個像素變了</summary>
@@ -57,9 +77,10 @@ public static class CastRate
 
     /// <summary>
     /// 放一下的技能要多久：先放一次，馬上按住主要技能。動作做完主要技能才接得上，所以兩次扣 MP 的間隔就是施放時間。
+    /// blue = 每張的藍條寬度，主要技能開始前 MP 變了不只一次時，用來分辨哪一次是冷卻技能、哪一次是自動回復。
     /// Step = 主要技能多久一次（秒）；分不清楚是哪一次時回傳原因，不猜
     /// </summary>
-    public static (double Seconds, double Step, string? Error) CastTime(IReadOnlyList<(double T, int Changed)> frames)
+    public static (double Seconds, double Step, string? Error) CastTime(IReadOnlyList<(double T, int Changed)> frames, IReadOnlyList<int>? blue = null)
     {
         // 前 3.5 秒留給冷卻技能，之後應該都是主要技能，先量它多久一次
         var tail = frames.Count == 0 ? [] : frames.Where(f => f.T > frames[0].T + 3.5).ToList();
@@ -71,11 +92,12 @@ public static class CastRate
         var ev = new List<(double T, int Size)>();
         foreach (var (t, c) in frames.Skip(1).Where(f => f.Changed >= 3))
         {
-            if (ev.Count > 0 && t - ev[^1].T <= 0.04) { if (c > ev[^1].Size) ev[^1] = (t, c); } else ev.Add((t, c));
+            if (ev.Count > 0 && t - ev[^1].T <= 0.04) { if (c > ev[^1].Size) ev[^1] = (c > ev[^1].Size * 3 ? t : ev[^1].T, c); } else ev.Add((t, c));
         }
         // 主要技能平常變幾個點；比它小很多的可能是 MP 條的邊緣在動，不是放技能
         var usual = ev.Where(x => x.T >= tail[0].T).Select(x => x.Size).OrderDescending().Take(Math.Max(3, main.Casts)).ToList();
         double small = usual[usual.Count / 2] * 0.2;
+        if (blue != null) small = Math.Min(small, 6); // 有藍條可以看時，邊緣的變化已經去掉了，小變化就是數字在變
         // 主要技能從哪一次開始：後面連續 6 次都照節奏，而且大多不是小變化（小變化很多時，會碰巧排得像節奏）
         bool Starts((double T, int Size) e)
         {
@@ -102,6 +124,13 @@ public static class CastRate
         // 施放時間剛好和主要技能的間隔差不多時，會全部接在一起：前面有一段時間都沒變，第一次就是冷卻技能
         if (before.Count == 0 && ev[at].T > step * 1.5 && at + 1 < ev.Count) return (ev.Skip(at + 1).First(x => x.Size >= small).T - ev[at].T, step, null);
         if (before.Count == 0) return (0, step, "沒看到冷卻技能扣 MP。請聽到聲音後等一下（約 1 秒），先放冷卻技能，再按住主要技能。");
+        if (before.Count > 1 && blue != null)
+        {
+            // 放技能後藍條會慢慢縮短，自動回復不會：縮短最多、而且比其他次明顯的那一次就是冷卻技能
+            int At(double t) { int i = 0; while (i + 1 < frames.Count && frames[i + 1].T <= t) i++; return blue[i]; }
+            var drop = before.Select((x, i) => (x.T, Less: At(x.T - 0.02) - At(Math.Min(x.T + 1, (i + 1 < before.Count ? before[i + 1].T : ev[at].T) - 0.02)))).OrderByDescending(x => x.Less).ToList();
+            if (drop[0].Less >= 3 && drop[0].Less >= drop[1].Less * 2) return (ev[at].T - drop[0].T, step, null);
+        }
         if (before.Count > 1) return (0, step, "主要技能開始前，MP 變了不只一次（可能剛好自動回復），請再測一次。");
         return (ev[at].T - before[0].T, step, null);
     }

@@ -40,8 +40,8 @@ internal sealed class SpeedTest(App app)
             {
                 app.Voice.Say("", "beep:ding", 0);
                 if (!cast) await Task.Delay(500); // 測施放時間時，使用者一聽到聲音就會放，不能等。其他時候 等提示音響完，也讓技能先穩定下來
-                (frames, blue, pic, error) = await Task.Run(() => Watch(w.Handle, w.Area, secs, max, f => (cast ? CastRate.CastTime(f).Error : CastRate.Analyze(f).Error) == null));
-                if (error == null && cast) { double sec; (sec, step, error) = CastRate.CastTime(frames); if (error == null) { LastCast = sec; SameAsMain = Math.Abs(sec / step - 1) < 0.3; } }
+                (frames, blue, pic, error) = await Task.Run(() => Watch(w.Handle, w.Area, secs, max, (f, b) => (cast ? CastRate.CastTime(f, b).Error : CastRate.Analyze(f).Error) == null));
+                if (error == null && cast) { double sec; (sec, step, error) = CastRate.CastTime(frames, blue); if (error == null) { LastCast = sec; SameAsMain = Math.Abs(sec / step - 1) < 0.3; } }
                 else if (error == null) { r = CastRate.Analyze(frames); error = r.Error; }
             }
         }
@@ -73,10 +73,10 @@ internal sealed class SpeedTest(App app)
     }
 
     /// <summary>連續截那一小塊，記下每張和前一張差多少。在背景執行，不會卡住畫面</summary>
-    private static (List<(double, int)> Frames, List<int> Blue, Bitmap Picture, string? Error) Watch(IntPtr game, Rc a, double seconds, double max, Func<List<(double T, int Changed)>, bool> clear)
+    private static (List<(double, int)> Frames, List<int> Blue, Bitmap Picture, string? Error) Watch(IntPtr game, Rc a, double seconds, double max, Func<List<(double T, int Changed)>, List<int>, bool> clear)
     {
         var bmp = new Bitmap(a.W, a.H, PixelFormat.Format32bppRgb);
-        var frames = new List<(double T, int Changed)>(); Task<bool>? check = null; double again = seconds; var blue = new List<int>();
+        var frames = new List<(double T, int Changed)>(); Task<bool>? check = null; double again = seconds; int edge = -1; var blue = new List<int>();
         int[] now = new int[a.W * a.H], old = new int[a.W * a.H];
         string? error = null;
         using (var g = Graphics.FromImage(bmp))
@@ -90,15 +90,16 @@ internal sealed class SpeedTest(App app)
                 {
                     // 時間到了先算算看，算得出來就結束，不然繼續看，2.5 秒後再算。在另一個執行緒算，才不會漏看
                     if (check is { IsCompleted: true }) { if (check.IsFaulted || check.Result) break; check = null; again = sw.Elapsed.TotalSeconds + 2.5; }
-                    if (check == null && sw.Elapsed.TotalSeconds >= again) { var copy = frames.ToList(); check = Task.Run(() => clear(copy)); }
+                    if (check == null && sw.Elapsed.TotalSeconds >= again) { var copy = frames.ToList(); var width = blue.ToList(); check = Task.Run(() => clear(copy, width)); }
                     if (!Native.IsForeground(game)) { error = "測到一半離開了遊戲，請再測一次。"; break; }
                     g.CopyFromScreen(a.L, a.T, 0, 0, bmp.Size);
                     double t = sw.Elapsed.TotalSeconds;
                     var data = bmp.LockBits(new Rectangle(0, 0, a.W, a.H), ImageLockMode.ReadOnly, PixelFormat.Format32bppRgb);
                     Marshal.Copy(data.Scan0, now, 0, now.Length); // 每個像素 4 個位元組，列與列之間沒有空隙
                     bmp.UnlockBits(data);
-                    frames.Add((t, frames.Count == 0 ? 0 : Diff(now, old)));
-                    blue.Add(CastRate.BlueWidth(now, a.W)); // MP 變多還是變少，先記下來看能不能分辨
+                    var (count, right) = CastRate.Blue(now, a.W);
+                    frames.Add((t, frames.Count == 0 ? 0 : CastRate.Changes(now, old, a.W, right, edge)));
+                    blue.Add(count); edge = right;
                     (now, old) = (old, now);
                     // 最快的技能每秒 16 次，看到每秒 100 張左右就夠，不要讓遊戲變慢
                     next = Math.Max(next + 0.01, t);
@@ -108,17 +109,5 @@ internal sealed class SpeedTest(App app)
             finally { Native.FineTimer(false); }
         }
         return (frames, blue, bmp, error);
-    }
-
-    /// <summary>顏色明顯不同的像素有幾個</summary>
-    private static int Diff(int[] a, int[] b)
-    {
-        int n = 0;
-        for (int i = 0; i < a.Length; i++)
-        {
-            int x = a[i], y = b[i];
-            if (Math.Abs((x >> 16 & 255) - (y >> 16 & 255)) + Math.Abs((x >> 8 & 255) - (y >> 8 & 255)) + Math.Abs((x & 255) - (y & 255)) > 90) n++;
-        }
-        return n;
     }
 }
