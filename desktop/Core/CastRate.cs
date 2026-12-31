@@ -82,10 +82,15 @@ public static class CastRate
     /// </summary>
     public static (double Seconds, double Step, string? Error) CastTime(IReadOnlyList<(double T, int Changed)> frames, IReadOnlyList<int>? blue = null)
     {
-        // 前 3.5 秒留給冷卻技能，之後應該都是主要技能，先量它多久一次
-        var tail = frames.Count == 0 ? [] : frames.Where(f => f.T > frames[0].T + 3.5).ToList();
-        var main = Analyze(tail);
-        if (main.Error != null || tail.Count == 0) return (0, 0, "主要技能的節奏量不出來。請放完冷卻技能馬上按住主要技能，一直按到再響一聲。");
+        // 先量主要技能多久一次。冷卻技能長短不一定，所以從不同的時間開始看，前面混到冷卻技能就換晚一點的
+        List<(double T, int Changed)> tail = []; Result? main = null;
+        foreach (double from0 in new[] { 3.5, 2.5, 1.5 })
+        {
+            tail = frames.Count == 0 ? [] : frames.Where(f => f.T > frames[0].T + from0).ToList();
+            main = Analyze(tail);
+            if (main.Error == null) break;
+        }
+        if (main?.Error != null || main == null || tail.Count == 0) return (0, 0, "主要技能的節奏量不出來。請放完冷卻技能馬上按住主要技能，一直按到再響一聲。");
         double step = 1 / main.PerSecond, tol = Math.Min(step * 0.3, Math.Max(0.045, 1.2 / main.Fps)); // Windows 上實測，同一招前後可以差 0.04 秒
 
         // 0.04 秒內的變化是同一次，只是分成兩張畫面
@@ -98,11 +103,11 @@ public static class CastRate
         var usual = ev.Where(x => x.T >= tail[0].T).Select(x => x.Size).OrderDescending().Take(Math.Max(3, main.Casts)).ToList();
         double small = usual[usual.Count / 2] * 0.2;
         if (blue != null) small = Math.Min(small, 6); // 有藍條可以看時，邊緣的變化已經去掉了，小變化就是數字在變
-        // 主要技能從哪一次開始：後面連續 6 次都照節奏，而且大多不是小變化（小變化很多時，會碰巧排得像節奏）
+        // 主要技能從哪一次開始：後面連續 4 次都照節奏，而且大多不是小變化（小變化很多時，會碰巧排得像節奏）
         bool Starts((double T, int Size) e)
         {
-            var next = Enumerable.Range(1, 6).Select(k => ev.Where(x => Math.Abs(x.T - e.T - k * step) <= tol).Select(x => x.Size).DefaultIfEmpty(0).Max()).ToList();
-            return next.All(x => x > 0) && next.Count(x => x >= small) >= 4;
+            var next = Enumerable.Range(1, 4).Select(k => ev.Where(x => Math.Abs(x.T - e.T - k * step) <= tol).Select(x => x.Size).DefaultIfEmpty(0).Max()).ToList();
+            return next.All(x => x > 0) && next.Count(x => x >= small) >= 3;
         }
         int at = ev.FindIndex(e => e.T >= tail[0].T && e.Size >= small && Starts(e));
         if (at < 0) return (0, step, "找不到主要技能從哪裡開始，請再測一次。");
@@ -126,10 +131,11 @@ public static class CastRate
         if (before.Count == 0) return (0, step, "沒看到冷卻技能扣 MP。請聽到聲音後等一下（約 1 秒），先放冷卻技能，再按住主要技能。");
         if (before.Count > 1 && blue != null)
         {
-            // 放技能後藍條會慢慢縮短，自動回復不會：縮短最多、而且比其他次明顯的那一次就是冷卻技能
-            int At(double t) { int i = 0; while (i + 1 < frames.Count && frames[i + 1].T <= t) i++; return blue[i]; }
-            var drop = before.Select((x, i) => (x.T, Less: At(x.T - 0.02) - At(Math.Min(x.T + 1, (i + 1 < before.Count ? before[i + 1].T : ev[at].T) - 0.02)))).OrderByDescending(x => x.Less).ToList();
-            if (drop[0].Less >= 3 && drop[0].Less >= drop[1].Less * 2) return (ev[at].T - drop[0].T, step, null);
+            // 放技能後藍條會慢慢縮短，自動回復不會。藍條開始縮短前的最後一次變化就是冷卻技能；靠太近的兩次分不出來就不猜
+            int i0 = Enumerable.Range(1, frames.Count - 1).FirstOrDefault(i => frames[i].T >= before[0].T && frames[i].T < ev[at].T && blue[i] < blue[i - 1]
+                && blue[i - 1] - Enumerable.Range(i, frames.Count - i).TakeWhile(j => frames[j].T < Math.Min(frames[i].T + 1, ev[at].T)).Min(j => blue[j]) >= 3);
+            var near = i0 == 0 ? [] : before.Where(x => x.T <= frames[i0].T && x.T > frames[i0].T - 0.35).ToList();
+            if (near.Count == 1) return (ev[at].T - near[0].T, step, null);
         }
         if (before.Count > 1) return (0, step, "主要技能開始前，MP 變了不只一次（可能剛好自動回復），請再測一次。");
         return (ev[at].T - before[0].T, step, null);
@@ -254,5 +260,34 @@ public static class CastRate
         }
         // 門檻：Windows 上實測每秒 16 次、每秒看 46 張時是 0.59；次數少時亂變也可能碰巧很規律，所以門檻跟著提高（用 2000 組亂數試過）
         return best >= Math.Max(0.5, 3 / Math.Sqrt(ev.Count)) && ev.Count >= 20 && ev.Count >= at * span * 0.75 ? at : null;
+    }
+}
+
+/// <summary>邊看邊算，連續兩次算出一樣的結果就可以停，不用每次都等滿。cast = 測施放時間</summary>
+public sealed class SpeedCheck(bool cast)
+{
+    /// <summary>第幾秒開始算、每隔幾秒再算一次、最多看幾秒</summary>
+    public double First => cast ? 4 : 2.5;
+    public const double Every = 0.5;
+    public double Max => cast ? 13 : 10;
+
+    public CastRate.Result? Rate { get; private set; }
+    public (double Seconds, double Step)? Cast { get; private set; }
+    public string? Error { get; private set; }
+    private double _last;
+
+    /// <summary>用目前看到的畫面算一次；true = 可以停了</summary>
+    public bool Look(IReadOnlyList<(double T, int Changed)> frames, IReadOnlyList<int> blue)
+    {
+        double now;
+        if (cast)
+        {
+            var (sec, step, error) = CastRate.CastTime(frames, blue);
+            Error = error; Cast = error == null ? (sec, step) : null; now = error == null ? sec : 0;
+        }
+        else { Rate = CastRate.Analyze(frames); Error = Rate.Error; now = Error == null ? 1 / Rate.PerSecond : 0; }
+        bool same = now > 0 && _last > 0 && Math.Abs(now - _last) <= (cast ? 0.02 : _last * 0.015);
+        _last = now;
+        return same;
     }
 }

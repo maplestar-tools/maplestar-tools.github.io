@@ -5,14 +5,11 @@ using MapleToolbox.Core;
 
 namespace MapleToolbox.Ui;
 
-/// <summary>技能測速：按快捷鍵後，連續看遊戲的 MP 數字 5～10 秒。只看框起來的那一小塊，畫面不存檔也不送出</summary>
+/// <summary>技能測速：按快捷鍵後，連續看遊戲的 MP 數字 最多 10 秒。只看框起來的那一小塊，畫面不存檔也不送出</summary>
 internal sealed class SpeedTest(App app)
 {
     /// <summary>true = 測「放一下的技能要多久」，false = 測每秒幾次</summary>
     public bool CastMode { get; private set; }
-    public double Seconds => CastMode ? 8 : 5;
-    /// <summary>慢的技能（例如 0.8 秒一次）看 5 秒次數不夠，還看不出來時最多看到這麼久</summary>
-    public double MaxSeconds => CastMode ? 13 : 10;
     public double? LastCast { get; private set; }          // 施放時間（秒）
     public bool SameAsMain { get; private set; }           // 和主要技能差不多久：也可能是冷卻技能沒放出來
     public void SetMode(bool cast) { if (_running || CastMode == cast) return; CastMode = cast; Last = null; LastCast = null; Message = ""; History.Clear(); Changed?.Invoke(); }
@@ -29,8 +26,8 @@ internal sealed class SpeedTest(App app)
     public async Task Start()
     {
         if (_running) return;
-        bool cast = CastMode; double secs = Seconds, max = MaxSeconds, step = 0;
-        _running = true; Last = null; LastCast = null; Message = cast ? "測速中…先放一次冷卻技能，馬上按住主要技能" : "測速中…請一直按住技能"; Changed?.Invoke();
+        bool cast = CastMode; double step = 0; var check = new SpeedCheck(cast);
+        _running = true; Last = null; LastCast = null; Message = cast ? "等 1 秒，放一次冷卻技能，馬上按住主要技能，聽到第二聲再放開" : "請一直按住技能，聽到第二聲再放開"; Changed?.Invoke();
         string? error; Bitmap? pic = null; CastRate.Result? r = null; List<(double T, int Changed)> frames = []; List<int> blue = [];
         try
         {
@@ -40,9 +37,12 @@ internal sealed class SpeedTest(App app)
             {
                 app.Voice.Say("", "beep:ding", 0);
                 if (!cast) await Task.Delay(500); // 測施放時間時，使用者一聽到聲音就會放，不能等。其他時候 等提示音響完，也讓技能先穩定下來
-                (frames, blue, pic, error) = await Task.Run(() => Watch(w.Handle, w.Area, secs, max, (f, b) => (cast ? CastRate.CastTime(f, b).Error : CastRate.Analyze(f).Error) == null));
-                if (error == null && cast) { double sec; (sec, step, error) = CastRate.CastTime(frames, blue); if (error == null) { LastCast = sec; SameAsMain = Math.Abs(sec / step - 1) < 0.3; } }
-                else if (error == null) { r = CastRate.Analyze(frames); error = r.Error; }
+                (frames, blue, pic, error) = await Task.Run(() => Watch(w.Handle, w.Area, check));
+                if (error == null)
+                {
+                    error = check.Error; r = check.Rate;
+                    if (check.Cast is { } c) { (LastCast, step) = c; SameAsMain = Math.Abs(c.Seconds / step - 1) < 0.3; }
+                }
             }
         }
         catch (Exception ex) { error = "測速失敗：" + ex.Message; }
@@ -73,10 +73,10 @@ internal sealed class SpeedTest(App app)
     }
 
     /// <summary>連續截那一小塊，記下每張和前一張差多少。在背景執行，不會卡住畫面</summary>
-    private static (List<(double, int)> Frames, List<int> Blue, Bitmap Picture, string? Error) Watch(IntPtr game, Rc a, double seconds, double max, Func<List<(double T, int Changed)>, List<int>, bool> clear)
+    private static (List<(double, int)> Frames, List<int> Blue, Bitmap Picture, string? Error) Watch(IntPtr game, Rc a, SpeedCheck check)
     {
         var bmp = new Bitmap(a.W, a.H, PixelFormat.Format32bppRgb);
-        var frames = new List<(double T, int Changed)>(); Task<bool>? check = null; double again = seconds; int edge = -1; var blue = new List<int>();
+        var frames = new List<(double T, int Changed)>(); Task<bool>? look = null; double again = check.First; bool done = false; int edge = -1; var blue = new List<int>();
         int[] now = new int[a.W * a.H], old = new int[a.W * a.H];
         string? error = null;
         using (var g = Graphics.FromImage(bmp))
@@ -86,11 +86,11 @@ internal sealed class SpeedTest(App app)
             var sw = Stopwatch.StartNew();
             try
             {
-                for (double next = 0; sw.Elapsed.TotalSeconds < max;)
+                for (double next = 0; sw.Elapsed.TotalSeconds < check.Max;)
                 {
-                    // 時間到了先算算看，算得出來就結束，不然繼續看，2.5 秒後再算。在另一個執行緒算，才不會漏看
-                    if (check is { IsCompleted: true }) { if (check.IsFaulted || check.Result) break; check = null; again = sw.Elapsed.TotalSeconds + 2.5; }
-                    if (check == null && sw.Elapsed.TotalSeconds >= again) { var copy = frames.ToList(); var width = blue.ToList(); check = Task.Run(() => clear(copy, width)); }
+                    // 每 0.5 秒算一次，連續兩次一樣就結束，不用等滿。在另一個執行緒算，才不會漏看
+                    if (look is { IsCompleted: true }) { if (done = look.GetAwaiter().GetResult()) break; look = null; again += SpeedCheck.Every; }
+                    if (look == null && sw.Elapsed.TotalSeconds >= again) { var copy = frames.ToList(); var width = blue.ToList(); look = Task.Run(() => check.Look(copy, width)); }
                     if (!Native.IsForeground(game)) { error = "測到一半離開了遊戲，請再測一次。"; break; }
                     g.CopyFromScreen(a.L, a.T, 0, 0, bmp.Size);
                     double t = sw.Elapsed.TotalSeconds;
@@ -108,6 +108,7 @@ internal sealed class SpeedTest(App app)
             }
             finally { Native.FineTimer(false); }
         }
+        if (!done && error == null) { look?.Wait(); check.Look(frames, blue); } // 看到最後都沒有兩次一樣，用全部的畫面再算一次
         return (frames, blue, bmp, error);
     }
 }
