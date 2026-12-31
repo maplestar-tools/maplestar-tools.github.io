@@ -291,7 +291,6 @@ h1 {
 .dpm-up em.less { color: #ffbf69; }
 /* buff：只列出有加的能力 */
 .dpm-more { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; }
-.dpm-f .dpm-wide { grid-column: span 2; }
 .dpm-more label.dpm-chk { padding: 0; }
 .dpm-more .cloud-input { padding: 5px 8px; font-size: 12px; }
 .dpm-buff .cloud-input { margin: 0; }

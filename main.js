@@ -3472,7 +3472,7 @@ const DPM_TYPES = {
     cd:     ['冷卻技能', ['p','h','m','r','d','c'], '「施放秒數」是從放這招到接回主要技能的時間，測的時候要用平常打的主要技能來接，兩招都要會扣 MP。勾選的才會算。'],
     proc:   ['觸發技能', ['p','h','q','c'], '例如終極攻擊，放一次技能最多觸發一次。勾選的才會算。'],
     summon: ['召喚物', ['p','h'], '勾選的才會算。'],
-    buff:   ['額外 buff', DPM_BUFF, '勾選的才會算。持續和冷卻不填，就當一直都有。平常都開著、數字已經算進「我的角色」的，選「已經算進去了」，取消勾選就會扣掉。'],
+    buff:   ['額外 buff', DPM_BUFF, '勾選的才會算。持續和冷卻照技能說明填秒數，會照有效的時間比例算；一直都有的留空。更新角色時就開著的 buff，角色面板選「已計入」，取消勾選就會扣掉。'],
 };
 let dpm = { list: [] }; // 目前角色的技能與設定
 
@@ -3495,13 +3495,14 @@ function dpmChanged() {
     eqEl('dpm-list').innerHTML = Object.entries(DPM_TYPES).map(([t, [title, keys, hint]]) => {
         const rows = dpm.list.map((s, i) => [s, i]).filter(([s]) => s.t === t).map(([s, i]) => {
             const box = (k, on, text) => `<label class="dpm-chk"><input type="checkbox" data-dpm="${k}" data-i="${i}"${on ? ' checked' : ''}> ${text}</label>`;
-            const num = k => `<input type="number" inputmode="decimal" min="0" class="cloud-input" data-dpm="${k}" data-i="${i}" value="${escapeHtml(String(s[k] ?? ''))}" placeholder="${t === 'buff' ? '' : DPM_F[k][1]}"${k === 'q' && s.k ? ' disabled' : ''}>`;
+            const fixed = k => t === 'buff' && s.in && 'lc'.includes(k); // 已計入的 buff 當成常駐，不用填時間
+            const num = k => `<input type="number" inputmode="decimal" min="0" class="cloud-input" data-dpm="${k}" data-i="${i}" value="${fixed(k) ? '' : escapeHtml(String(s[k] ?? ''))}" placeholder="${t !== 'buff' ? DPM_F[k][1] : k === 'l' ? '常駐' : ''}"${(k === 'q' && s.k) || fixed(k) ? ' disabled' : ''}>`;
             const name = `<input type="text" maxlength="12" class="cloud-input" data-dpm="n" data-i="${i}" value="${escapeHtml(String(s.n ?? ''))}">`;
             // 放一下的冷卻技能不用填每秒幾次，要測的是放一次幾秒
-            const show = t === 'buff' ? (s.in ? [] : ['l', 'c']) : t !== 'cd' ? keys : keys.filter(k => k !== (s.o ? 'r' : '')), test = s.o ? 'd' : 'r';
+            const show = t === 'buff' ? ['l', 'c'] : t !== 'cd' ? keys : keys.filter(k => k !== (s.o ? 'r' : '')), test = s.o ? 'd' : 'r';
             const field = k => { const label = `<label>${k === 'd' && s.o ? '施放秒數' : DPM_F[k][0]}${num(k)}</label>`; return k === test && window.skillSpeed ? `<div class="dpm-spd">${label}<button type="button" data-speed="${i}">測速</button></div>` : label; };
             return `<div class="dpm-row">${t === 'main' ? `<input type="radio" name="dpm-main" data-dpm="on" data-i="${i}"${s.on ? ' checked' : ''} aria-label="當主要技能">` : t === 'buff' ? `<input type="checkbox" data-dpm="on" data-i="${i}"${s.on ? ' checked' : ''} aria-label="使用這個 buff">` : `<input type="checkbox" data-dpm="x" data-i="${i}"${s.x ? '' : ' checked'} aria-label="使用這個技能">`}
-                <div class="dpm-f"><label>名稱${name}</label>${t === 'buff' ? `<label class="dpm-wide">我的角色的數字<select class="cloud-input" data-dpm="in" data-i="${i}"><option value="">還沒算這個 buff</option><option value="1"${s.in ? ' selected' : ''}>已經算進去了</option></select></label>` : ''}${t === 'cd' ? `<label>放法<select class="cloud-input" data-dpm="o" data-i="${i}"><option value="">按住</option><option value="1"${s.o ? ' selected' : ''}>放一下</option></select></label>` : ''}${show.map(field).join('')}`
+                <div class="dpm-f"><label>名稱${name}</label>${t === 'buff' ? `<label>角色面板<select class="cloud-input" data-dpm="in" data-i="${i}"><option value="">未計入</option><option value="1"${s.in ? ' selected' : ''}>已計入</option></select></label>` : ''}${t === 'cd' ? `<label>放法<select class="cloud-input" data-dpm="o" data-i="${i}"><option value="">按住</option><option value="1"${s.o ? ' selected' : ''}>放一下</option></select></label>` : ''}${show.map(field).join('')}`
                 // 第二排：打勾的選項和這一招自己多的能力
                 + `<div class="dpm-buff dpm-more">${t === 'cd' && !s.o ? box('a', s.a !== 0, '放完才冷卻') : t === 'proc' ? box('k', s.k, '爆擊時觸發') : ''}${t === 'buff' ? adds(s, i, DPM_BUFF, num, '加能力') : adds(s, i, DPM_MORE, num, '這招自己多的能力')}</div>`
                 + `</div><div class="dpm-r" data-r="${i}"></div><button class="dpm-del" data-del="${i}" aria-label="刪除技能">✕</button></div>`;
