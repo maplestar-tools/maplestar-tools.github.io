@@ -269,12 +269,13 @@ h1 {
 .dpm-group { display: flex; align-items: center; gap: 12px; margin: 18px 0 8px; }
 .dpm-group h5 { margin: 0; }
 .dpm-group .calc-btn { width: auto; margin: 0; padding: 6px 12px; font-size: 13px; font-weight: 400; }
-.dpm-row { display: grid; grid-template-columns: 20px 24px minmax(0,1fr) 220px 34px; gap: 8px 12px; align-items: end; background: #262626; border-radius: 8px; padding: 10px 12px; margin-bottom: 8px; }
+.dpm-group select.cloud-input { width: auto; padding: 5px 10px; font-size: 13px; }
+.dpm-row { display: grid; grid-template-columns: 16px 22px minmax(0,1fr) 200px 34px; gap: 8px; align-items: end; background: #262626; border-radius: 8px; padding: 10px 12px; margin-bottom: 8px; }
 .dpm-row > input { align-self: center; width: 18px; height: 18px; margin: 0; cursor: pointer; }
 .dpm-f { display: grid; grid-template-columns: minmax(0,1.6fr) repeat(7, minmax(0,1fr)); gap: 8px; align-items: end; }
 .dpm-f label { display: block; font-size: 12px; color: #bbb; }
 .dpm-f .cloud-input { padding: 7px 8px; margin-top: 3px; font-variant-numeric: tabular-nums; }
-.dpm-f label select.cloud-input { height: 34px; }
+.dpm-f label select.cloud-input { height: 34px; padding-left: 6px; padding-right: 2px; }
 .dpm-f .cloud-input[data-auto]::placeholder { color: #e0e0e0; opacity: 1; } /* 自動算出來的數字，看起來和填好的一樣 */
 .dpm-f label.dpm-chk { display: flex; align-items: center; gap: 6px; padding-bottom: 9px; white-space: nowrap; }
 .dpm-r { text-align: right; font-size: 13px; color: #aaa; font-variant-numeric: tabular-nums; padding-bottom: 3px; }

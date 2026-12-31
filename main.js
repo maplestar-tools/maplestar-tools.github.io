@@ -3465,19 +3465,29 @@ function renderEquipCompare(out, signed) {
 // 技能的欄位（存檔用短名稱）：t 種類、n 名稱、p 傷害 %、h 打幾下、m 最多幾隻、r 每秒幾次、d 按幾秒、c 冷卻、a=0 開始放就倒數冷卻、
 // l 持續幾秒（buff）、o=1 放一下的冷卻技能（d = 放一次幾秒，不用 r）、q 觸發機率 %、k=1 改成爆擊時觸發、on=1 目前的主要技能（buff 是有開）、in=1 我的角色已經算進這個 buff（取消勾選時要扣掉）、x=1 沒勾選（冷卻、觸發、召喚物），不算進 DPM。
 // 堆滿時才放的觸發技能（例如審判）：g=1、z 堆滿幾張、b 會抽到哪個 buff（buff 的編號 u）、e 抽到的機率 %、w=1 抽到就留著，等 buff 結束再放。沒填的欄位不存；buff 和單一技能加的能力，代號和 EQ_CMP 相同
-const DPM_LIMIT = 15;
+const DPM_LIMIT = 20;
 const DPM_SUMMON_SEC = 3; // 召喚物固定 3 秒打一次（2026-12 用影片量過兩種，都是 3 秒）
 const DPM_F = { p: ['傷害 %', ''], h: ['打幾下', '1'], m: ['最多幾隻', '1'], r: ['每秒幾次', ''], d: ['按幾秒', ''], c: ['冷卻幾秒', '0'], q: ['觸發機率 %', '100'], l: ['持續幾秒', ''], z: ['堆滿幾張', ''], e: ['機率 %', ''] };
-const DPM_BUFF = ['A','Ap','M','Mp','D','BD','cr','cmin','cmax','ied'];
-DPM_BUFF.forEach(k => { DPM_F[k] = [EQ_CMP.find(x => x[0] === k)[1], '']; });
+const DPM_BUFF = ['A','Ap','M','Mp','D','BD','cr','cmin','cmax','ied','mw'];
+DPM_F.mw = ['楓葉祝福 %', ''];   // 只乘升級配點的基礎屬性，和裝備的全屬性 % 不同
+DPM_BUFF.filter(k => !DPM_F[k]).forEach(k => { DPM_F[k] = [EQ_CMP.find(x => x[0] === k)[1], '']; });
 const DPM_MORE = ['cr','D','BD','cmin','cmax','ied']; // 單一技能可以自己多的能力，只算在那一招
 const DPM_TYPES = {
     main:   ['主要技能', ['p','h','m','r'], '選一個當主要技能，其他的只比較，不算進 DPM。'],
     cd:     ['冷卻技能', ['p','h','m','r','d','c'], '「施放秒數」是從放這招到接回主要技能的時間，測的時候要用平常打的主要技能來接，兩招都要會扣 MP。勾選的才會算。'],
     proc:   ['觸發技能', ['p','h','q','c'], '例如終極攻擊，放一次技能最多觸發一次。勾選的才會算。「堆滿時」是「爆擊時」的觸發技能出現幾次後放一次，例如幻影俠盜的審判。'],
     summon: ['召喚物', ['p','h'], '勾選的才會算。'],
-    buff:   ['額外 buff', DPM_BUFF, '勾選的才會算。持續和冷卻照技能說明填秒數，會照有效的時間比例算；一直都有的留空。更新角色時就開著的 buff，角色面板選「已計入」，取消勾選就會扣掉。'],
+    buff:   ['額外 buff', DPM_BUFF, '勾選的才會算。常見的可以從「＋ 常用」加，數字都能改。持續和冷卻照技能說明填秒數，會照有效的時間比例算；一直都有的留空。更新角色時就開著的 buff，角色面板選「已計入」，取消勾選就會扣掉。'],
 };
+// 常用 buff：從選單加進來，之後都可以自己改。off=1 全部加入時先不勾（和另一個二選一）
+const DPM_PRESETS = [
+    { n: '楓葉祝福', mw: 15, in: 1 }, // 「更新角色」規定要開著，所以一定是已計入
+    { n: '進階祝福', A: 30 },
+    { n: '天氣', A: 30 },
+    { n: '強化秘藥', M: 40 }, // 喝全屬性 20 的，使用者自己把 40 改成 20
+    { n: '會心之眼', cr: 20, cmax: 30 },
+    { n: '會心之眼（假）', cr: 12, cmax: 18, off: 1 },
+];
 let dpm = { list: [] }; // 目前角色的技能與設定
 
 // 換角色時讀出技能；內容壞掉就當成沒填
@@ -3504,6 +3514,9 @@ function dpmChanged() {
     // 有加的能力列成欄位，其他的從選單加
     const adds = (s, i, keys, num, text) => keys.filter(k => k in s).map(k => inline(k, num)).join('')
         + `<select class="cloud-input" data-dpm="add" data-i="${i}" aria-label="${text}"><option value="">＋ ${text}</option>${keys.filter(k => !(k in s)).map(k => `<option value="${k}">${DPM_F[k][0]}</option>`).join('')}</select>`;
+    // 常用 buff 選單：已經加過的不列
+    const left = DPM_PRESETS.map((x, i) => [x, i]).filter(([x]) => !bs.some(s => s.n === x.n));
+    const presets = left.length ? `<select class="cloud-input" data-preset aria-label="常用 buff"><option value="">＋ 常用</option>${left.map(([x, i]) => `<option value="${i}">${x.n}</option>`).join('')}${left.length > 1 ? '<option value="all">全部加入</option>' : ''}</select>` : '';
     eqEl('dpm-list').innerHTML = Object.entries(DPM_TYPES).map(([t, [title, keys, hint]]) => {
         const rows = dpm.list.map((s, i) => [s, i]).filter(([s]) => s.t === t).map(([s, i]) => {
             const box = (k, on, text) => `<label class="dpm-chk"><input type="checkbox" data-dpm="${k}" data-i="${i}"${on ? ' checked' : ''}> ${text}</label>`;
@@ -3520,7 +3533,7 @@ function dpmChanged() {
                 + `<div class="dpm-buff dpm-more">${t === 'cd' && !s.o ? box('a', s.a !== 0, '放完才冷卻') : s.g ? pick('b', '會抽到', [['', '不選'], ...bs.map(x => [x.u, x.n || '沒有名稱'])], s.b || '') + (s.b ? inline('e', num) + box('w', s.w, '抽到就留著') : '') : ''}${t === 'buff' ? adds(s, i, DPM_BUFF, num, '加能力') : adds(s, i, DPM_MORE, num, '這招自己多的能力')}</div>`
                 + `</div><div class="dpm-r" data-r="${i}"></div><button class="dpm-del" data-del="${i}" aria-label="刪除技能">✕</button></div>`;
         }).join('');
-        return `<div class="dpm-group"><h5>${title}</h5><button class="calc-btn btn-gray" data-add="${t}">＋ 新增</button></div>${rows && hint ? `<p class="eq-hint" style="margin-bottom:8px;">${hint}</p>` : ''}${rows}`;
+        return `<div class="dpm-group"><h5>${title}</h5><button class="calc-btn btn-gray" data-add="${t}">＋ 新增</button>${t === 'buff' ? presets : ''}</div>${rows && hint ? `<p class="eq-hint" style="margin-bottom:8px;">${hint}</p>` : ''}${rows}`;
     }).join('');
     dpmStore();
 }
@@ -3563,6 +3576,26 @@ function dpmReorder() {
     triggerAutoSave();
 }
 
+// 會心之眼真假只會有一個：勾了一個，另一個就取消
+function dpmOnlyOne(s) {
+    const eye = x => x.t === 'buff' && String(x.n || '').startsWith('會心之眼');
+    if (s.on && eye(s)) dpm.list.filter(x => x !== s && eye(x)).forEach(x => { delete x.on; });
+}
+// 加入常用 buff：v 是第幾個，或 'all' 全部
+function dpmAddPreset(v) {
+    const has = x => dpm.list.some(s => s.t === 'buff' && s.n === x.n);
+    const list = (v === 'all' ? DPM_PRESETS : [DPM_PRESETS[v]]).filter(x => !has(x));
+    if (dpm.list.length + list.length > DPM_LIMIT) { alert(`最多只能有 ${DPM_LIMIT} 個技能，放不下！`); dpmChanged(); return; }
+    list.forEach(({ off, ...x }) => {
+        const s = { t: 'buff', ...x };
+        if (x.mw && eqNum('X')) s.mw = eqNum('X'); // 用「更新角色」填的楓葉祝福 %
+        if (v !== 'all' || !off) s.on = 1;
+        dpm.list.push(s);
+        if (v !== 'all') dpmOnlyOne(s);
+    });
+    dpmChanged();
+}
+
 // 使用者改了某一格
 function dpmInput(el) {
     const k = el.dataset.dpm, s = dpm.list[el.dataset.i];
@@ -3586,6 +3619,7 @@ function dpmInput(el) {
     else if (k === 'a') { if (el.checked) delete s.a; else s.a = 0; }
     else if (el.type === 'checkbox') { if (el.checked) s[k] = 1; else delete s[k]; }
     else if (el.value.trim()) s[k] = el.value; else delete s[k];
+    if (k === 'on' && s.t === 'buff') { dpmOnlyOne(s); dpm.list.forEach((x, i) => { if (x.t === 'buff') document.querySelector(`#eq-dpm-list [data-dpm="on"][data-i="${i}"]`).checked = !!x.on; }); }
     if (k === 'n' && s.u) document.querySelectorAll(`#eq-dpm-list [data-dpm="b"] option[value="${s.u}"]`).forEach(o => { o.textContent = s.n || '沒有名稱'; }); // buff 改名
     if (['o', 'in', 'g', 'b'].includes(k)) { dpmChanged(); document.querySelector(`#eq-dpm-list [data-dpm="${k}"][data-i="${el.dataset.i}"]`).focus(); return; } // 要填的欄位不同
     dpmStore();
@@ -3697,7 +3731,9 @@ function dpmBuffs(list, up = new Map(), full) {
         let v = parseFloat(s[k]) || 0;
         if (k === 'ied') { const left = 1 - Math.min(100, v) / 100; d.IR *= s.in ? has + (1 - has) / Math.max(1e-9, left) : 1 - has * (1 - left); return; }
         if (k === 'cr' && !s.in && has < 1) v = Math.min(v, Math.max(0, 100 - eqNum('cr'))); // 超過 100% 的爆擊率沒有用
-        d[k] = (d[k] || 0) + v * (s.in ? has - 1 : has);
+        const add = (key, x) => { d[key] = (d[key] || 0) + x * (s.in ? has - 1 : has); };
+        if (k === 'mw') { add('M', eqNum('B') * v / 100); add('S', eqNum('SB') * v / 100); }
+        else add(k, v);
     }));
     return d;
 }
@@ -4008,6 +4044,7 @@ function initEquip() {
             return;
         }
         if (e.target.id === 'eq-boss') eqEl('def').value = e.target.value;
+        if (e.target.dataset.preset !== undefined) { if (e.target.value) { dpmAddPreset(e.target.value); renderEquip(); triggerAutoSave(); } return; }
         if (e.target.dataset.dpm) { dpmInput(e.target); renderEquip(); triggerAutoSave(); return; }
         if (e.target.id.startsWith('eq-n-')) { eqEl('form-msg').textContent = ''; eqUpdateSteps(); return; } // 還沒完成，不影響結果
         renderEquip();
