@@ -3469,7 +3469,7 @@ DPM_BUFF.forEach(k => { DPM_F[k] = [EQ_CMP.find(x => x[0] === k)[1], '']; });
 const DPM_MORE = ['cr','D','BD','cmin','cmax','ied']; // 單一技能可以自己多的能力，只算在那一招
 const DPM_TYPES = {
     main:   ['主要技能', ['p','h','m','r'], '選一個當主要技能，其他的只比較，不算進 DPM。'],
-    cd:     ['冷卻技能', ['p','h','m','r','d','c'], '「放一次幾秒」是從放這招到接回主要技能的時間。'],
+    cd:     ['冷卻技能', ['p','h','m','r','d','c'], '「施放秒數」是從放這招到接回主要技能的時間。'],
     proc:   ['觸發技能', ['p','h','q','c'], '例如終極攻擊，放一次技能最多觸發一次。'],
     summon: ['召喚物', ['p','h'], ''],
     buff:   ['額外 buff', DPM_BUFF, '填面板上還沒算進去的，用「＋ 加能力」選這個 buff 加了什麼。勾選的才會算。不是一直都有的，填持續和冷卻幾秒，會照有效的時間比例算；不填就當一直都有。'],
@@ -3499,7 +3499,7 @@ function dpmChanged() {
             const name = `<input type="text" maxlength="12" class="cloud-input" data-dpm="n" data-i="${i}" value="${escapeHtml(String(s.n ?? ''))}" placeholder="${t === 'buff' ? 'buff 名稱' : ''}" aria-label="名稱">`;
             // 放一下的冷卻技能不用填每秒幾次，要測的是放一次幾秒
             const show = t !== 'cd' ? keys : keys.filter(k => k !== (s.o ? 'r' : '')), test = s.o ? 'd' : 'r';
-            const field = k => { const label = `<label>${k === 'd' && s.o ? '放一次幾秒' : DPM_F[k][0]}${num(k)}</label>`; return k === test && window.skillSpeed ? `<div class="dpm-spd">${label}<button type="button" data-speed="${i}">測速</button></div>` : label; };
+            const field = k => { const label = `<label>${k === 'd' && s.o ? '施放秒數' : DPM_F[k][0]}${num(k)}</label>`; return k === test && window.skillSpeed ? `<div class="dpm-spd">${label}<button type="button" data-speed="${i}">測速</button></div>` : label; };
             return `<div class="dpm-row">${t === 'main' ? `<input type="radio" name="dpm-main" data-dpm="on" data-i="${i}"${s.on ? ' checked' : ''} aria-label="當主要技能">` : t === 'buff' ? `<input type="checkbox" data-dpm="on" data-i="${i}"${s.on ? ' checked' : ''} aria-label="使用這個 buff">` : '<span class="dpm-pad"></span>'}
                 ${t === 'buff'
                     ? `<div class="dpm-f dpm-buff">${name}${['l', 'c'].map(k => `<label>${DPM_F[k][0]}${num(k)}</label>`).join('')}${adds(s, i, keys, num, '加能力')}`
@@ -3705,7 +3705,7 @@ function renderDpm(boss, def, out0) {
 
 // 建立表格並綁定事件（要在還原個人設定之前執行，欄位才存在）
 function initEquip() {
-    if (window.skillSpeed) eqEl('dpm-how').textContent = '每秒幾次和放一次幾秒，按旁邊的「測速」'; // 桌面版
+    if (window.skillSpeed) eqEl('dpm-how').textContent = '每秒幾次和施放秒數，按旁邊的「測速」'; // 桌面版
     eqEl('tb').innerHTML = EQ_ROWS.map(([k, n, , q]) => `<tr id="eq-r-${k}"><td>${n}</td><td><input id="eq-amt-${k}" type="number" inputmode="decimal" class="cloud-input" value="${q}" aria-label="${n} 數量"></td><td></td><td class="eq-bar"></td></tr>`).join('');
     eqEl('cmp').innerHTML = EQ_CMP.map(([k, n]) => `<tr><td>${n}</td>${Object.entries(EQ_COLS).map(([c, label]) => `<td><input id="eq-${c}-${k}" type="number" inputmode="decimal" class="cloud-input" aria-label="${label} ${n}"></td>`).join('')}</tr>`).join('');
 
