@@ -41,7 +41,7 @@ internal sealed class SpeedForm : Form
                 : $"3. 在遊戲裡按住技能，再按{(key == "" ? "快捷鍵" : $" {key}")}，聽到第二聲再放開（通常 3～5 秒，最多 10 秒）。\n測的時候不要喝水。不扣 MP 的技能不能測。");
         _cast.Enabled = !s.Running;
         bool framed = Crop.Valid(_app.Config.Game.ShotBox(ShotKind.Mp).Box);
-        _result.Text = s.LastCast is { } c ? $"施放 {c:0.0} 秒" : s.Last is { } r ? $"每秒 {r.Rate:0.00} 次" : s.Running ? "測速中…" : "還沒有結果";
+        _result.Text = s.LastCast is { } c ? $"施放 {c:0.00} 秒" : s.Last is { } r ? $"每秒 {r.Rate:0.00} 次" : s.Running ? "測速中…" : "還沒有結果";
         _note.Text = s.LastCast != null ? (s.SameAsMain ? "和主要技能差不多久，請確認冷卻技能真的有放出來。\n" : "") + "同一個技能多測幾次，數字差不多就可以用。"
             : s.Last is { } x ? $"{1 / x.Rate:0.00} 秒放一次，每分鐘約 {x.Rate * 60:0} 次。\n如果技能不是每次施放都扣 MP，實際會比這個快。\n要算 DPM，在網站「裝備計算」最下面按技能旁邊的「測速」。"
             : s.Message != "" ? s.Message : framed ? "MP 已經框好，可以到遊戲裡測。" : "還沒框選 MP。";
