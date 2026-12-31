@@ -150,7 +150,7 @@ function checkIsAdmin() {
     const kc = document.getElementById('userKeyCode')?.value.trim();
     isAdmin = adminKeycodes.includes(kc);
     const btn = document.getElementById('btn-admin-panel');
-    if (btn) btn.style.display = isAdmin ? 'inline-flex' : 'none';
+    if (btn) btn.style.display = isAdmin ? '' : 'none';
     // 管理員才顯示共用結算紀錄區塊
     const sharedSection = document.getElementById('shared-history-section');
     if (sharedSection) {
@@ -2578,7 +2578,8 @@ function openAdminPanel() {
     renderModalItemList();
     renderModalExtraItemList();
     renderModalBuffList();
-    switchAdminTab('admin');
+    // 先切到和目前頁面有關的分頁
+    switchAdminTab({ 'money-split': 'boss', 'equip-calc': 'buff' }[document.querySelector('.tab-content.active')?.id] || 'admin');
     document.getElementById('modal-admin-panel').classList.add('active');
 }
 

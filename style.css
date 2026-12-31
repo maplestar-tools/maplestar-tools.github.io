@@ -1050,18 +1050,19 @@ h1 {
 #money-split[inert], .cloud-box[inert] { opacity: 0.5; transition-delay: 0.3s; }
 
 /* ==========================================================================
-   📱 19. 窄畫面：同步面板與管理員按鈕（這兩個有行內樣式，要用 !important 蓋過）
+   📱 19. 窄畫面：同步面板（有行內樣式，要用 !important 蓋過）
    ========================================================================== */
 @media (max-width: 1000px) {
     /* 同步面板改成標題上方的一列，不再蓋住分頁按鈕 */
     #sync-panel { position: static !important; order: -1; display: flex; align-items: center; gap: 12px; padding: 6px 12px !important; }
     #sync-panel > div { margin-bottom: 0 !important; }
     #sync-panel #btn-manual-sync { width: auto !important; padding: 5px 10px !important; }
-    #btn-admin-panel { right: 0 !important; }
 }
-@media (max-width: 600px) {
-    #btn-admin-panel { position: relative !important; right: auto !important; left: 50%; transform: translateX(-50%); margin: 0 0 14px !important; }
-}
+
+/* 同步面板的按鈕：手動同步、🔐 管理員設定 */
+.sync-btns { display: flex; gap: 5px; }
+#btn-admin-panel { flex: none; background: #3a3f4b; border: 0; border-radius: 6px; padding: 5px 7px; font-size: 12px; cursor: pointer; }
+#btn-admin-panel:hover { background: #4b5160; }
 
 /* ==== 經驗計算：狩獵測量器 ==== */
 .meter-bar { display: grid; grid-template-columns: 1fr 2fr; gap: 12px; align-items: center; margin-bottom: 12px; }

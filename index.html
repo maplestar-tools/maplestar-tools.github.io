@@ -6,7 +6,7 @@
     <title>楓星工具箱</title>
     <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🍁</text></svg>">
     <!-- ?v= 是版本號碼：改了 style.css 或 main.js 就要換，否則重新整理後可能還是舊的（瀏覽器會暫存 10 分鐘） -->
-    <link rel="stylesheet" href="style.css?v=20261231-4">
+    <link rel="stylesheet" href="style.css?v=20261231-5">
 </head>
 <body>
 
@@ -45,9 +45,6 @@
     <!-- ===== 團隊分紅 ===== -->
     <div id="money-split" class="tab-content">
         <h3>💰 團隊分紅計算</h3>
-        <!-- 管理員才看得到的設定按鈕（右上角） -->
-        <button id="btn-admin-panel" class="calc-btn btn-red" style="display:none;width:auto;padding:8px 16px;margin:0;white-space:nowrap;position:absolute;right:calc(50% - 450px);top:0;">🔐 管理員設定</button>
-
         <!-- ===== 基礎設定（個人雲端，可折疊） ===== -->
         <div class="calc-card settings-card">
             <h4 class="title-blue" id="btn-toggle-settings" style="cursor:pointer;display:flex;justify-content:space-between;margin:0;">
@@ -972,7 +969,11 @@
         <span id="sync-status-text" style="font-size:13px;">準備就緒</span>
     </div>
     <div style="font-size:11px;color:#aaa;margin-bottom:8px;">帳號: <span id="display-keycode" style="color:#fff;">無</span></div>
-    <button id="btn-manual-sync" style="width:100%;background:#4a90e2;border:none;color:white;padding:5px;border-radius:6px;cursor:pointer;font-size:12px;">手動同步</button>
+    <!-- 🔐 只有管理員看得到，每一頁都能打開管理員設定 -->
+    <div class="sync-btns">
+    <button id="btn-manual-sync" style="flex:1;white-space:nowrap;background:#4a90e2;border:none;color:white;padding:5px;border-radius:6px;cursor:pointer;font-size:12px;">手動同步</button>
+    <button id="btn-admin-panel" style="display:none;" title="管理員設定" aria-label="管理員設定">🔐</button>
+    </div>
 </div>
 
 <!-- 🔐 管理員設定 Modal -->
@@ -1132,6 +1133,6 @@
 </div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
-<script type="module" src="main.js?v=20261231-4"></script>
+<script type="module" src="main.js?v=20261231-5"></script>
 </body>
 </html>
