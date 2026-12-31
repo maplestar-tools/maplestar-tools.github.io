@@ -142,18 +142,20 @@ Eq("舊版設定檔讀得進來", AppConfig.Parse("""{"Bosses":[{"Name":"A","Ski
 // ----- 技能以外的快捷鍵 -----
 var mt = AppConfig.Parse("""{"Player":[{"Name":"P","Key":112}],"Bosses":[{"Name":"A","Skills":[{"Name":"x","Key":113}]}]}""");
 Eq("預設都沒有", mt.Keys.Count, 0);
-Eq("和技能重複時清掉技能的", (string.Join(",", mt.AssignAction("meter", 113)), mt.Bosses[0].Skills[0].Key, mt.KeyOf("meter")), ("x", 0, 113));
-Eq("兩個功能不能用同一個鍵", (string.Join(",", mt.AssignAction("sale", 113)), mt.KeyOf("meter"), mt.KeyOf("sale")), ("截狩獵測量器", 0, 113));
-Eq("技能要用時可以讓出來", (string.Join(",", mt.ReleaseKey(113)), mt.KeyOf("sale")), ("截販售畫面", 0)); Eq("沒按鍵時不動", mt.ReleaseKey(0).Count, 0);
-mt.AssignAction("meter", 120); mt.AssignAction("timer", 119); Eq("設成一樣的鍵不算重複", mt.AssignAction("timer", 119).Count, 0);
-var mt2 = AppConfig.Parse(mt.ToJson()); Eq("存檔再讀回還在", (mt2.KeyOf("meter"), mt2.KeyOf("timer")), (120, 119));
-mt.ImportFrom(AppConfig.Parse("""{"Bosses":[{"Name":"B"}]}""")); Eq("匯入沒設定的檔案保留自己的", (mt.KeyOf("meter"), mt.KeyOf("timer")), (120, 119));
+Eq("和技能重複時清掉技能的", (string.Join(",", mt.AssignAction("tool", 113)), mt.Bosses[0].Skills[0].Key, mt.KeyOf("tool")), ("x", 0, 113));
+Eq("兩個功能不能用同一個鍵", (string.Join(",", mt.AssignAction("window", 113)), mt.KeyOf("tool"), mt.KeyOf("window")), ("工具箱快捷鍵", 0, 113));
+Eq("技能要用時可以讓出來", (string.Join(",", mt.ReleaseKey(113)), mt.KeyOf("window")), ("套用遊戲視窗", 0)); Eq("沒按鍵時不動", mt.ReleaseKey(0).Count, 0);
+mt.AssignAction("tool", 120); mt.AssignAction("timer", 119); Eq("設成一樣的鍵不算重複", mt.AssignAction("timer", 119).Count, 0);
+var mt2 = AppConfig.Parse(mt.ToJson()); Eq("存檔再讀回還在", (mt2.KeyOf("tool"), mt2.KeyOf("timer")), (120, 119));
+mt.ImportFrom(AppConfig.Parse("""{"Bosses":[{"Name":"B"}]}""")); Eq("匯入沒設定的檔案保留自己的", (mt.KeyOf("tool"), mt.KeyOf("timer")), (120, 119));
 mt.ImportFrom(AppConfig.Parse("""{"Bosses":[{"Name":"B"}],"Keys":{"ruler":119}}""")); Eq("匯入的功能優先", (mt.KeyOf("ruler"), mt.KeyOf("timer")), (119, 0));
-mt.ImportFrom(AppConfig.Parse("""{"Bosses":[{"Name":"B","Skills":[{"Name":"y","Key":120}]}]}""")); Eq("匯入的技能用了同一個鍵就清掉", (mt.KeyOf("meter"), mt.KeyOf("ruler")), (0, 119));
+mt.ImportFrom(AppConfig.Parse("""{"Bosses":[{"Name":"B","Skills":[{"Name":"y","Key":120}]}]}""")); Eq("匯入的技能用了同一個鍵就清掉", (mt.KeyOf("tool"), mt.KeyOf("ruler")), (0, 119));
 mt.AssignAction("ruler", 0); Eq("可以清除", mt.KeyOf("ruler"), 0);
 Eq("自訂大小會記住", AppConfig.Parse(AppConfig.Parse("""{"Game":{"Applied":true,"Ratio":"custom","Width":2560,"Height":1000}}""").ToJson()).Game is { Ratio: WindowPlan.Custom, Width: 2560, Height: 1000 }, true);
 Eq("遊戲視窗大小不合理就用最大", AppConfig.Parse("""{"Game":{"Applied":true,"Width":1920,"Height":5}}""").Game is { Applied: true, Width: 0, Height: 0 }, true);
-Eq("壞的內容會去掉", AppConfig.Parse("""{"Keys":{"meter":999,"sale":50,"reset":50,"??":60}}""").Keys.Count, 1); Eq("Keys 是 null 也讀得進來", AppConfig.Parse("""{"Keys":null}""").Keys.Count, 0);
+Eq("壞的內容會去掉", AppConfig.Parse("""{"Keys":{"tool":999,"window":50,"reset":50,"??":60}}""").Keys.Count, 1); Eq("Keys 是 null 也讀得進來", AppConfig.Parse("""{"Keys":null}""").Keys.Count, 0);
+Eq("舊版三個鍵合成一個，先用截測量器的", AppConfig.Parse("""{"Keys":{"speed":118,"sale":119,"meter":120,"timer":117}}""").Keys is { Count: 2 } k3 && k3["tool"] == 120 && k3["timer"] == 117, true);
+Eq("只設過測速就用測速的", AppConfig.Parse("""{"Keys":{"speed":118}}""").KeyOf("tool"), 118); Eq("已經有新的就不換", AppConfig.Parse("""{"Keys":{"speed":118,"tool":121}}""").KeyOf("tool"), 121);
 
 // ----- 技能測速 -----
 // 模擬 5 秒的畫面：every = 幾秒放一次，regen = MP 自動回復的時間，slow = MP 條慢慢縮短的雜訊

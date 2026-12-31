@@ -147,9 +147,7 @@ public class AppConfig
     /// <summary>技能以外可以設快捷鍵的功能：代號、名稱、說明</summary>
     public static readonly (string Id, string Name, string Note)[] Actions =
     [
-        ("meter", "截狩獵測量器", "經驗計算；測量器要按「＋」展開，不用按停止"),
-        ("sale", "截販售畫面", "團隊分紅；要先在網頁選好王"),
-        ("speed", "技能測速", "在遊戲裡按住技能再按；要先在「技能測速」框選 MP"),
+        ("tool", "工具箱快捷鍵", "看停在哪一頁：團隊分紅截販售、經驗計算截測量器、裝備計算測速"),
         ("timer", "開關打王計時", "關掉時，正在跑的倒數會清掉"),
         ("ruler", "開關血條刻度", ""),
         ("window", "套用遊戲視窗", "用上次的比例、大小和位置；要先在「調整遊戲視窗」套用過一次"),
@@ -232,6 +230,8 @@ public class AppConfig
         // 和技能或前面的功能重複時（例如匯入別人的設定）清掉
         var used = Player.Concat(Bosses.SelectMany(b => b.Skills)).Select(s => s.Key).ToHashSet();
         var old = Keys ?? []; Keys = [];
+        // 1.9 以前截測量器、截販售、測速各有一個鍵，現在共用：沿用第一個有設定的
+        if (!old.ContainsKey("tool")) foreach (var id in new[] { "meter", "sale", "speed" }) if (old.TryGetValue(id, out int was) && was is > 0 and <= 255) { old["tool"] = was; break; }
         foreach (var a in Actions) if (old.TryGetValue(a.Id, out int k) && k is > 0 and <= 255 && used.Add(k)) Keys[a.Id] = k;
     }
 

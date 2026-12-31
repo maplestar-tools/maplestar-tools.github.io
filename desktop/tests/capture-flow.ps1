@@ -121,15 +121,20 @@ document.getElementById('btn-tab-money').click(); const b = document.getElementB
     # 設定好的按鍵顯示在按鈕上
     $t = Js "document.getElementById('btn-capture-meter').textContent + document.getElementById('btn-capture-drops').textContent"
     Write-Host "按鈕文字：$t"
-    if ($t -notlike "*（F9）*（F8）") { throw "按鈕上沒有顯示快捷鍵" }
+    if ($t -notlike "*（F9）*（F9）") { throw "按鈕上沒有顯示快捷鍵" }
 
     # 快捷鍵（F9）：工具箱在最上層時不觸發；在遊戲裡按會截圖，而且不會離開遊戲
     Js "window.__got = ''; 0" | Out-Null
     [Windows.Forms.SendKeys]::SendWait("{F9}"); Start-Sleep 2
     if (Js "window.__got || ''") { throw "工具箱在最上層時不應該觸發" }
+    # 三個功能共用一個鍵，看停在哪一頁：先停在首頁，不應該截圖
+    Js "document.getElementById('btn-tab-home').click(); 0" | Out-Null
     $gh = (Get-Process powershell | Where-Object { $_.MainWindowTitle -eq "MapleStory Test" } | Select-Object -First 1).MainWindowHandle
     [void](New-Object -ComObject WScript.Shell).AppActivate("MapleStory Test"); Start-Sleep 1
     if ([T.U]::GetForegroundWindow() -ne $gh) { throw "測試沒有切到假遊戲" }
+    [Windows.Forms.SendKeys]::SendWait("{F9}"); Start-Sleep 2
+    if (Js "window.__got || ''") { throw "停在首頁時不應該截圖" }
+    Js "document.getElementById('btn-tab-exp').click(); 0" | Out-Null
     [Windows.Forms.SendKeys]::SendWait("{F9}"); Start-Sleep 3; Shot "8b-快捷鍵"
     $got = Js "window.__got || ''"
     Write-Host "快捷鍵收到：$got"
@@ -144,13 +149,13 @@ document.getElementById('btn-tab-money').click(); const b = document.getElementB
     if ((Js "window.__got || ''") -ne $first) { throw "回報後沒有再截" }
     Js "{ const m = document.getElementById('btn-paste-meter'); m.disabled = true; setTimeout(() => { m.disabled = false; }, 200); } 0" | Out-Null; Start-Sleep 1
 
-    # 販售的快捷鍵（F8）：沒選王時不送，原因留在頁面上；可以截的時候收到販售的範圍
-    Js "window.__got = ''; document.getElementById('btn-paste-drops').disabled = true; 0" | Out-Null
-    [Windows.Forms.SendKeys]::SendWait("{F8}"); Start-Sleep 3
+    # 停在團隊分紅時同一個鍵截販售：沒選王時不送，原因留在頁面上；可以截的時候收到販售的範圍
+    Js "window.__got = ''; document.getElementById('btn-tab-money').click(); document.getElementById('btn-paste-drops').disabled = true; 0" | Out-Null
+    [Windows.Forms.SendKeys]::SendWait("{F9}"); Start-Sleep 3
     if (Js "window.__got || ''") { throw "沒選王時不應該送出" }
     if ((Js "document.getElementById('paste-notice').innerText") -notlike "*請先選擇王*") { throw "沒選王時沒有提醒" }
     Js "document.getElementById('btn-paste-drops').disabled = false; 0" | Out-Null
-    [Windows.Forms.SendKeys]::SendWait("{F8}"); Start-Sleep 3
+    [Windows.Forms.SendKeys]::SendWait("{F9}"); Start-Sleep 3
     $got = Js "window.__got || ''"
     Write-Host "販售快捷鍵收到：$got"
     if ($got -ne "400,300,0,0,255,255") { throw "販售快捷鍵沒有截圖" }

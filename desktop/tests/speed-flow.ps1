@@ -91,6 +91,16 @@ try {
     Set-Content "$dir\config.json" '{"Keys":{"speed":120},"Bosses":[{"Name":"A"}],"Game":{"MpBox":[0.125,0.83334,0.2,0.0666],"MpAspect":1.33333}}'
     Get-Process msedgewebview2 -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue; Start-Sleep 2
     $app = Start-Process $Exe -PassThru; OpenApp
+    # 測速視窗沒開時看停在哪一頁：首頁不測，裝備計算才測（再按一次停止，網頁會收到原因）
+    $game = Start-Process powershell -ArgumentList "-NoProfile -ExecutionPolicy Bypass -File $Out/fake-mp.ps1 0" -PassThru; Start-Sleep 5
+    [void](New-Object -ComObject WScript.Shell).AppActivate("MapleStory Test"); Start-Sleep 1
+    foreach ($tab in "home", "equip") {
+        Js "window.__fail = ''; document.getElementById('btn-tab-$tab').click(); 0" | Out-Null
+        [Windows.Forms.SendKeys]::SendWait("{F9}"); Start-Sleep 2; [Windows.Forms.SendKeys]::SendWait("{F9}"); Start-Sleep 2
+        $why = Js "window.__fail || ''"; Write-Host "停在 $tab 按快捷鍵：$why"
+        if (($why -like "*已停止*") -ne ($tab -eq "equip")) { throw "停在 $tab 時按快捷鍵的動作不對" }
+    }
+    Stop-Process -Id $game.Id -Force; Start-Sleep 1
     (Find $main "Descendants" "技能測速").GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke()
     $win = Find $AE::RootElement "Children" "技能測速"
     foreach ($every in 0.6, 0.18, 0.12, 0.81, 0.0625, 0) {

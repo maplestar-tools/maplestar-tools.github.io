@@ -76,17 +76,28 @@ internal sealed class App : ApplicationContext
             if (Native.ForegroundIsMe() || !Config.HotkeyAllowed(Native.ForegroundExe())) continue; // 在工具箱或別的程式打字時不觸發
             switch (a.Id)
             {
-                case "speed": _ = Speed.Start(); break;
+                case "tool": _ = ToolKey(); break;
                 case "timer": ToggleTimer(); break;
                 case "ruler": ToggleRuler(); break;
                 case "window": if (!GameWindow.ApplyLast(this)) Voice.Shot(false); break;
                 case "restore": if (!GameWindow.Undo().Ok) Voice.Shot(false); break;
                 case "reset": _timer?.ResetAll(); break;
-                default:
-                    // 截圖要靠主視窗的網頁，只開計時的時候不能用
-                    if (_main != null) _ = _main.ShotByKey(a.Id == "meter"); else Voice.Shot(false);
-                    break;
             }
+        }
+    }
+
+    /// <summary>截販售、截測量器、測速共用一個快捷鍵：測速視窗開著就測速，沒開時看網頁停在哪一頁</summary>
+    private async Task ToolKey()
+    {
+        // 正在測時再按一次是停止
+        if (Speed.Running || _speed is { IsDisposed: false }) { await Speed.Start(); return; }
+        // 網頁在主視窗裡，只開計時的時候不能用
+        string page = _main != null ? await _main.CurrentPage() : "";
+        switch (page)
+        {
+            case "money-split": case "exp-calc": if (_main != null) await _main.ShotByKey(page == "exp-calc"); break;
+            case "equip-calc": await Speed.Start(); break;
+            default: Voice.Shot(false); break;
         }
     }
 

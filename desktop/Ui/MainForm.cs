@@ -54,7 +54,7 @@ internal sealed class MainForm : Form
             b.Text = _app.WithKey(text, id);
             _tip.SetToolTip(b, _app.KeyText(id) == "" ? "可以到「設定」→「其他快捷鍵」選按鍵，在遊戲裡直接用" : id == "window" ? "在遊戲裡按快捷鍵會套用上次的設定" + (_app.KeyText("restore") is { Length: > 0 } r ? $"，按 {r} 還原" : "") : "在遊戲裡按快捷鍵也能開關");
         }
-        Post(new { type = "keys", meter = _app.KeyText("meter"), sale = _app.KeyText("sale"), speed = _app.KeyText("speed") });
+        string tool = _app.KeyText("tool"); Post(new { type = "keys", meter = tool, sale = tool, speed = tool });
     }
 
     /// <summary>依更新進度換提示列的文字和按鈕</summary>
@@ -157,6 +157,14 @@ internal sealed class MainForm : Form
     }
 
     // ----- 在遊戲裡按快捷鍵截圖 -----
+    /// <summary>網頁現在停在哪一頁（例如 money-split）；網頁還沒好時是空白</summary>
+    public async Task<string> CurrentPage()
+    {
+        if (IsDisposed || !_ready || !IsSite(_web.CoreWebView2.Source)) return "";
+        try { return JsonSerializer.Deserialize<string>(await _web.CoreWebView2.ExecuteScriptAsync("document.querySelector('.tab-content.active')?.id || ''")) ?? ""; }
+        catch (Exception ex) when (ex is InvalidOperationException or JsonException or System.Runtime.InteropServices.COMException) { return ""; }
+    }
+
     /// <summary>直接截，不開視窗（會打斷遊戲）；結果用提示音通知</summary>
     public async Task ShotByKey(bool meter)
     {
@@ -212,13 +220,13 @@ internal sealed class MainForm : Form
         _askingKey = true;
         try
         {
-            if (cfg.KeyOf("speed") == 0)
+            if (cfg.KeyOf("tool") == 0)
             {
-                using var f = new KeyCaptureForm("技能測速");
+                using var f = new KeyCaptureForm("工具箱快捷鍵");
                 if (f.ShowDialog(this) != DialogResult.OK || f.Key == 0) return;
-                var names = cfg.AssignAction("speed", f.Key);
+                var names = cfg.AssignAction("tool", f.Key);
                 _app.ConfigChanged();
-                if (names.Count > 0) MessageBox.Show(this, $"「{KeyNames.Of(f.Key)}」原本是「{string.Join("、", names)}」在用，已經改給「技能測速」。", Text);
+                if (names.Count > 0) MessageBox.Show(this, $"「{KeyNames.Of(f.Key)}」原本是「{string.Join("、", names)}」在用，已經改給「工具箱快捷鍵」。", Text);
             }
             if (!cfg.HotkeysOn && MessageBox.Show(this, "快捷鍵目前是關的，要打開才能測速。要打開嗎？", Text, MessageBoxButtons.YesNo) == DialogResult.Yes) { cfg.HotkeysOn = true; _app.ConfigChanged(); }
         }

@@ -65,7 +65,8 @@
 - 「自訂」比例（`WindowPlan.Custom`）：寬和高不連動，最多到螢幕放得下的大小；使用者在遊戲裡試過 2560×1024，可以用，沒有黑邊也沒有變形；遊戲依高度縮放，比 21:9 矮時東西會小一點、左右看得比較寬。`Width`、`Height` 是 0 代表用「最大」，打開視窗時照上次的顯示
 - 套用和還原的動作在 `Ui/GameWindow.cs`，視窗和快捷鍵（`ApplyLast`、`Undo`）共用
 - 通用技能（舊名「角色技能」，程式裡是 `Player`）：每隻王都顯示。計時右上角的「通用」和設定的「顯示通用技能」是同一個設定（`ShowPlayer`）；標題列加按鈕時要一起檢查最小寬度（`CardLayout.TimerMin`）。流程用 `desktop/tests/timer-flow.ps1` 在 Windows 上測
-- 技能以外的快捷鍵（截圖、開關計時和刻度、全部重置）：清單在 `AppConfig.Actions`，按鍵存在 `Keys`，由 `App.PollKeys` 觸發；要加新的就加一筆，再到 `PollKeys` 加動作
+- 截販售、截測量器、技能測速共用「工具箱快捷鍵」（`tool`，`App.ToolKey`）：測速視窗開著就測速，沒開時看網頁停在哪一頁（`MainForm.CurrentPage` 讀 `.tab-content.active` 的 id：`money-split`、`exp-calc`、`equip-calc`），其他頁發出沒讀到的提示音。舊版的三個鍵自動沿用一個（測量器、販售、測速的順序）。網站改分頁的 id 或 class 時要一起檢查
+- 技能以外的快捷鍵（工具箱、開關計時和刻度、遊戲視窗、全部重置）：清單在 `AppConfig.Actions`，按鍵存在 `Keys`，由 `App.PollKeys` 觸發；要加新的就加一筆，再到 `PollKeys` 加動作
 - 打王計時的圓環：弧線短到 0.002～0.05 度時 Windows 會丟例外，角度一律用 `TimerCard.Sweep`（`desktop/tests/ring-flow.ps1` 在 Windows 上測）
 - 設定只存在自己的電腦：`%AppData%\MapleToolbox\config.json`
 - 只讀取「有設定成快捷鍵的鍵」有沒有按下，不攔截、不送出按鍵，也不讀取遊戲資料（截圖只看畫面）；選過遊戲視窗後，預設只有遊戲在最上層時才觸發
