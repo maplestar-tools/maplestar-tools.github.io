@@ -270,6 +270,7 @@ h1 {
 .dpm-nomin .cloud-input { width: 110px; padding: 6px 9px; }
 .dpm-nomin .calc-btn { width: auto; margin: 0; padding: 6px 14px; font-size: 13px; }
 .dpm-diff { display: flex; align-items: center; gap: 10px; margin: 10px 0 4px; padding: 8px 14px; border: 1px solid #4caf50; border-radius: 8px; font-size: 15px; color: #ddd; }
+.dpm-diff.off { border-color: #444; color: #999; }
 .dpm-diff b { color: #fff; }
 .dpm-diff em { font-style: normal; font-weight: 700; color: #7ee787; }
 .dpm-diff em.less { color: #ff7b72; }

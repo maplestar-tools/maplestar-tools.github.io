@@ -3511,7 +3511,7 @@ function renderEquip() {
     document.querySelectorAll('[data-goal]').forEach(el => { // DPM 估算裡的那一份
         const v = eqEl(el.dataset.goal).value;
         if (el.value !== v) el.value = v;
-        (el.closest('label') || el).style.display = boss ? '' : 'none';
+        el.disabled = !boss; // 變灰但不隱藏，切換時畫面才不會跳
     });
     const hit = eqIedRange().map(v => [v, 100 - def * eqIedLeft(v)]), ok = hit.filter(x => x[1] > 0);
     const blocked = boss && def > 0 && !ok.length;
@@ -4002,6 +4002,13 @@ const CARD_LIMIT = 10;
 // 更新角色前後的差別：先記下當時的傷害和條件，目標或技能不一樣時不能比，就不顯示
 let dpmWas = null, dpmDiff = null;
 const dpmSnap = () => dpmNow && { v: dpmNow.now.total * 60, key: JSON.stringify([dpmNow.goal, eqEl('dpm').value, eqNum('Pmin') > 0]) };
+// 在 DPM 估算改目標時，上面的「能力價值」也會變高變矮；捲動補回來，畫面才不會跳
+function dpmGoalRender() {
+    const el = eqEl('dpm-goal'), top = el.getBoundingClientRect().top;
+    renderEquip();
+    window.scrollBy({ top: el.getBoundingClientRect().top - top, behavior: 'instant' });
+    triggerAutoSave();
+}
 function dpmDiffNow() {
     const now = dpmSnap();
     if (!dpmDiff || !now || now.key !== dpmDiff.key) return null;
@@ -4010,8 +4017,9 @@ function dpmDiffNow() {
 }
 function renderDpmDiff() {
     const d = dpmDiffNow(), el = eqEl('dpm-diff');
-    el.style.display = d ? '' : 'none';
-    if (d) el.innerHTML = `<span>這次更新角色：${dpmText(d.a)} → <b>${dpmText(d.b)}</b></span><em${d.p <= -0.05 ? ' class="less"' : ''}>${d.t}</em><button type="button" data-diff aria-label="關閉">✕</button>`;
+    el.style.display = dpmDiff ? '' : 'none';
+    el.classList.toggle('off', !d); // 條件不同時留著位置，只說明不能比
+    el.innerHTML = !d ? '<span>目標、技能或最小表攻和更新前不同，先不比較。</span><button type="button" data-diff aria-label="關閉">✕</button>' : `<span>這次更新角色：${dpmText(d.a)} → <b>${dpmText(d.b)}</b></span><em${d.p <= -0.05 ? ' class="less"' : ''}>${d.t}</em><button type="button" data-diff aria-label="關閉">✕</button>`;
 }
 let dpmNow = null;    // 目前 DPM 的結果，存卡片用；算不出來就是 null
 let cards = [];       // 目前角色的卡片
@@ -4228,7 +4236,7 @@ function initEquip() {
         const goal = e.target.dataset.goal;
         if (goal) eqEl(goal).value = e.target.value; // DPM 估算的目標和「能力價值」是同一個設定
         if (e.target.id === 'eq-boss' || goal === 'boss') eqEl('def').value = e.target.value;
-        if (goal) { renderEquip(); triggerAutoSave(); return; }
+        if (goal) { dpmGoalRender(); return; }
         if (e.target.dataset.preset !== undefined) { if (e.target.value) { dpmAddPreset(e.target.value); renderEquip(); triggerAutoSave(); } return; }
         if (e.target.dataset.dpm) { dpmInput(e.target); renderEquip(); triggerAutoSave(); return; }
         if (e.target.id.startsWith('eq-n-')) { eqEl('form-msg').textContent = ''; eqUpdateSteps(); return; } // 還沒完成，不影響結果
@@ -4285,6 +4293,7 @@ function initEquip() {
     ['seg', 'dpm-goal'].forEach(id => eqEl(id).addEventListener('click', e => {
         if (!e.target.dataset.v) return;
         eqEl('mode').value = e.target.dataset.v;
+        if (id === 'dpm-goal') { dpmGoalRender(); return; }
         renderEquip();
         triggerAutoSave();
     }));

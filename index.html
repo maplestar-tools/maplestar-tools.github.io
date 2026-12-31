@@ -6,7 +6,7 @@
     <title>楓星工具箱</title>
     <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🍁</text></svg>">
     <!-- ?v= 是版本號碼：改了 style.css 或 main.js 就要換，否則重新整理後可能還是舊的（瀏覽器會暫存 10 分鐘） -->
-    <link rel="stylesheet" href="style.css?v=20261231-8">
+    <link rel="stylesheet" href="style.css?v=20261231-9">
 </head>
 <body>
 
@@ -575,8 +575,6 @@
                 <div class="dpm-top">
                     <div class="dpm-sum"><span>每分鐘</span><b id="eq-dpm-min">—</b><span id="eq-dpm-sec"></span></div>
                 </div>
-                <!-- 按「更新角色」前後的差別 -->
-                <div class="dpm-diff" id="eq-dpm-diff" style="display:none;"></div>
                 <!-- 目標：和「能力價值」的打王、王、防禦、降魔咒是同一個設定，兩邊同步（沒有 id，不會另外存檔） -->
                 <div class="dpm-goal" id="eq-dpm-goal">
                     <div class="eq-seg"><button data-v="boss">打王</button><button data-v="mob">打小怪</button></div>
@@ -584,6 +582,8 @@
                     <label class="eq-def">防禦 % <input type="number" inputmode="decimal" class="cloud-input" data-goal="def" placeholder="不計算"></label>
                     <label class="eq-def">降魔咒 <select class="cloud-input" data-goal="curse"></select></label>
                 </div>
+                <!-- 按「更新角色」前後的差別 -->
+                <div class="dpm-diff" id="eq-dpm-diff" style="display:none;"></div>
                 <p class="eq-hint eq-warn" id="eq-dpm-note"></p>
                 <!-- 沒填最小表攻時才顯示 -->
                 <div class="dpm-nomin" id="eq-dpm-nomin" style="display:none;"><span>⚠️ 還沒填最小表攻，傷害會偏高。面板最大表攻是 <b id="eq-dpm-max"></b> 時，最小表攻是</span>
@@ -1145,6 +1145,6 @@
 </div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
-<script type="module" src="main.js?v=20261231-8"></script>
+<script type="module" src="main.js?v=20261231-9"></script>
 </body>
 </html>
