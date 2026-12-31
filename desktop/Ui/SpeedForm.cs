@@ -37,7 +37,7 @@ internal sealed class SpeedForm : Form
             + $"3. 在遊戲裡按住技能，再按{(key == "" ? "快捷鍵" : $" {key}")}。{SpeedTest.Seconds:0} 秒後再響一次就好了。\n測的時候不要喝水。不扣 MP 的技能不能測。";
         bool framed = Crop.Valid(_app.Config.Game.ShotBox(ShotKind.Mp).Box);
         _result.Text = s.Last is { } r ? $"每秒 {r.Rate:0.00} 次" : s.Running ? "測速中…" : "還沒有結果";
-        _note.Text = s.Last is { } x ? $"{1 / x.Rate:0.00} 秒放一次，每分鐘約 {x.Rate * 60:0} 次。\n如果技能不是每次施放都扣 MP，實際會比這個快。"
+        _note.Text = s.Last is { } x ? $"{1 / x.Rate:0.00} 秒放一次，每分鐘約 {x.Rate * 60:0} 次。\n如果技能不是每次施放都扣 MP，實際會比這個快。\n要算 DPM，到網站「裝備計算」最下面選要填到哪個技能。"
             : s.Message != "" ? s.Message : framed ? "MP 已經框好，可以到遊戲裡測。" : "還沒框選 MP。";
         _pic.Image = s.Picture; _pic.Visible = s.Picture != null;
         _history.Text = s.History.Count > 1 ? "最近幾次：" + string.Join("、", s.History) : "";

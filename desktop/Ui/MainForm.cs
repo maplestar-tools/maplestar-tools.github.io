@@ -41,7 +41,8 @@ internal sealed class MainForm : Form
         _upText.UseMnemonic = false; _upText.ForeColor = Theme.Accent;
         Controls.Add(_web); Controls.Add(_msg); Controls.Add(_upBar); Controls.Add(bar);
         app.Updater.Changed += ShowUpdate;
-        FormClosed += (_, _) => { app.Updater.Changed -= ShowUpdate; _tip.Dispose(); };
+        app.Speed.Changed += SendSpeed;
+        FormClosed += (_, _) => { app.Updater.Changed -= ShowUpdate; app.Speed.Changed -= SendSpeed; _tip.Dispose(); };
         ShowUpdate(); ShowKeys();
     }
 
@@ -181,6 +182,15 @@ internal sealed class MainForm : Form
         _waiting = 0;
         _app.Voice.Shot(ok);
     }
+
+    /// <summary>技能測速有新結果時送到網頁，在裝備計算的 DPM 估算選要填到哪個技能</summary>
+    private void SendSpeed()
+    {
+        var r = _app.Speed.Last;
+        if (r != null && !ReferenceEquals(r, _sentSpeed)) Post(new { type = "speed", rate = r.Rate });
+        _sentSpeed = r;
+    }
+    private CastRate.Result? _sentSpeed; // 同一次結果只送一次
 
     private bool Post(object data)
     {

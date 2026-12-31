@@ -29,6 +29,7 @@ Set-Content "$Out/fake-mp.ps1" $fake
 $dir = "$env:APPDATA\MapleToolbox"; New-Item -ItemType Directory -Force $dir | Out-Null
 Set-Content "$dir\config.json" '{"Keys":{"speed":120},"Bosses":[{"Name":"A"}],"Game":{"MpBox":[0.125,0.83334,0.2,0.0666],"MpAspect":1.33333}}'
 
+Get-Process msedgewebview2 -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue; Start-Sleep 2
 $app = Start-Process $Exe -PassThru
 $AE = [Windows.Automation.AutomationElement]; $PC = [Windows.Automation.PropertyCondition]
 function Find($from, $scope, $name) {
@@ -41,10 +42,26 @@ function Shot($name) {
     $b = [Windows.Forms.Screen]::PrimaryScreen.Bounds; $bmp = New-Object Drawing.Bitmap $b.Width, $b.Height
     $g = [Drawing.Graphics]::FromImage($bmp); $g.CopyFromScreen(0, 0, 0, 0, $bmp.Size); $bmp.Save("$PWD/$Out/$name.png"); $g.Dispose(); $bmp.Dispose()
 }
+# 在網頁裡執行程式（和 capture-flow.ps1 一樣）
+$script:id = 0
+function Js($code) {
+    $script:id++
+    $msg = @{ id = $script:id; method = "Runtime.evaluate"; params = @{ expression = $code; returnByValue = $true } } | ConvertTo-Json -Depth 5 -Compress
+    $ct = [Threading.CancellationTokenSource]::new(15000).Token
+    $ws.SendAsync([ArraySegment[byte]][Text.Encoding]::UTF8.GetBytes($msg), [Net.WebSockets.WebSocketMessageType]::Text, $true, $ct).Wait()
+    $buf = New-Object byte[] 65536; $sb = New-Object Text.StringBuilder
+    do { $r = $ws.ReceiveAsync([ArraySegment[byte]]$buf, $ct).Result; [void]$sb.Append([Text.Encoding]::UTF8.GetString($buf, 0, $r.Count)) } until ($r.EndOfMessage)
+    ($sb.ToString() | ConvertFrom-Json).result.result.value
+}
 $game = $null
 try {
     $main = $null
     for ($i = 0; $i -lt 30 -and !$main; $i++) { Start-Sleep 1; $app.Refresh(); if ($app.MainWindowHandle -ne 0) { $main = $AE::FromHandle($app.MainWindowHandle) } }
+    $page = $null
+    for ($i = 0; $i -lt 25 -and !$page; $i++) { Start-Sleep 1; try { $page = (Invoke-RestMethod http://127.0.0.1:9222/json) | Where-Object { $_.type -eq "page" -and $_.url -like "https://maplestar-tools.github.io/*" } | Select-Object -First 1 } catch { } }
+    if (!$page) { throw "網站沒有載入" }
+    $ws = [Net.WebSockets.ClientWebSocket]::new(); $ws.ConnectAsync($page.webSocketDebuggerUrl, [Threading.CancellationToken]::None).Wait(); Start-Sleep 3
+    Js "window.__speed = []; window.addEventListener('skill-speed', e => window.__speed.push(e.detail)); 0" | Out-Null
     (Find $main "Descendants" "技能測速").GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke()
     $win = Find $AE::RootElement "Children" "技能測速"
     foreach ($every in 0.6, 0.18, 0.12, 0.0625, 0) {
@@ -74,6 +91,9 @@ try {
         }
         Stop-Process -Id $game.Id -Force; Start-Sleep 1
     }
+    # 測到的結果要送到網頁（裝備計算的 DPM 估算會用）；除錯埠是 capture-flow.ps1 開的
+    $rates = Js "(window.__speed || []).join(',')"; Write-Host "網頁收到的測速：$rates（應該是 1.67,5.56,8.33 開頭）"
+    if (($rates -split ',' | Select-Object -First 3 | ForEach-Object { ([double]$_).ToString("0.00") }) -join ',' -ne "1.67,5.56,8.33") { throw "測速結果沒有送到網頁" }
     # 框選視窗打得開，按鈕是「確定」
     (Find $win "Descendants" "框選 MP").GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke(); Start-Sleep 3; Shot "speed-pick"
     [void](Find (Find $AE::RootElement "Descendants" "確定") "Subtree" "確定")

@@ -399,7 +399,7 @@
                 <!-- 已採用的角色數值：由「更新角色」整組寫入，跟著個人設定一起存檔 -->
                 <input type="hidden" id="eq-W"><input type="hidden" id="eq-B"><input type="hidden" id="eq-SB"><input type="hidden" id="eq-X"><input type="hidden" id="eq-Y">
                 <input type="hidden" id="eq-P"><input type="hidden" id="eq-M"><input type="hidden" id="eq-S"><input type="hidden" id="eq-S2">
-                <input type="hidden" id="eq-Moff"><input type="hidden" id="eq-Soff"><input type="hidden" id="eq-P1">
+                <input type="hidden" id="eq-Pmin"><input type="hidden" id="eq-Moff"><input type="hidden" id="eq-Soff"><input type="hidden" id="eq-P1">
 
                 <div class="eq-char" id="eq-char">
                 <!-- 平常顯示：目前採用的數值 -->
@@ -421,7 +421,8 @@
                     </div></div>
                     <div class="eq-step" data-step="2"><b>2</b><div>
                         <p>平常狀態（開著楓葉祝福）的面板總計。</p>
-                        <div class="eq-row">
+                        <div class="eq-row eq-row-2">
+                            <div><label for="eq-n-Pmin">最小表攻（可不填）</label><input type="number" inputmode="numeric" id="eq-n-Pmin" class="cloud-input"></div>
                             <div><label for="eq-n-P">最大表攻</label><input type="number" inputmode="numeric" id="eq-n-P" class="cloud-input"></div>
                             <div><label for="eq-n-M">主屬</label><input type="number" inputmode="numeric" id="eq-n-M" class="cloud-input"></div>
                             <div><label for="eq-n-S">副屬</label><input type="number" inputmode="numeric" id="eq-n-S" class="cloud-input"></div>
@@ -576,12 +577,10 @@
                 <input type="hidden" id="eq-dpm">
                 <div class="dpm-top">
                     <div class="dpm-sum"><span>每分鐘</span><b id="eq-dpm-min">—</b><span id="eq-dpm-sec"></span></div>
-                    <div class="dpm-set">
-                        <label>最小表攻 <input type="number" inputmode="numeric" class="cloud-input" data-dpm="lo" placeholder="面板的數字"></label>
-                        <label>怪的數量 <input type="number" inputmode="numeric" min="1" class="cloud-input" data-dpm="mobs" placeholder="1"></label>
-                    </div>
                 </div>
                 <p class="eq-hint eq-warn" id="eq-dpm-note"></p>
+                <!-- 桌面版技能測速的結果，選要填到哪個技能 -->
+                <div class="dpm-got" id="eq-dpm-got" style="display:none;"></div>
                 <div id="eq-dpm-list"></div>
                 <div class="dpm-best" id="eq-dpm-best"></div>
             </section>

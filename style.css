@@ -178,6 +178,7 @@ h1 {
 
 /* 欄位網格 */
 .eq-row { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 10px; }
+.eq-row.eq-row-2 { grid-template-columns: repeat(2, minmax(0,1fr)); }
 .eq-row label { display: block; font-size: 13px; color: #bbb; margin-bottom: 4px; }
 .eq-row .cloud-input { padding: 9px 10px; font-variant-numeric: tabular-nums; }
 .eq .cloud-input:disabled { opacity: 0.4; cursor: not-allowed; }
@@ -265,10 +266,6 @@ h1 {
 .dpm-top { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 24px; margin: 12px 0 6px; }
 .dpm-sum { flex: 1 1 260px; background: #262626; border-radius: 10px; padding: 12px 18px; color: #bbb; font-size: 14px; display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; }
 .dpm-sum b { font-size: 26px; color: #ff9f43; font-variant-numeric: tabular-nums; }
-.dpm-set { display: flex; flex-wrap: wrap; gap: 10px 20px; }
-.dpm-set label { display: flex; align-items: center; gap: 8px; font-size: 13px; color: #bbb; }
-.dpm-set .cloud-input { width: 110px; padding: 7px 9px; }
-.dpm-set [data-dpm=mobs] { width: 64px; }
 .dpm-group { display: flex; align-items: center; gap: 12px; margin: 18px 0 8px; }
 .dpm-group h5 { margin: 0; }
 .dpm-group .calc-btn { width: auto; margin: 0; padding: 6px 12px; font-size: 13px; font-weight: 400; }
@@ -282,6 +279,17 @@ h1 {
 .dpm-r b { color: #fff; font-size: 16px; }
 .dpm-r .best { color: #ff9f43; }
 .dpm-r .warn { display: block; color: #ffbf69; font-size: 12px; }
+/* buff：只列出有加的能力 */
+.dpm-f.dpm-buff { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
+.dpm-buff .cloud-input { margin: 0; }
+.dpm-buff > .cloud-input { width: 150px; }
+.dpm-buff > select.cloud-input { width: auto; color: #aaa; }
+.dpm-buff label { display: flex; align-items: center; gap: 6px; font-size: 13px; white-space: nowrap; }
+.dpm-buff label .cloud-input { width: 64px; }
+/* 技能測速的結果 */
+.dpm-got { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; border: 1px solid #ff9f43; border-radius: 8px; padding: 10px 14px; margin-top: 10px; font-size: 14px; color: #e0e0e0; }
+.dpm-got b { color: #ff9f43; }
+.dpm-got .calc-btn { width: auto; margin: 0; padding: 6px 12px; font-size: 13px; font-weight: 400; }
 .dpm-del { background: none; border: 1px solid #555; border-radius: 6px; color: #ccc; font: inherit; font-size: 13px; width: 34px; height: 34px; padding: 0; cursor: pointer; }
 .dpm-best { margin-top: 16px; }
 .dpm-best div { display: flex; gap: 14px; background: #262626; border-radius: 8px; padding: 9px 14px; margin-top: 6px; font-size: 14px; color: #bbb; }
