@@ -8,7 +8,7 @@ internal sealed class SpeedForm : Form
     private readonly App _app;
     private readonly Label _step = Theme.Label(""), _result = Theme.Label(""), _note = Theme.Label(""), _history = Theme.Label("");
     private readonly PictureBox _pic = new() { SizeMode = PictureBoxSizeMode.Zoom, Size = new Size(460, 46), BackColor = Color.Black, Margin = new Padding(3, 6, 3, 6) };
-    private readonly CheckBox _cast = new() { Text = "改測「放一下的冷卻技能」要多久（試用）", AutoSize = true, Margin = new Padding(3, 6, 3, 6) };
+    private readonly CheckBox _cast = new() { Text = "改測「放一下的冷卻技能」要多久", AutoSize = true, Margin = new Padding(3, 6, 3, 6) };
     private readonly Button _copy;
     private CaptureForm? _pick;
 
@@ -39,10 +39,10 @@ internal sealed class SpeedForm : Form
             + (s.CastMode
                 ? $"3. 在遊戲裡站好，按{(key == "" ? "快捷鍵" : $" {key}")}。聽到聲音後等 1 秒，放一次冷卻技能，馬上按住主要技能不放，聽到第二聲再放開（最多 13 秒）。\n按錯了就再按一次快捷鍵停止。測的時候不要喝水。兩個技能都要會扣 MP。用你平常打的主要技能來接。"
                 : $"3. 在遊戲裡按住技能，再按{(key == "" ? "快捷鍵" : $" {key}")}，聽到第二聲再放開（通常 3～5 秒，最多 10 秒）。\n按錯了就再按一次快捷鍵停止。測的時候不要喝水。不扣 MP 的技能不能測。");
-        _cast.Enabled = !s.Running;
+        _cast.Enabled = !s.Running; _cast.Checked = s.CastMode; // 從網站按「測速」也會換
         bool framed = Crop.Valid(_app.Config.Game.ShotBox(ShotKind.Mp).Box);
         _result.Text = s.LastCast is { } c ? $"施放 {c:0.00} 秒" : s.Last is { } r ? $"每秒 {r.Rate:0.00} 次" : s.Running ? "測速中…" : "還沒有結果";
-        _note.Text = s.LastCast != null ? (s.SameAsMain ? "和主要技能差不多久，請確認冷卻技能真的有放出來。\n" : "") + "同一個技能多測幾次，數字差不多就可以用。"
+        _note.Text = s.LastCast != null ? (s.SameAsMain ? "和主要技能差不多久，請確認冷卻技能真的有放出來。\n" : "") + "同一個技能多測幾次，數字差不多就可以用。\n要算 DPM，在網站「裝備計算」最下面按技能旁邊的「測速」。"
             : s.Last is { } x ? $"{1 / x.Rate:0.00} 秒放一次，每分鐘約 {x.Rate * 60:0} 次。\n如果技能不是每次施放都扣 MP，實際會比這個快。\n要算 DPM，在網站「裝備計算」最下面按技能旁邊的「測速」。"
             : s.Message != "" ? s.Message : framed ? "MP 已經框好，可以到遊戲裡測。" : "還沒框選 MP。";
         _pic.Image = s.Picture; _pic.Visible = s.Picture != null;

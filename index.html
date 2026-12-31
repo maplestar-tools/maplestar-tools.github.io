@@ -6,7 +6,7 @@
     <title>楓星工具箱</title>
     <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🍁</text></svg>">
     <!-- ?v= 是版本號碼：改了 style.css 或 main.js 就要換，否則重新整理後可能還是舊的（瀏覽器會暫存 10 分鐘） -->
-    <link rel="stylesheet" href="style.css?v=20261231-1">
+    <link rel="stylesheet" href="style.css?v=20261231-2">
 </head>
 <body>
 
@@ -573,7 +573,7 @@
             <!-- DPM 估算：每個角色一組技能，存成一個 JSON 字串（eq-dpm） -->
             <section class="calc-card eq-full" id="eq-dpm-card">
                 <h4 class="title-red">🔥 DPM 估算</h4>
-                <p class="eq-hint">照技能說明填，<span id="eq-dpm-how">每秒幾次要用桌面版的工具箱測</span>。算的是站著一直打的傷害。</p>
+                <p class="eq-hint">照技能說明填，<span id="eq-dpm-how">每秒幾次和放一次幾秒要用桌面版的工具箱測</span>。算的是站著一直打的傷害。</p>
                 <input type="hidden" id="eq-dpm">
                 <div class="dpm-top">
                     <div class="dpm-sum"><span>每分鐘</span><b id="eq-dpm-min">—</b><span id="eq-dpm-sec"></span></div>
@@ -582,6 +582,8 @@
                 <!-- 桌面版技能測速的結果，選要填到哪個技能 -->
                 <div class="dpm-got" id="eq-dpm-got" style="display:none;"></div>
                 <div id="eq-dpm-list"></div>
+                <!-- 勾選的 buff 加起來，表攻和傷害變多少 -->
+                <div class="dpm-up" id="eq-dpm-up"></div>
                 <div class="dpm-best" id="eq-dpm-best"></div>
             </section>
 
@@ -1088,6 +1090,6 @@
 </div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
-<script type="module" src="main.js?v=20261231-1"></script>
+<script type="module" src="main.js?v=20261231-2"></script>
 </body>
 </html>

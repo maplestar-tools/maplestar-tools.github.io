@@ -13,7 +13,8 @@ internal sealed class SpeedTest(App app)
     public double? LastCast { get; private set; }          // 施放時間（秒），已對齊 0.03 秒
     private readonly List<double> _casts = [];             // 最近幾次量到的，還沒對齊，新的在前
     public bool SameAsMain { get; private set; }           // 和主要技能差不多久：也可能是冷卻技能沒放出來
-    public void SetMode(bool cast) { if (_running || CastMode == cast) return; CastMode = cast; Last = null; LastCast = null; Message = ""; History.Clear(); _casts.Clear(); Changed?.Invoke(); }
+    /// <summary>換成測哪一種；clear = 換一招測，之前的結果不要混在一起</summary>
+    public void SetMode(bool cast, bool clear = false) { if (_running || (CastMode == cast && !clear)) return; CastMode = cast; Last = null; LastCast = null; Message = ""; History.Clear(); _casts.Clear(); Changed?.Invoke(); }
     private bool _running;
     private volatile bool _stop; // 測到一半再按一次快捷鍵：停止
     public bool Running => _running;

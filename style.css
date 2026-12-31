@@ -274,16 +274,28 @@ h1 {
 .dpm-f { display: grid; grid-template-columns: minmax(0,1.6fr) repeat(7, minmax(0,1fr)); gap: 8px; align-items: end; }
 .dpm-f label { display: block; font-size: 12px; color: #bbb; }
 .dpm-f .cloud-input { padding: 7px 8px; margin-top: 3px; font-variant-numeric: tabular-nums; }
+.dpm-f label select.cloud-input { height: 34px; }
 .dpm-f label.dpm-chk { display: flex; align-items: center; gap: 6px; padding-bottom: 9px; white-space: nowrap; }
 .dpm-r { text-align: right; font-size: 13px; color: #aaa; font-variant-numeric: tabular-nums; padding-bottom: 3px; }
 .dpm-r b { color: #fff; font-size: 16px; }
 .dpm-r .best { color: #ff9f43; }
-.dpm-r .warn { display: block; color: #ffbf69; font-size: 12px; }
+.dpm-r .tip { display: block; font-size: 12px; }
+.dpm-r .warn { color: #ffbf69; }
+.dpm-r .good { color: #7ddc8a; }
+/* 加了 buff 之後的前後對照 */
+.dpm-up h5 { margin: 14px 0 0; }
+.dpm-up div { background: #262626; border-radius: 8px; padding: 9px 14px; margin-top: 6px; font-size: 14px; color: #bbb; font-variant-numeric: tabular-nums; }
+.dpm-up div span { display: inline-block; width: 90px; }
+.dpm-up b { color: #fff; }
+.dpm-up em { font-style: normal; color: #7ddc8a; margin-left: 10px; }
 /* buff：只列出有加的能力 */
 .dpm-f.dpm-buff { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
+.dpm-more { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; }
+.dpm-more label.dpm-chk { padding: 0; }
+.dpm-more .cloud-input { padding: 5px 8px; font-size: 12px; }
 .dpm-buff .cloud-input { margin: 0; }
 .dpm-buff > .cloud-input { width: 150px; }
-.dpm-buff > select.cloud-input { width: auto; color: #aaa; }
+.dpm-buff > select.cloud-input, .dpm-more > select.cloud-input { width: auto; color: #aaa; }
 .dpm-buff label { display: flex; align-items: center; gap: 6px; font-size: 13px; white-space: nowrap; }
 .dpm-buff label .cloud-input { width: 64px; }
 /* 「每秒幾次」旁邊的測速按鈕（桌面版才有） */

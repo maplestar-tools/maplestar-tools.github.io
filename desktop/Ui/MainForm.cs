@@ -117,7 +117,7 @@ internal sealed class MainForm : Form
                 if (!IsSite(a.Source)) return;
                 string msg; try { msg = a.TryGetWebMessageAsString(); } catch (ArgumentException) { return; }
                 if (msg is "capture-sale" or "capture-sale-pick" or "capture-meter" or "capture-meter-pick") BeginInvoke(() => _ = CaptureGame(msg.StartsWith("capture-meter"), msg.EndsWith("-pick"))); // 等網頁的事件處理完再開視窗
-                if (msg == "speed-open") BeginInvoke(OpenSpeed);
+                if (msg is "speed-open" or "speed-open-cast") BeginInvoke(() => OpenSpeed(msg == "speed-open-cast"));
                 if (msg is "meter-ok" or "meter-fail" or "sale-ok" or "sale-fail") ShotDone(msg.StartsWith("meter"), msg.EndsWith("-ok"));
             };
             _ready = true;
@@ -188,16 +188,43 @@ internal sealed class MainForm : Form
     private void SendSpeed()
     {
         var s = _app.Speed; var r = s.Last;
-        if (r != null && !ReferenceEquals(r, _sentSpeed)) Post(new { type = "speed", rate = r.Rate, error = "" });
-        else if (r == null && !s.Running && !s.CastMode && s.Message != "") Post(new { type = "speed", rate = 0.0, error = s.Message });
+        if (r != null && !ReferenceEquals(r, _sentSpeed)) Post(new { type = "speed", rate = r.Rate, sec = 0.0, error = "" });
+        else if (s.LastCast is { } c) Post(new { type = "speed", rate = 0.0, sec = c, error = "" });
+        else if (r == null && !s.Running && s.Message != "") Post(new { type = "speed", rate = 0.0, sec = 0.0, error = s.Message });
         _sentSpeed = r;
     }
 
-    /// <summary>網頁按了「測速」：還沒框選 MP 或沒設快捷鍵時才打開視窗，都設好了就直接回遊戲測</summary>
-    private void OpenSpeed()
+    /// <summary>網頁按了某一招的「測速」。cast = 測放一次幾秒。第一次用時一步一步帶：框選 MP → 設快捷鍵；都設好了就直接回遊戲測</summary>
+    private void OpenSpeed(bool cast)
     {
-        if (!IsDisposed && (!Crop.Valid(_app.Config.Game.ShotBox(ShotKind.Mp).Box) || _app.KeyText("speed") == "")) _app.ShowSpeed();
+        if (IsDisposed) return;
+        _app.Speed.SetMode(cast, true);
+        if (Crop.Valid(_app.Config.Game.ShotBox(ShotKind.Mp).Box)) { AskSpeedKey(); return; }
+        if (_mpPick is { IsDisposed: false }) { _mpPick.Activate(); return; }
+        _mpPick = new CaptureForm(_app, ShotKind.Mp, _ => { if (!IsDisposed) BeginInvoke(AskSpeedKey); }); // 等框選視窗關好
+        _mpPick.Show(this);
     }
+
+    private void AskSpeedKey()
+    {
+        var cfg = _app.Config;
+        if (IsDisposed || _askingKey) return;
+        _askingKey = true;
+        try
+        {
+            if (cfg.KeyOf("speed") == 0)
+            {
+                using var f = new KeyCaptureForm("技能測速");
+                if (f.ShowDialog(this) != DialogResult.OK || f.Key == 0) return;
+                var names = cfg.AssignAction("speed", f.Key);
+                _app.ConfigChanged();
+                if (names.Count > 0) MessageBox.Show(this, $"「{KeyNames.Of(f.Key)}」原本是「{string.Join("、", names)}」在用，已經改給「技能測速」。", Text);
+            }
+            if (!cfg.HotkeysOn && MessageBox.Show(this, "快捷鍵目前是關的，要打開才能測速。要打開嗎？", Text, MessageBoxButtons.YesNo) == DialogResult.Yes) { cfg.HotkeysOn = true; _app.ConfigChanged(); }
+        }
+        finally { _askingKey = false; }
+    }
+    private CaptureForm? _mpPick; private bool _askingKey;
     private CastRate.Result? _sentSpeed; // 同一次結果只送一次
 
     private bool Post(object data)
