@@ -3460,7 +3460,7 @@ function renderEquipCompare(out, signed) {
 
 // ===== DPM 估算 =====
 // 技能的欄位（存檔用短名稱）：t 種類、n 名稱、p 傷害 %、h 打幾下、m 最多幾隻、r 每秒幾次、d 按幾秒、c 冷卻、a=0 開始放就倒數冷卻、
-// l 持續幾秒（buff）、o=1 放一下的冷卻技能（d = 放一次幾秒，不用 r）、q 觸發機率 %、k=1 改成爆擊時觸發、on=1 目前的主要技能（buff 是有開）、x=1 沒勾選（冷卻、觸發、召喚物），不算進 DPM。沒填的欄位不存；buff 和單一技能加的能力，代號和 EQ_CMP 相同
+// l 持續幾秒（buff）、o=1 放一下的冷卻技能（d = 放一次幾秒，不用 r）、q 觸發機率 %、k=1 改成爆擊時觸發、on=1 目前的主要技能（buff 是有開）、in=1 我的角色已經算進這個 buff（取消勾選時要扣掉）、x=1 沒勾選（冷卻、觸發、召喚物），不算進 DPM。沒填的欄位不存；buff 和單一技能加的能力，代號和 EQ_CMP 相同
 const DPM_LIMIT = 15;
 const DPM_SUMMON_SEC = 3; // 召喚物固定 3 秒打一次（2026-12 用影片量過兩種，都是 3 秒）
 const DPM_F = { p: ['傷害 %', ''], h: ['打幾下', '1'], m: ['最多幾隻', '1'], r: ['每秒幾次', ''], d: ['按幾秒', ''], c: ['冷卻幾秒', '0'], q: ['觸發機率 %', '100'], l: ['持續幾秒', ''] };
@@ -3472,7 +3472,7 @@ const DPM_TYPES = {
     cd:     ['冷卻技能', ['p','h','m','r','d','c'], '「施放秒數」是從放這招到接回主要技能的時間，測的時候要用平常打的主要技能來接，兩招都要會扣 MP。勾選的才會算。'],
     proc:   ['觸發技能', ['p','h','q','c'], '例如終極攻擊，放一次技能最多觸發一次。勾選的才會算。'],
     summon: ['召喚物', ['p','h'], '勾選的才會算。'],
-    buff:   ['額外 buff', DPM_BUFF, '填面板上還沒算進去的，用「＋ 加能力」選這個 buff 加了什麼。勾選的才會算。不是一直都有的，填持續和冷卻幾秒，會照有效的時間比例算；不填就當一直都有。'],
+    buff:   ['額外 buff', DPM_BUFF, '填面板上還沒算進去的，用「＋ 加能力」選這個 buff 加了什麼。勾選的才會算。不是一直都有的，填持續和冷卻幾秒，會照有效的時間比例算；不填就當一直都有。「面板已含」是我的角色已經算進去的，取消左邊的勾選就會扣掉。'],
 };
 let dpm = { list: [] }; // 目前角色的技能與設定
 
@@ -3502,7 +3502,7 @@ function dpmChanged() {
             const field = k => { const label = `<label>${k === 'd' && s.o ? '施放秒數' : DPM_F[k][0]}${num(k)}</label>`; return k === test && window.skillSpeed ? `<div class="dpm-spd">${label}<button type="button" data-speed="${i}">測速</button></div>` : label; };
             return `<div class="dpm-row">${t === 'main' ? `<input type="radio" name="dpm-main" data-dpm="on" data-i="${i}"${s.on ? ' checked' : ''} aria-label="當主要技能">` : t === 'buff' ? `<input type="checkbox" data-dpm="on" data-i="${i}"${s.on ? ' checked' : ''} aria-label="使用這個 buff">` : `<input type="checkbox" data-dpm="x" data-i="${i}"${s.x ? '' : ' checked'} aria-label="使用這個技能">`}
                 ${t === 'buff'
-                    ? `<div class="dpm-f dpm-buff">${name}${['l', 'c'].map(k => `<label>${DPM_F[k][0]}${num(k)}</label>`).join('')}${adds(s, i, keys, num, '加能力')}`
+                    ? `<div class="dpm-f dpm-buff">${name}${s.in ? '' : ['l', 'c'].map(k => `<label>${DPM_F[k][0]}${num(k)}</label>`).join('')}${adds(s, i, keys, num, '加能力')}${box('in', s.in, '面板已含')}`
                     : `<div class="dpm-f"><label>名稱${name}</label>${t === 'cd' ? `<label>放法<select class="cloud-input" data-dpm="o" data-i="${i}"><option value="">按住</option><option value="1"${s.o ? ' selected' : ''}>放一下</option></select></label>` : ''}${show.map(field).join('')}`}`
                 // 第二排：打勾的選項和這一招自己多的能力
                 + (t === 'buff' ? '' : `<div class="dpm-buff dpm-more">${t === 'cd' && !s.o ? box('a', s.a !== 0, '放完才冷卻') : t === 'proc' ? box('k', s.k, '爆擊時觸發') : ''}${adds(s, i, DPM_MORE, num, '這招自己多的能力')}</div>`)
@@ -3532,7 +3532,7 @@ function dpmInput(el) {
     else if (k === 'a') { if (el.checked) delete s.a; else s.a = 0; }
     else if (el.type === 'checkbox') { if (el.checked) s[k] = 1; else delete s[k]; }
     else if (el.value.trim()) s[k] = el.value; else delete s[k];
-    if (k === 'o') { dpmChanged(); document.querySelector(`#eq-dpm-list [data-dpm="o"][data-i="${el.dataset.i}"]`).focus(); return; } // 換放法，要填的欄位不同
+    if (k === 'o' || k === 'in') { dpmChanged(); document.querySelector(`#eq-dpm-list [data-dpm="${k}"][data-i="${el.dataset.i}"]`).focus(); return; } // 要填的欄位不同
     if (k === 'k') document.querySelector(`#eq-dpm-list [data-dpm="q"][data-i="${el.dataset.i}"]`).disabled = el.checked; // 爆擊時觸發就不用填機率
     dpmStore();
 }
@@ -3579,7 +3579,7 @@ window.addEventListener('skill-speed', e => {
     if (!(v > 0)) { renderDpmGot(); return; }
     if (!dpmWait || !!dpmWait.o !== cast) { dpmWait = null; dpmGot = { k: cast ? 'd' : 'r', v: v.toFixed(2) }; renderDpmGot(); return; }
     dpmWait[cast ? 'd' : 'r'] = v.toFixed(2);
-    showToast(`⏱ 已填入${dpmWait.n || '技能'}：${cast ? `放一次 ${dpmWait.d} 秒` : `每秒 ${dpmWait.r} 次`}`);
+    showToast(`⏱ 已填入${dpmWait.n || '技能'}：${cast ? `施放秒數 ${dpmWait.d}` : `每秒 ${dpmWait.r} 次`}`);
     if (cast) dpmDone = true; else dpmWait = null; // 放一次幾秒要多測幾次，再測到就直接換掉
     dpmChanged();
     renderEquip();
@@ -3607,17 +3607,19 @@ function renderDpmGot() {
 // buff 有效的時間比例：持續 ÷ 冷卻（一放就開始冷卻）；沒填完就當一直都有
 function dpmUptime(s) {
     const l = parseFloat(s.l), c = parseFloat(s.c);
-    return s.t === 'buff' && l > 0 && c > l ? l / c : 1;
+    return s.t === 'buff' && !s.in && l > 0 && c > l ? l / c : 1;
 }
 // buff（和單一技能自己多的能力）加起來的差異；無視是相乘。不是一直都有的，照有效時間的比例算；full = 都當成開著
+// list 是有開的；「面板已含」的有開時不用再加，沒開才扣掉
 function dpmBuffs(list, full) {
-    const d = { IR: 1 };
-    list.forEach(s => DPM_BUFF.forEach(k => {
+    const d = { IR: 1 }, off = dpm.list.filter(s => s.t === 'buff' && s.in && !list.includes(s));
+    [...list.filter(s => !s.in), ...off].forEach(s => DPM_BUFF.forEach(k => {
         const w = full ? 1 : dpmUptime(s);
         let v = parseFloat(s[k]) || 0;
         if (k === 'cr' && w < 1) v = Math.min(v, Math.max(0, 100 - eqNum('cr'))); // 超過 100% 的爆擊率沒有用
         v *= w;
-        if (k === 'ied') d.IR *= 1 - Math.min(100, v) / 100; else d[k] = (d[k] || 0) + v;
+        if (k === 'ied') { const left = 1 - Math.min(100, v) / 100; d.IR *= s.in ? 1 / Math.max(1e-9, left) : left; }
+        else d[k] = (d[k] || 0) + (s.in ? -v : v);
     }));
     return d;
 }
@@ -3643,7 +3645,7 @@ function renderDpm(boss, def, out0) {
             const own = DPM_MORE.some(k => parseFloat(s[k])) ? s : null;
             if (!memo.has(own)) {
                 const all = own ? [...list, own] : list, d = dpmBuffs(all);
-                memo.set(own, { unit: base * (all.length ? avg(out0.map(o => eqRatio(o, d)[1])) : 1), crit: rateOf(eqNum('cr') + (d.cr || 0)) });
+                memo.set(own, { unit: base * avg(out0.map(o => eqRatio(o, d)[1])), crit: rateOf(eqNum('cr') + (d.cr || 0)) });
             }
             return memo.get(own);
         };
@@ -3656,16 +3658,17 @@ function renderDpm(boss, def, out0) {
     out('note').textContent = [
         `${boss ? `打王${def > 0 ? `，防禦 ${def}%` : '，不計算防禦'}` : '打小怪'}（在「能力價值」切換）。`,
         eqNum('Pmin') ? '' : '還沒填最小表攻（在「更新角色」），先用最大表攻算，會偏高。',
-        !out0.length && (buffs.length || dpm.list.some(s => s.t !== 'buff' && DPM_MORE.some(k => parseFloat(s[k])))) ? '角色數值對不上，buff 和單一技能的加成沒有算進去，請按「更新角色」重抄一次。' : '',
+        !out0.length && (dpm.list.some(s => s.t === 'buff' && !s.on !== !s.in) || dpm.list.some(s => s.t !== 'buff' && DPM_MORE.some(k => parseFloat(s[k])))) ? '角色數值對不上，buff 和單一技能的加成沒有算進去，請按「更新角色」重抄一次。' : '',
         now.over ? '冷卻技能太多，一直放也放不完，主要技能沒有時間放。' : '',
     ].join('');
 
-    // 勾選的 buff 加起來，表攻和總傷害變多少
-    const real = buffs.filter(s => DPM_BUFF.some(k => parseFloat(s[k])));
+    // 和「我的角色」比：另外加的 buff 和扣掉的 buff 合起來，表攻和總傷害變多少
+    const inside = dpm.list.filter(s => s.t === 'buff' && s.in);
+    const real = [...buffs.filter(s => !s.in), ...inside.filter(s => !s.on)].filter(s => DPM_BUFF.some(k => parseFloat(s[k])));
     if (real.length && out0.length) {
-        const atk = avg(out0.map(o => eqRatio(o, dpmBuffs(real, true))[0])), was = dpmCalc(1, withBuffs([])).total;
-        const line = (name, a, b, text) => `<div><span>${name}</span>${Math.abs(b / a - 1) < 1e-9 ? '<b>不變</b>' : `${text(a)} → <b>${text(b)}</b><em>+${((b / a - 1) * 100).toFixed(1)}%</em>`}</div>`;
-        out('up').innerHTML = `<h5>加了 ${real.length} 個 buff</h5>` + line('最大表攻', P, P * atk, v => Math.round(v).toLocaleString())
+        const atk = avg(out0.map(o => eqRatio(o, dpmBuffs(buffs, true))[0])), was = dpmCalc(1, withBuffs(inside)).total;
+        const line = (name, a, b, text) => `<div><span>${name}</span>${Math.abs(b / a - 1) < 1e-9 ? '<b>不變</b>' : `${text(a)} → <b>${text(b)}</b><em${b < a ? ' class="less"' : ''}>${b > a ? '+' : ''}${((b / a - 1) * 100).toFixed(1)}%</em>`}</div>`;
+        out('up').innerHTML = `<h5>和我的角色比</h5>` + line('最大表攻', P, P * atk, v => Math.round(v).toLocaleString())
             + (was > 0 ? line('每分鐘傷害', was * 60, now.total * 60, dpmText) : '')
             + (real.some(s => dpmUptime(s) < 1) ? '<p class="eq-hint" style="margin-top:6px;">表攻是 buff 都開著的時候；傷害已照有效的時間比例算。</p>' : '');
     } else out('up').innerHTML = '';
@@ -3676,7 +3679,7 @@ function renderDpm(boss, def, out0) {
         if (s.t === 'buff') { // 這個 buff 讓 DPM 多多少
             const t = dpmCalc(1, withBuffs(s.on ? buffs.filter(b => b !== s) : [...buffs, s])).total, w = dpmUptime(s);
             const up = (s.on ? now.total / t : t / now.total) - 1;
-            el.innerHTML = !DPM_BUFF.some(k => parseFloat(s[k])) ? '還沒填完' : Number.isFinite(up) && out0.length ? `${s.on ? '' : '沒開，開了 '}DPM <b>+${(up * 100).toFixed(1)}%</b>${w < 1 ? `　有效 ${(w * 100).toFixed(0)}% 的時間` : ''}` : '';
+            el.innerHTML = !DPM_BUFF.some(k => parseFloat(s[k])) ? '還沒填完' : Number.isFinite(up) && out0.length ? `${s.on ? '' : s.in ? '已扣掉，開了 ' : '沒開，開了 '}DPM <b>+${(up * 100).toFixed(1)}%</b>${w < 1 ? `　有效 ${(w * 100).toFixed(0)}% 的時間` : ''}` : '';
             return;
         }
         // 沒勾選的也算出放了會怎樣，讓使用者決定要不要勾
