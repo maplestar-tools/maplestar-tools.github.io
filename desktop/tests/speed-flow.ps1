@@ -114,7 +114,7 @@ try {
         Write-Host "詳細資料：$([Windows.Forms.Clipboard]::GetText())"
         $r = $all | Where-Object { $_ -match '^施放 ([\d.]+) 秒$' } | Select-Object -First 1
         if (!$r) { throw "沒有測出施放時間" }
-        if ([Math]::Abs([double]($r -replace '[^\d.]', '') - $cast) -gt 0.05) { throw "施放時間不對：$r，應該是 $cast" }
+        if ([Math]::Abs([double]($r -replace '[^\d.]', '') - $cast) -gt 0.051) { throw "施放時間不對：$r，應該是 $cast" }
         Stop-Process -Id $game.Id -Force; Start-Sleep 1
     }
     # 框選視窗打得開，按鈕是「確定」

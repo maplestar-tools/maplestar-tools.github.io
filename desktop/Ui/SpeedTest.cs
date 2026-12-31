@@ -10,7 +10,7 @@ internal sealed class SpeedTest(App app)
 {
     /// <summary>true = 測「放一下的技能要多久」，false = 測每秒幾次</summary>
     public bool CastMode { get; private set; }
-    public double? LastCast { get; private set; }          // 施放時間（秒）
+    public double? LastCast { get; private set; }          // 施放時間（秒）。每次會差 0.03 秒左右（使用者實測 2.70、2.72、2.73），所以顯示到小數一位，詳細資料才有完整的
     public bool SameAsMain { get; private set; }           // 和主要技能差不多久：也可能是冷卻技能沒放出來
     public void SetMode(bool cast) { if (_running || CastMode == cast) return; CastMode = cast; Last = null; LastCast = null; Message = ""; History.Clear(); Changed?.Invoke(); }
     private bool _running;
@@ -49,7 +49,7 @@ internal sealed class SpeedTest(App app)
         _running = false;
         Last = error == null ? r : null; Message = error ?? "";
         if (Last is { } ok) { History.Insert(0, $"每秒 {ok.Rate:0.00} 次"); if (History.Count > 5) History.RemoveAt(5); }
-        if (LastCast is { } took) { History.Insert(0, $"{took:0.00} 秒"); if (History.Count > 5) History.RemoveAt(5); }
+        if (LastCast is { } took) { History.Insert(0, $"{took:0.0} 秒"); if (History.Count > 5) History.RemoveAt(5); }
         if (pic != null) { var old = Picture; Picture = pic; Changed?.Invoke(); old?.Dispose(); } else Changed?.Invoke();
         Details = $"結果：{(LastCast is { } y ? $"施放 {y:0.000} 秒，主要技能 {step:0.000} 秒一次" : Last is { } x ? $"{x.PerSecond:0.000} 次／秒（顯示 {x.Rate:0.00}），共 {x.Casts} 次" : error)}\n範圍：{pic?.Width}×{pic?.Height}，每秒 {r?.Fps:0.0} 張，共 {frames.Count} 張\n"
             + $"改變的時間：{string.Join(" ", (r?.Events ?? []).Select(t => t.ToString("0.000")))}\n"
