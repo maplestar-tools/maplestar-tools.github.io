@@ -3037,13 +3037,13 @@ const EQ_STEPS = [['B'],['P','Pmin','M','S','S2'],['Moff','Soff'],['P1']];
 const EQ_CAL = ['cx','cp','cs','csp','call','ca','cap','cm','cS','cP'];
 const EQ_CAL_AFTER = ['cm','cS','cP']; // 脫掉後的面板，至少要填一格才算一次校正
 const EQ_CAL_LIMIT = 5; // 最多校正幾件
-const EQ_CAL_NAMES = { cx: '主屬', cp: '主屬 %', cs: '副屬', csp: '副屬 %', call: '全屬性 %', ca: '攻擊力', cap: '攻擊力 %' };
+const EQ_CAL_NAMES = { cx: '主屬性', cp: '主屬性 %', cs: '副屬性', csp: '副屬性 %', call: '全屬性 %', ca: '攻擊力', cap: '攻擊力 %' };
 // 能力價值：[代號, 名稱, 增加 1 單位的能力差異, 預設數量]
 // 副屬影響很小、全屬性 % 幾乎等於主屬 %，所以能力價值和能力換算都不列；裝備比較（EQ_CMP）仍保留
 const EQ_ROWS = [
     ['atk',  '攻擊力',      { A: 1 },         10],
-    ['main', '主屬',        { M: 1 },         10],
-    ['mainp','主屬 %',      { Mp: 1 },        9],
+    ['main', '主屬性',        { M: 1 },         10],
+    ['mainp','主屬性 %',      { Mp: 1 },        9],
     ['ap',   '攻擊力 %',    { Ap: 1 },        9],
     ['d',    '總傷害 %',    { D: 1 },         9],
     ['bd',   'BOSS 傷害 %', { BD: 1 },        30],
@@ -3052,11 +3052,11 @@ const EQ_ROWS = [
     ['cmax', '最大爆傷 %',  { cmax: 1 },      10],
     ['ied',  '無視防禦 %',  null,             30], // 無視是相乘，不是線性，另外處理
 ];
-const EQ_CMP = [['A','攻擊力'],['Ap','攻擊力 %'],['M','主屬'],['Mp','主屬 %'],['S','副屬'],['all','全屬性 %'],['D','總傷害 %'],['BD','BOSS 傷害 %'],['cr','爆擊率 %'],['cmin','最小爆傷 %'],['cmax','最大爆傷 %'],['ied','無視防禦 %']];
+const EQ_CMP = [['A','攻擊力'],['Ap','攻擊力 %'],['M','主屬性'],['Mp','主屬性 %'],['S','副屬性'],['all','全屬性 %'],['D','總傷害 %'],['BD','BOSS 傷害 %'],['cr','爆擊率 %'],['cmin','最小爆傷 %'],['cmax','最大爆傷 %'],['ied','無視防禦 %']];
 const EQ_COLS = { N: '目前穿的', A: '裝備 A', B: '裝備 B' };
 const EQ_CMP_IDS = Object.keys(EQ_COLS).flatMap(c => EQ_CMP.map(r => `${c}-${r[0]}`));
 // 每個角色分開記的欄位（更新角色填到一半的內容不存）
-const EQ_CHAR_IDS = [...EQ_CHAR, 'cals', ...EQ_CAL, 'D','BD','cr','cmin','cmax','ied','dpm', ...EQ_CMP_IDS];
+const EQ_CHAR_IDS = [...EQ_CHAR, 'cals', ...EQ_CAL, 'D','BD','cr','cmin','cmax','ied','dpm','cards', ...EQ_CMP_IDS];
 // 跟著個人設定存檔的欄位：全部角色（chars）加上所有角色共用的設定
 const EQ_SAVE_IDS = ['chars','cur','mode','def','curse', ...EQ_ROWS.map(r => `amt-${r[0]}`)].map(id => 'eq-' + id);
 const EQ_CHAR_LIMIT = 10;
@@ -3174,6 +3174,7 @@ function eqShowChar(i) {
     eqNaming = '';
     eqCalAuto = true;
     dpmLoad();
+    cardLoad();
     renderEquip();
 }
 
@@ -3221,7 +3222,7 @@ function eqSaveName() {
 }
 
 function eqDeleteChar() {
-    if (!confirm(`確定要刪除「${eqChars[eqCur].name}」嗎？刪除後無法復原。`)) return;
+    if (!confirm(`確定要刪除「${eqChars[eqCur].name}」${cards.length ? `和裡面的 ${cards.length} 張卡片` : ''}嗎？刪除後無法復原。`)) return;
     eqChars.splice(eqCur, 1);
     if (!eqChars.length) eqChars.push({ name: '角色 1', v: {} }); // 至少留一個空白角色
     eqShowChar(eqCur);
@@ -3271,8 +3272,8 @@ function eqCommitForm() {
     if (eqNum('n-Pmin') > eqNum('n-P')) { msg.textContent = '最小表攻比最大表攻還大，請檢查是不是填反了。'; return; }
     const c = eqReadChar('n-'), { mains, subs, out } = eqSolve(c, []);
     if (!out.length) {
-        msg.textContent = !mains.length ? '主屬對不上，請檢查基礎主屬（升級配點後要改）、楓葉祝福 %，以及開關楓葉祝福的主屬。'
-            : !subs.length ? '副屬對不上，請檢查基礎副屬、楓葉祝福 %，以及開關楓葉祝福的副屬。'
+        msg.textContent = !mains.length ? '主屬性對不上，請檢查基礎主屬性（升級配點後要改）、楓葉祝福 %，以及開關楓葉祝福的主屬性。'
+            : !subs.length ? '副屬性對不上，請檢查基礎副屬性、楓葉祝福 %，以及開關楓葉祝福的副屬性。'
             : '表攻對不上，請檢查武器種類、技能加多少攻擊，以及兩次的表攻。';
         return;
     }
@@ -3285,6 +3286,7 @@ function eqCommitForm() {
 }
 
 // ===== 畫面 =====
+const eqBare = n => n.replace(' %', ''); // 能力名稱去掉 %，用在數字後面已經有 % 的地方
 const eqPct = v => (v * 100).toFixed(2) + '%';
 function eqRange(list, fmt) {
     const a = fmt(Math.min(...list)), b = fmt(Math.max(...list));
@@ -3320,11 +3322,12 @@ function renderEquipChar() {
     const cal = !draft ? 'none' : out.length ? 'ok' : 'bad';
     if (cal === 'bad') out = eqSolve(c, saved).out;
 
-    eqEl('now').innerHTML = [['基礎主屬', c.B], c.Pmin ? ['表攻', `${c.Pmin}～${c.P}`] : ['最大表攻', c.P], ['主屬', c.M], ['副屬', c.S]]
+    eqEl('now').innerHTML = [['基礎主屬性', c.B], c.Pmin ? ['表攻', `${c.Pmin}～${c.P}`] : ['最大表攻', c.P], ['主屬性', c.M], ['副屬性', c.S]]
         .map(([n, v]) => `<div>${n}<b>${v}</b></div>`).join('');
     // 攻擊力（A）是反推出來的，還沒乘上攻擊力 %
-    eqEl('pct').innerHTML = [['主屬 %','p','%'],['副屬 %','ps','%'],['攻擊力 %','a','%'],['攻擊力','A','']].map(([n, k, unit]) => {
+    eqEl('pct').innerHTML = [['主屬性 %','p','%'],['副屬性 %','ps','%'],['攻擊力 %','a','%'],['攻擊力','A','']].map(([n, k, unit]) => {
         const u = [...new Set(out.map(o => o[k]))].sort((x, y) => x - y);
+        n = eqBare(n); // % 寫在數字後面
         const [text, cls, tag] = !u.length ? ['—','bad','對不上，請更新角色'] : u.length === 1 ? [u[0] + unit,'ok','已確定'] : [`${u[0]}～${u.at(-1)}${unit}`,'maybe',`${u.length} 種可能`];
         if (k === 'ps' && eqSubWide(out)) return `<div>${n}<b>${text}</b><span class="eq-tag mute">範圍大，影響小</span></div>`;
         return `<div>${n}<b>${text}</b><span class="eq-tag ${cls}">${tag}</span></div>`;
@@ -3346,13 +3349,13 @@ function renderEquipCal(out, cal, unsure) {
     eqEl('cal-who').textContent = cal === 'bad' ? '（這件對不上，目前沒有使用）'
         : count ? `（已校正 ${count} 件${unsure.length ? `，但 ${names} 還沒確定` : ''}）`
         : unsure.length ? `（建議校正，${names} 還沒確定）`
-        : wide ? '（選填，副屬 % 會更準）' : '';
+        : wide ? '（選填，副屬性 % 會更準）' : '';
     eqEl('cal-msg').textContent = cal === 'bad' ? '這件的數字對不上，請檢查裝備能力、脫掉後的面板，以及上一件有沒有穿回去。目前先不使用這件。' : '';
     // 依還不準的 % 提示該挑哪種裝備
     eqEl('cal-tip').textContent = [
-        unsure.includes('主屬 %') ? '主屬 % 還沒確定：挑主屬很多，或主屬 % 很多的裝備。' : '',
+        unsure.includes('主屬性 %') ? '主屬性 % 還沒確定：挑主屬性很多，或主屬性 % 很多的裝備。' : '',
         unsure.includes('攻擊力 %') ? '攻擊力 % 還沒確定：挑攻擊力很多，或攻擊力 % 很多的裝備。' : '',
-        wide ? '副屬 % 範圍大：挑副屬很多（40 以上最好）、副屬 % 和全屬性 % 很少的裝備。' : '',
+        wide ? '副屬性 % 範圍大：挑副屬性很多（40 以上最好）、副屬性 % 和全屬性 % 很少的裝備。' : '',
     ].filter(Boolean).join('');
     eqEl('cal-list').innerHTML = saved.map((k, i) => {
         const text = Object.entries(EQ_CAL_NAMES).filter(([id]) => parseFloat(k[id])).map(([id, n]) => `${n.replace(' %', '')} ${parseFloat(k[id])}${n.includes('%') ? '%' : ''}`).join('、');
@@ -3363,7 +3366,7 @@ function renderEquipCal(out, cal, unsure) {
 }
 
 // 主屬 %、攻擊力 % 有哪些還不能確定
-const eqUnsure = out => [['主屬 %','p'],['攻擊力 %','a']].filter(([, k]) => new Set(out.map(o => o[k])).size > 1).map(x => x[0]);
+const eqUnsure = out => [['主屬性 %','p'],['攻擊力 %','a']].filter(([, k]) => new Set(out.map(o => o[k])).size > 1).map(x => x[0]);
 
 function renderEquip() {
     eqSyncChar();
@@ -3432,7 +3435,7 @@ function renderEquipConvert(out, shown, blocked) {
     const from = list.find(r => r[0] === sel.value)[2], n = eqNum('cn');
     eqEl('eqs').innerHTML = list.filter(r => r[0] !== sel.value).map(([, name, d]) => {
         const v = out.map(o => n * (eqRatio(o, from)[1] - 1) / (eqRatio(o, d)[1] - 1));
-        return `<div>${name}<b>${v.every(Number.isFinite) ? eqRange(v, x => x.toFixed(2)) : '—'}</b></div>`; // 例如爆擊率已滿 100%，再加也沒用
+        return `<div>${eqBare(name)}<b>${v.every(Number.isFinite) ? eqRange(v, x => x.toFixed(2)) + (name.endsWith('%') ? '%' : '') : '—'}</b></div>`; // 例如爆擊率已滿 100%，再加也沒用
     }).join('');
 }
 
@@ -3511,7 +3514,7 @@ function dpmChanged() {
             const show = t === 'buff' ? (s.in && !dpmDrawer(s) ? [] : ['l', 'c']) : t === 'proc' ? (s.g ? ['p', 'h', 'z'] : s.k ? ['p', 'h', 'c'] : keys) : t !== 'cd' ? keys : keys.filter(k => k !== (s.o ? 'r' : '')), test = s.o ? 'd' : 'r';
             const pick = (k, label, opts, cur) => `<label>${label}<select class="cloud-input" data-dpm="${k}" data-i="${i}">${opts.map(([v, x]) => `<option value="${v}"${String(v) === String(cur) ? ' selected' : ''}>${escapeHtml(String(x))}</option>`).join('')}</select></label>`;
             const field = k => { const label = `<label>${k === 'd' && s.o ? '施放秒數' : DPM_F[k][0]}${num(k)}</label>`; return k === test && window.skillSpeed ? `<div class="dpm-spd">${label}<button type="button" data-speed="${i}">測速</button></div>` : label; };
-            return `<div class="dpm-row">${t === 'main' ? `<input type="radio" name="dpm-main" data-dpm="on" data-i="${i}"${s.on ? ' checked' : ''} aria-label="當主要技能">` : t === 'buff' ? `<input type="checkbox" data-dpm="on" data-i="${i}"${s.on ? ' checked' : ''} aria-label="使用這個 buff">` : `<input type="checkbox" data-dpm="x" data-i="${i}"${s.x ? '' : ' checked'} aria-label="使用這個技能">`}
+            return `<div class="dpm-row" data-row="${i}"><button type="button" class="dpm-grip" data-grip="${i}" aria-label="拖曳換位置，或按上下鍵" title="拖曳換位置">☰</button>${t === 'main' ? `<input type="radio" name="dpm-main" data-dpm="on" data-i="${i}"${s.on ? ' checked' : ''} aria-label="當主要技能">` : t === 'buff' ? `<input type="checkbox" data-dpm="on" data-i="${i}"${s.on ? ' checked' : ''} aria-label="使用這個 buff">` : `<input type="checkbox" data-dpm="x" data-i="${i}"${s.x ? '' : ' checked'} aria-label="使用這個技能">`}
                 <div class="dpm-f"><label>名稱${name}</label>${t === 'buff' ? `<label>角色面板<select class="cloud-input" data-dpm="in" data-i="${i}"><option value="">未計入</option><option value="1"${s.in ? ' selected' : ''}>已計入</option></select></label>` : ''}${t === 'cd' ? `<label>放法<select class="cloud-input" data-dpm="o" data-i="${i}"><option value="">按住</option><option value="1"${s.o ? ' selected' : ''}>放一下</option></select></label>` : ''}${show.map(k => (t === 'proc' && k === 'h' ? field(k) + pick('g', '觸發方式', [['', '機率'], ['k', '爆擊時'], ['g', '堆滿時']], s.g ? 'g' : s.k ? 'k' : '') : field(k))).join('')}`
                 // 第二排：打勾的選項和這一招自己多的能力
                 + `<div class="dpm-buff dpm-more">${t === 'cd' && !s.o ? box('a', s.a !== 0, '放完才冷卻') : s.g ? pick('b', '會抽到', [['', '不選'], ...bs.map(x => [x.u, x.n || '沒有名稱'])], s.b || '') + (s.b ? inline('e', num) + box('w', s.w, '抽到就留著') : '') : ''}${t === 'buff' ? adds(s, i, DPM_BUFF, num, '加能力') : adds(s, i, DPM_MORE, num, '這招自己多的能力')}</div>`
@@ -3523,6 +3526,41 @@ function dpmChanged() {
 }
 function dpmStore() {
     eqEl('dpm').value = dpm.list.length ? JSON.stringify(dpm) : '';
+}
+
+// 拖曳 ☰ 換位置（滑鼠和觸控都可以），只能在同一種技能裡換
+function dpmDragStart(e) {
+    const grip = e.target.closest('[data-grip]');
+    if (!grip || e.button) return;
+    e.preventDefault();
+    const row = grip.closest('.dpm-row');
+    row.classList.add('dragging');
+    const move = ev => {
+        // 移動旁邊的列，不動正在拖的那一列，手機才不會中斷
+        const prev = row.previousElementSibling, next = row.nextElementSibling, mid = el => { const b = el.getBoundingClientRect(); return b.top + b.height / 2; };
+        const y = ev.clientY;
+        if (prev?.classList.contains('dpm-row') && y < mid(prev)) row.after(prev);
+        else if (next?.classList.contains('dpm-row') && y > mid(next)) row.before(next);
+    };
+    const end = () => {
+        document.removeEventListener('pointermove', move);
+        document.removeEventListener('pointerup', end);
+        document.removeEventListener('pointercancel', end);
+        row.classList.remove('dragging');
+        dpmReorder();
+    };
+    document.addEventListener('pointermove', move);
+    document.addEventListener('pointerup', end);
+    document.addEventListener('pointercancel', end);
+}
+// 照畫面上的順序重排
+function dpmReorder() {
+    const order = [...document.querySelectorAll('#eq-dpm-list [data-row]')].map(el => Number(el.dataset.row));
+    if (order.length !== dpm.list.length || order.every((v, i) => !i || v > order[i - 1])) return; // 沒換位置
+    dpm.list = order.map(i => dpm.list[i]);
+    dpmChanged();
+    renderEquip();
+    triggerAutoSave();
 }
 
 // 使用者改了某一格
@@ -3666,6 +3704,7 @@ function dpmBuffs(list, up = new Map(), full) {
 
 function renderDpm(boss, def, out0) {
     const P = eqNum('P');
+    dpmNow = null;
     renderDpmGot();
     const out = id => eqEl('dpm-' + id), clear = () => { out('up').innerHTML = ''; out('min').textContent = '—'; out('sec').textContent = ''; out('best').innerHTML = ''; document.querySelectorAll('#eq-dpm-list [data-r]').forEach(el => { el.innerHTML = ''; }); };
     if (!eqHasChar()) { clear(); out('note').textContent = '先填好「我的角色」，這裡就會顯示結果。'; return; }
@@ -3692,6 +3731,8 @@ function renderDpm(boss, def, out0) {
     }, { on: list });
     const buffs = dpm.list.filter(s => s.t === 'buff' && s.on), eff = withBuffs(buffs);
     const now = dpmCalc(1, eff); // DPM 只算打一隻，打很多隻看「幾隻用哪招」
+
+    if (now.total > 0 && out0.length) dpmNow = { now, buffs, out0, goal: boss ? `打王，${def > 0 ? `防禦 ${def}%` : '不計算防禦'}${def > 0 && eqNum('curse') ? `，降魔咒 ${eqNum('curse')}%` : ''}` : '打小怪' };
 
     out('min').textContent = now.total > 0 ? dpmText(now.total * 60) : '—';
     out('sec').textContent = now.total > 0 ? `每秒 ${dpmText(now.total)}` : '';
@@ -3756,6 +3797,177 @@ function renderDpm(boss, def, out0) {
         + '<p class="eq-hint" style="margin-top:6px;">只比主要技能（包含觸發技能），比的是全部怪加起來的每秒傷害。冷卻技能不管幾隻都照放，不列入。</p>' : '';
 }
 
+// ===== 我的卡片 =====
+// 存下當時的角色能力、技能和結果，之後換裝備或改技能都不會變。存在每個角色的 cards（JSON）：
+// n 名稱、d 日期、g 打什麼、v 每秒傷害、st 能力（單一數字，或反推的 [最小, 最大]）、sk 技能 [種類, 名稱, 佔多少, 打法]、bf buff [名稱, 內容]、list 技能清單（套用時用）
+const CARD_LIMIT = 10;
+let dpmNow = null;    // 目前 DPM 的結果，存卡片用；算不出來就是 null
+let cards = [];       // 目前角色的卡片
+let cardOpen = -1;    // 點開的卡片
+let cardCmp = -1;     // 和點開的比較的卡片
+let cardRename = false;
+
+function cardLoad() {
+    let list = null;
+    try { list = JSON.parse(eqEl('cards').value || '[]'); } catch (e) { console.error('卡片還原失敗', e); }
+    cards = (Array.isArray(list) ? list : []).filter(x => x && x.st && Array.isArray(x.sk) && Array.isArray(x.bf) && Array.isArray(x.list));
+    cardOpen = cardCmp = -1;
+    cardRename = false;
+    eqEl('card-name').value = '';
+    renderCards();
+}
+function cardStore() {
+    eqEl('cards').value = cards.length ? JSON.stringify(cards) : '';
+    eqSyncChar();
+    triggerAutoSave();
+}
+
+// 用目前的結果做一張卡片
+function cardMake(name) {
+    const { now, buffs, out0, goal } = dpmNow, f = (s, k, base) => parseFloat(s[k]) || base;
+    const span = k => { const v = out0.map(o => o[k]), a = Math.min(...v), b = Math.max(...v); return a === b ? a : [a, b]; };
+    const adds = (s, keys) => keys.filter(k => parseFloat(s[k])).map(k => `${eqBare(DPM_F[k][0])} +${parseFloat(s[k])}${DPM_F[k][0].endsWith('%') ? '%' : ''}`);
+    const how = s => [
+        `${f(s, 'p', 0)}% × ${f(s, 'h', 1)}`,
+        f(s, 'm', 1) > 1 ? `最多 ${f(s, 'm', 1)} 隻` : '',
+        s.t === 'summon' ? `每 ${DPM_SUMMON_SEC} 秒` : s.o || s.t === 'proc' || !f(s, 'r', 0) ? '' : `每秒 ${f(s, 'r', 0)} 次`,
+        s.t === 'cd' ? `${s.o ? '施放' : '按'} ${f(s, 'd', 0)} 秒、冷卻 ${f(s, 'c', 0)} 秒${s.a === 0 && !s.o ? '（開始放就倒數）' : ''}` : '',
+        s.t !== 'proc' ? '' : s.g ? `堆滿 ${f(s, 'z', 0)} 張${s.b ? (s.w ? '，抽到就留著' : '，堆滿就放') : ''}` : (s.k ? '爆擊時' : `機率 ${s.q ?? 100}%`) + (f(s, 'c', 0) ? `，冷卻 ${f(s, 'c', 0)} 秒` : ''),
+        now.every.has(s) ? `平均 ${now.every.get(s).toFixed(1)} 秒放一次` : '',
+        ...(s.t === 'summon' ? [] : adds(s, DPM_MORE)),
+    ].filter(Boolean).join('，');
+    const day = new Date();
+    return {
+        n: name, d: `${day.getFullYear()}/${day.getMonth() + 1}/${day.getDate()}`, g: goal, v: now.total,
+        st: { lo: eqNum('Pmin') || 0, P: eqNum('P'), M: eqNum('M'), p: span('p'), A: span('A'), a: span('a'), D: eqNum('D'), BD: eqNum('BD'), cr: eqNum('cr'), cmin: eqCritDmg('cmin', 120) + 100, cmax: eqCritDmg('cmax', 150) + 100, ied: eqNum('ied') },
+        sk: [...now.part].filter(x => x[1] > 0).sort((a, b) => b[1] - a[1]).map(([s, v]) => [s.t, String(s.n || DPM_TYPES[s.t][0]), v / now.total, how(s)]),
+        bf: [...buffs, ...dpm.list.filter(s => s.t === 'buff' && s.in && !s.on)].filter(s => DPM_BUFF.some(k => parseFloat(s[k]))).map(s => {
+            const w = now.up.get(s) ?? (dpmDrawer(s) ? 0 : dpmUptime(s));
+            return [String(s.n || '沒有名稱'), adds(s, DPM_BUFF).join('、') + (!s.on ? '（沒開，已扣掉）' : w < 1 ? `，${(w * 100).toFixed(0)}% 的時間` : '')];
+        }),
+        list: cloneData(dpm.list),
+    };
+}
+
+// 能力：[代號, 名稱, 單位]，反推的能力可能是範圍
+const CARD_ST = [['P','最大表攻',''],['lo','最小表攻',''],['M','主屬性',''],['p','主屬性 %','%'],['A','攻擊力',''],['a','攻擊力 %','%'],['D','總傷害','%'],['BD','BOSS 傷害','%'],['cr','爆擊率','%'],['cmin','最小爆傷','%'],['cmax','最大爆傷','%'],['ied','無視防禦','%']];
+const cardVal = (v, unit) => escapeHtml(Array.isArray(v) ? v.join('～') + unit : v + unit);
+
+// 一張卡片的內容，畫面和複製的圖片共用
+function cardHtml(x) {
+    const s = x.st, box = (n, v) => `<div>${n}<b>${v}</b></div>`, max = Math.max(...x.sk.map(k => k[2]), 1e-9);
+    return `<div class="dcard"><div class="dcard-head"><strong>${escapeHtml(x.n)}</strong><span>${escapeHtml(x.d)}</span></div>
+        <div class="dcard-box dcard-dpm"><span>每分鐘傷害（${escapeHtml(x.g)}）</span><div><b>${dpmText(x.v * 60)}</b><span>每秒 ${dpmText(x.v)}</span></div></div>
+        <div class="dcard-box dcard-st">${box('表攻', cardVal(s.lo ? `${s.lo}～${s.P}` : s.P, '')) + box('主屬性', cardVal(s.M, '')) + box('主屬性', cardVal(s.p, '%'))
+            + box('攻擊力', cardVal(s.A, '')) + box('攻擊力', cardVal(s.a, '%')) + box('總傷／BOSS 傷', `${cardVal(s.D, '%')}／${cardVal(s.BD, '%')}`)
+            + box('爆擊率', cardVal(s.cr, '%')) + box('爆傷', cardVal(`${s.cmin}～${s.cmax}`, '%')) + box('無視防禦', cardVal(s.ied, '%'))}</div>
+        <div class="dcard-box">${x.sk.map(([, n, v, how]) => `<div class="dcard-sk"><div><b>${escapeHtml(n)}</b><b>${(v * 100).toFixed(0)}%</b></div><i><u style="width:${v / max * 100}%"></u></i><span>${escapeHtml(how)}</span></div>`).join('')}</div>
+        ${x.bf.length ? `<div class="dcard-box dcard-bf">${x.bf.map(([n, t]) => `<div><b>${escapeHtml(n)}</b><span>${escapeHtml(t)}</span></div>`).join('')}</div>` : ''}
+        <p>楓星工具箱　站著一直打的估算，僅供參考</p></div>`;
+}
+
+// 兩張卡片只列不一樣的地方
+function cardCompareHtml(a, b) {
+    const same = a.g === b.g, rows = [], vague = [];
+    const pct = (b.v / a.v - 1) * 100, tag = (v, t) => (v ? `<em class="${v > 0 ? 'up' : 'down'}">${v > 0 ? '+' : ''}${t}</em>` : '');
+    const row = (n, x, y, t = '') => rows.push(`<tr><td>${n}</td><td>${x}</td><td>${y}${t}</td></tr>`);
+    row('每分鐘傷害', `<b>${dpmText(a.v * 60)}</b>`, `<b>${dpmText(b.v * 60)}</b>`, same && Math.abs(pct) >= 0.05 ? tag(pct, pct.toFixed(1) + '%') : '');
+    if (!same) row('目標', escapeHtml(a.g), escapeHtml(b.g));
+    CARD_ST.forEach(([k, name, unit]) => {
+        const x = [a.st[k]].flat(), y = [b.st[k]].flat();
+        if (x[0] === y[0] && x.at(-1) === y.at(-1)) return;
+        // 反推的範圍有重疊，就不能確定有沒有變
+        if ((x.length > 1 || y.length > 1) && x[0] <= y.at(-1) && y[0] <= x.at(-1)) { vague.push(name); return; }
+        const show = (v, raw) => (k === 'lo' && !v[0] ? '沒填' : cardVal(raw, unit));
+        const diff = Math.round((y[0] - x[0]) * 100) / 100;
+        row(eqBare(name), show(x, a.st[k]), show(y, b.st[k]), x.length > 1 || y.length > 1 || (k === 'lo' && !(x[0] && y[0])) ? '' : tag(diff, diff + unit));
+    });
+    // 技能和 buff 用種類加名稱對應；同名的照順序
+    const side = card => {
+        const m = new Map(), put = (key, name, text) => { let k = key; while (m.has(k)) k += '\u0000'; m.set(k, [name, text]); };
+        [...card.sk].sort((p, q) => (p[3] < q[3] ? -1 : 1)).forEach(([t, n, , how]) => put(`${t}:${n}`, n, how));
+        card.bf.forEach(([n, t]) => put(`buff:${n}`, n, t));
+        return m;
+    };
+    const x = side(a), y = side(b);
+    new Set([...x.keys(), ...y.keys()]).forEach(k => {
+        const p = x.get(k), q = y.get(k);
+        if (p?.[1] !== q?.[1]) row(escapeHtml((p || q)[0]), escapeHtml(p?.[1] ?? '沒有'), escapeHtml(q?.[1] ?? '沒有'));
+    });
+    const notes = [
+        same ? '' : '<p class="eq-hint eq-warn">目標不同，不能直接比高低，所以不顯示 %。</p>',
+        vague.length ? `<p class="eq-hint">${vague.join('、')}還有多種可能，看不出有沒有變，沒有列出來。</p>` : '',
+        rows.length === 1 ? '<p class="eq-hint">兩張的能力和技能都一樣。</p>' : '',
+    ].join('');
+    return `<h5>比較兩張卡片（只列不一樣的）</h5><table class="card-cmp"><thead><tr><th></th><th>${escapeHtml(a.n)}</th><th>${escapeHtml(b.n)}</th></tr></thead><tbody>${rows.join('')}</tbody></table>${notes}`;
+}
+
+function renderCards() {
+    const cur = cards[cardOpen], other = cards[cardCmp];
+    eqEl('card-save').textContent = cardRename ? '確定改名' : '＋ 存下現在的設定';
+    eqEl('card-cancel').style.display = cardRename ? '' : 'none';
+    eqEl('card-list').innerHTML = cards.map((x, i) => {
+        const pct = cur ? (x.v / cur.v - 1) * 100 : 0;
+        const diff = !cur || x === cur ? '' : x.g !== cur.g ? '<span>目標不同</span>' : Math.abs(pct) < 0.05 ? '<span>一樣</span>' : `<em class="${pct > 0 ? 'up' : 'down'}">${pct > 0 ? '+' : ''}${pct.toFixed(1)}%</em>`;
+        return `<div class="card-item${x === cur ? ' on' : x === other ? ' cmp' : ''}"><button data-card="${i}" aria-pressed="${x === cur}"><span>${escapeHtml(x.n)}</span><b>${dpmText(x.v * 60)}</b>${diff || `<span>${escapeHtml(x.d)}</span>`}</button>${cur && x !== cur ? `<button class="card-vs" data-vs="${i}">${x === other ? '取消比較' : '比較'}</button>` : ''}</div>`;
+    }).join('') || '<p class="eq-hint">還沒有卡片。</p>';
+    eqEl('card-view').innerHTML = !cur ? '' : `<div class="card-open"><div>${cardHtml(cur)}<div class="card-btns"><button class="calc-btn btn-blue" data-do="copy">複製圖片</button><button class="calc-btn btn-gray" data-do="apply">套用技能</button><button class="calc-btn btn-gray" data-do="rename">改名</button><button class="calc-btn btn-gray" data-do="del">刪除</button></div></div>${other ? `<div class="card-side">${cardCompareHtml(cur, other)}</div>` : ''}</div>`;
+}
+
+function cardSave() {
+    const name = eqEl('card-name').value.trim();
+    if (cardRename) {
+        if (!name) { alert('請輸入卡片名稱！'); return; }
+        cards[cardOpen].n = name;
+        cardRename = false;
+    } else {
+        if (!dpmNow) { alert('還算不出每分鐘傷害，請先填好「我的角色」和一個主要技能。'); return; }
+        if (cards.length >= CARD_LIMIT) { alert(`每個角色最多 ${CARD_LIMIT} 張卡片，請先刪掉不用的。`); return; }
+        cards.push(cardMake(name || `${eqChars[eqCur].name} ${cards.length + 1}`));
+        cardOpen = cards.length - 1;
+        cardCmp = -1;
+        showToast('✅ 已存成卡片');
+    }
+    eqEl('card-name').value = '';
+    renderCards();
+    cardStore();
+}
+
+function initCards() {
+    eqEl('card-save').addEventListener('click', cardSave);
+    eqEl('card-name').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.isComposing) cardSave(); }); // 選字中的 Enter 不算
+    eqEl('card-cancel').addEventListener('click', () => { cardRename = false; eqEl('card-name').value = ''; renderCards(); });
+    eqEl('card-list').addEventListener('click', e => {
+        const { card, vs } = e.target.closest('button')?.dataset || {};
+        if (card !== undefined) { cardOpen = Number(card) === cardOpen ? -1 : Number(card); cardCmp = -1; } // 再點一次就收起
+        else if (vs !== undefined) cardCmp = Number(vs) === cardCmp ? -1 : Number(vs);
+        else return;
+        if (cardRename) { cardRename = false; eqEl('card-name').value = ''; }
+        renderCards();
+    });
+    eqEl('card-view').addEventListener('click', e => {
+        const act = e.target.dataset.do, x = cards[cardOpen];
+        if (act === 'copy') copyHtmlAsImage(cardHtml(x), e.target, 560);
+        else if (act === 'rename') { cardRename = true; eqEl('card-name').value = x.n; renderCards(); eqEl('card-name').focus(); }
+        else if (act === 'apply') {
+            if (dpm.list.length && !confirm('要把這張卡片的技能和 buff 放回 DPM 估算嗎？現在填的會被換掉，角色能力不變。')) return;
+            eqEl('dpm').value = JSON.stringify({ list: x.list });
+            dpmLoad();
+            renderEquip();
+            triggerAutoSave();
+            showToast('✅ 已套用技能和 buff');
+        } else if (act === 'del') {
+            if (!confirm(`確定要刪除卡片「${x.n}」嗎？`)) return;
+            cards.splice(cardOpen, 1);
+            cardOpen = cardCmp = -1;
+            cardRename = false;
+            eqEl('card-name').value = '';
+            renderCards();
+            cardStore();
+        }
+    });
+}
+
 // 建立表格並綁定事件（要在還原個人設定之前執行，欄位才存在）
 function initEquip() {
     if (window.skillSpeed) eqEl('dpm-how').textContent = '每秒幾次和施放秒數，按旁邊的「測速」'; // 桌面版
@@ -3763,7 +3975,7 @@ function initEquip() {
     eqEl('cmp').innerHTML = EQ_CMP.map(([k, n]) => `<tr><td>${n}</td>${Object.entries(EQ_COLS).map(([c, label]) => `<td><input id="eq-${c}-${k}" type="number" inputmode="decimal" class="cloud-input" aria-label="${label} ${n}"></td>`).join('')}</tr>`).join('');
 
     document.getElementById('equip-calc').addEventListener('input', e => {
-        if (e.target.id === 'eq-name') return;
+        if (e.target.id === 'eq-name' || e.target.id === 'eq-card-name') return;
         if (e.target.id === 'eq-char-sel') { // 切換角色；不放棄填到一半的內容就選回原本的
             if (eqCanLeave()) eqShowChar(Number(e.target.value)); else e.target.value = eqCur;
             return;
@@ -3793,6 +4005,18 @@ function initEquip() {
         renderEquip();
         triggerAutoSave();
         if (add) document.querySelector(`#eq-dpm-list [data-dpm="n"][data-i="${dpm.list.length - 1}"]`).focus();
+    });
+    eqEl('dpm-list').addEventListener('pointerdown', dpmDragStart);
+    eqEl('dpm-list').addEventListener('keydown', e => { // 鍵盤：停在 ☰ 上按上下鍵
+        const row = e.target.closest('[data-grip]')?.closest('.dpm-row'), up = e.key === 'ArrowUp';
+        const to = up ? row?.previousElementSibling : row?.nextElementSibling;
+        if (!row || (!up && e.key !== 'ArrowDown')) return;
+        e.preventDefault();
+        if (!to?.classList.contains('dpm-row')) return;
+        const s = dpm.list[row.dataset.row];
+        if (up) to.before(row); else to.after(row);
+        dpmReorder();
+        document.querySelector(`#eq-dpm-list [data-grip="${dpm.list.indexOf(s)}"]`).focus();
     });
     // 把測速的結果填進選的技能
     eqEl('dpm-got').addEventListener('click', e => {
@@ -3835,6 +4059,8 @@ function initEquip() {
         if (confirm('要清空全部校正嗎？清空後 % 的範圍可能會變大。')) setCals([], true);
     });
     dpmLoad();
+    cardLoad();
+    initCards();
     eqEl('cal-list').addEventListener('click', e => {
         const i = e.target.dataset.cal;
         if (i !== undefined) setCals(eqSavedCals().filter((_, n) => n !== Number(i)), false);

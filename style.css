@@ -269,7 +269,7 @@ h1 {
 .dpm-group { display: flex; align-items: center; gap: 12px; margin: 18px 0 8px; }
 .dpm-group h5 { margin: 0; }
 .dpm-group .calc-btn { width: auto; margin: 0; padding: 6px 12px; font-size: 13px; font-weight: 400; }
-.dpm-row { display: grid; grid-template-columns: 24px minmax(0,1fr) 220px 34px; gap: 8px 12px; align-items: end; background: #262626; border-radius: 8px; padding: 10px 12px; margin-bottom: 8px; }
+.dpm-row { display: grid; grid-template-columns: 20px 24px minmax(0,1fr) 220px 34px; gap: 8px 12px; align-items: end; background: #262626; border-radius: 8px; padding: 10px 12px; margin-bottom: 8px; }
 .dpm-row > input { align-self: center; width: 18px; height: 18px; margin: 0; cursor: pointer; }
 .dpm-f { display: grid; grid-template-columns: minmax(0,1.6fr) repeat(7, minmax(0,1fr)); gap: 8px; align-items: end; }
 .dpm-f label { display: block; font-size: 12px; color: #bbb; }
@@ -308,10 +308,59 @@ h1 {
 .dpm-got .dpm-fail { flex-basis: 100%; order: 1; font-size: 13px; color: #ffbf69; }
 .dpm-got .calc-btn { width: auto; margin: 0; padding: 6px 12px; font-size: 13px; font-weight: 400; }
 .dpm-del { background: none; border: 1px solid #555; border-radius: 6px; color: #ccc; font: inherit; font-size: 13px; width: 34px; height: 34px; padding: 0; cursor: pointer; }
+.dpm-grip { align-self: center; background: none; border: 0; color: #888; font-size: 15px; padding: 8px 0; cursor: grab; touch-action: none; user-select: none; }
+.dpm-grip:hover { color: #fff; }
+.dpm-row.dragging { outline: 2px solid #ff9f43; opacity: .85; }
 .dpm-best { margin-top: 16px; }
 .dpm-best div { display: flex; gap: 14px; background: #262626; border-radius: 8px; padding: 9px 14px; margin-top: 6px; font-size: 14px; color: #bbb; }
 .dpm-best div span { flex: none; width: 90px; }
 .dpm-best div b { color: #fff; }
+
+/* 我的卡片 */
+#eq-card-bar { max-width: 520px; margin-top: 12px; }
+.card-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 8px; margin: 14px 0; }
+.card-list > p { grid-column: 1 / -1; }
+.card-item { position: relative; background: #262626; border: 1px solid #3a3a3a; border-radius: 10px; }
+.card-item.on { border-color: #ff9f43; }
+.card-item.cmp { border-color: #64b5f6; }
+.card-item button { background: none; border: 0; color: #bbb; font: inherit; font-size: 13px; cursor: pointer; }
+.card-item > button:first-child { width: 100%; text-align: left; padding: 11px 14px; display: grid; gap: 3px; overflow-wrap: anywhere; }
+.card-item b { color: #fff; font-size: 18px; font-variant-numeric: tabular-nums; }
+.card-item em, .card-cmp em { font-style: normal; }
+.card-item .card-vs { position: absolute; right: 8px; bottom: 8px; border: 1px solid #555; border-radius: 6px; padding: 3px 9px; font-size: 12px; }
+.card-open { display: grid; grid-template-columns: minmax(0,560px) minmax(0,1fr); gap: 20px; align-items: start; }
+.card-btns { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.card-btns .calc-btn { width: auto; margin: 0; padding: 8px 14px; font-size: 14px; }
+.card-side h5 { margin-top: 0; }
+.eq .card-cmp { table-layout: fixed; }
+.eq .card-cmp th, .eq .card-cmp td { text-align: left; white-space: normal; overflow-wrap: anywhere; vertical-align: top; padding: 8px 6px; }
+.eq .card-cmp th:first-child { width: 24%; }
+.eq .card-cmp td:first-child { color: #aaa; }
+.card-cmp em { margin-left: 8px; }
+/* 卡片本身（畫面和複製的圖片共用） */
+.dcard { background: #1b1b1b; border: 1px solid #3a3a3a; border-radius: 14px; padding: 20px 22px; color: #ddd; font-size: 14px; box-sizing: border-box; font-variant-numeric: tabular-nums; }
+.dcard-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; color: #999; font-size: 13px; }
+.dcard-head strong { color: #fff; font-size: 20px; overflow-wrap: anywhere; }
+.dcard-box { background: #272727; border-radius: 10px; padding: 12px 16px; margin-top: 12px; }
+.dcard-dpm > span, .dcard-dpm div span { color: #aaa; font-size: 13px; }
+.dcard-dpm div { display: flex; justify-content: space-between; align-items: baseline; }
+.dcard-dpm b { color: #ff9f43; font-size: 34px; line-height: 1.3; }
+.dcard-st { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 12px 14px; }
+.dcard-st div { color: #aaa; font-size: 13px; }
+.dcard-st b { display: block; color: #fff; font-size: 16px; margin-top: 2px; }
+.dcard-sk + .dcard-sk { margin-top: 11px; }
+.dcard-sk > div { display: flex; justify-content: space-between; gap: 10px; color: #fff; }
+.dcard-sk i { display: block; height: 6px; border-radius: 3px; background: #3a3a3a; margin: 5px 0 4px; }
+.dcard-sk u { display: block; height: 6px; border-radius: 3px; background: #ff9f43; }
+.dcard-sk span { color: #aaa; font-size: 12px; }
+.dcard-bf div { display: flex; flex-wrap: wrap; gap: 2px 12px; }
+.dcard-bf div + div { margin-top: 6px; }
+.dcard-bf b { color: #fff; }
+.dcard-bf span { color: #bbb; }
+.dcard > p { margin: 12px 0 0; color: #888; font-size: 12px; }
+@media (max-width: 1000px) {
+    .card-open { grid-template-columns: minmax(0,1fr); }
+}
 
 /* 能力價值和裝備比較左右並排時，列高一點，下面才不會空一塊 */
 @media (min-width: 1001px) {
@@ -327,11 +376,12 @@ h1 {
 }
 /* DPM 估算：窄的時候一格一格往下排，結果放在最下面 */
 @media (max-width: 1000px) {
-    .dpm-row { grid-template-columns: 24px minmax(0,1fr) 34px; align-items: center; }
+    .dpm-row { grid-template-columns: 20px 24px minmax(0,1fr) 34px; align-items: center; }
     .dpm-f { grid-column: 1 / -1; grid-row: 2; grid-template-columns: repeat(5, minmax(0,1fr)); }
-    .dpm-row > input { grid-column: 1; grid-row: 1; }
-    .dpm-r { grid-column: 2; grid-row: 1; text-align: left; padding: 0; }
-    .dpm-del { grid-column: 3; grid-row: 1; }
+    .dpm-grip { grid-column: 1; grid-row: 1; }
+    .dpm-row > input { grid-column: 2; grid-row: 1; }
+    .dpm-r { grid-column: 3; grid-row: 1; text-align: left; padding: 0; }
+    .dpm-del { grid-column: 4; grid-row: 1; }
 }
 @media (max-width: 600px) {
     .dpm-f { grid-template-columns: repeat(3, minmax(0,1fr)); }

@@ -6,7 +6,7 @@
     <title>楓星工具箱</title>
     <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🍁</text></svg>">
     <!-- ?v= 是版本號碼：改了 style.css 或 main.js 就要換，否則重新整理後可能還是舊的（瀏覽器會暫存 10 分鐘） -->
-    <link rel="stylesheet" href="style.css?v=20261231-3">
+    <link rel="stylesheet" href="style.css?v=20261231-4">
 </head>
 <body>
 
@@ -416,24 +416,24 @@
                     <p class="eq-hint">開著平常的增益技能，照順序抄遊戲面板的數字。全部填完按「完成」才會換成新結果。</p>
                     <div class="eq-steps">
                     <div class="eq-step" data-step="1"><b>1</b><div>
-                        <p>升級配點的基礎主屬，不含裝備和技能。</p>
-                        <div class="eq-row"><div><label for="eq-n-B">基礎主屬</label><input type="number" inputmode="numeric" id="eq-n-B" class="cloud-input"></div></div>
+                        <p>升級配點的基礎主屬性，不含裝備和技能。</p>
+                        <div class="eq-row"><div><label for="eq-n-B">基礎主屬性</label><input type="number" inputmode="numeric" id="eq-n-B" class="cloud-input"></div></div>
                     </div></div>
                     <div class="eq-step" data-step="2"><b>2</b><div>
                         <p>平常狀態（開著楓葉祝福）的面板總計。</p>
                         <div class="eq-row eq-row-2">
                             <div><label for="eq-n-Pmin">最小表攻（可不填）</label><input type="number" inputmode="numeric" id="eq-n-Pmin" class="cloud-input"></div>
                             <div><label for="eq-n-P">最大表攻</label><input type="number" inputmode="numeric" id="eq-n-P" class="cloud-input"></div>
-                            <div><label for="eq-n-M">主屬</label><input type="number" inputmode="numeric" id="eq-n-M" class="cloud-input"></div>
-                            <div><label for="eq-n-S">副屬</label><input type="number" inputmode="numeric" id="eq-n-S" class="cloud-input"></div>
-                            <div id="eq-n-S2-wrap"><label for="eq-n-S2">第二副屬</label><input type="number" inputmode="numeric" id="eq-n-S2" class="cloud-input"></div>
+                            <div><label for="eq-n-M">主屬性</label><input type="number" inputmode="numeric" id="eq-n-M" class="cloud-input"></div>
+                            <div><label for="eq-n-S">副屬性</label><input type="number" inputmode="numeric" id="eq-n-S" class="cloud-input"></div>
+                            <div id="eq-n-S2-wrap"><label for="eq-n-S2">第二副屬性</label><input type="number" inputmode="numeric" id="eq-n-S2" class="cloud-input"></div>
                         </div>
                     </div></div>
                     <div class="eq-step" data-step="3"><b>3</b><div>
                         <p>關掉楓葉祝福，抄下變少後的屬性。</p>
                         <div class="eq-row">
-                            <div><label for="eq-n-Moff">關閉後主屬</label><input type="number" inputmode="numeric" id="eq-n-Moff" class="cloud-input"></div>
-                            <div><label for="eq-n-Soff">關閉後副屬</label><input type="number" inputmode="numeric" id="eq-n-Soff" class="cloud-input"></div>
+                            <div><label for="eq-n-Moff">關閉後主屬性</label><input type="number" inputmode="numeric" id="eq-n-Moff" class="cloud-input"></div>
+                            <div><label for="eq-n-Soff">關閉後副屬性</label><input type="number" inputmode="numeric" id="eq-n-Soff" class="cloud-input"></div>
                         </div>
                     </div></div>
                     <div class="eq-step" data-step="4"><b>4</b><div>
@@ -459,11 +459,11 @@
                                 <option value="1">長杖 / 短杖（1）</option>
                             </select>
                         </div>
-                        <div><label for="eq-n-SB">基礎副屬</label><input type="number" inputmode="numeric" id="eq-n-SB" class="cloud-input"></div>
+                        <div><label for="eq-n-SB">基礎副屬性</label><input type="number" inputmode="numeric" id="eq-n-SB" class="cloud-input"></div>
                         <div><label for="eq-n-X">楓葉祝福 %</label><input type="number" inputmode="numeric" id="eq-n-X" class="cloud-input"></div>
                         <div><label for="eq-n-Y">技能加多少攻擊</label><input type="number" inputmode="numeric" id="eq-n-Y" class="cloud-input"></div>
                     </div>
-                    <label class="eq-check"><input type="checkbox" id="eq-n-twoSub"> 有第二副屬（例如影武者）</label>
+                    <label class="eq-check"><input type="checkbox" id="eq-n-twoSub"> 有第二副屬性（例如影武者）</label>
                     <p class="eq-hint eq-warn" id="eq-form-msg"></p>
                     <div class="eq-btns">
                         <button id="eq-btn-done" class="calc-btn btn-green">✅ 完成</button>
@@ -495,18 +495,18 @@
                         <div id="eq-cal-list"></div>
                         <h5><span id="eq-cal-no"></span>脫掉的裝備能力（沒有的留空）</h5>
                         <div class="eq-row">
-                            <div><label for="eq-cx">主屬</label><input type="number" id="eq-cx" class="cloud-input"></div>
-                            <div><label for="eq-cp">主屬 %</label><input type="number" id="eq-cp" class="cloud-input"></div>
-                            <div><label for="eq-cs">副屬</label><input type="number" id="eq-cs" class="cloud-input"></div>
-                            <div><label for="eq-csp">副屬 %</label><input type="number" id="eq-csp" class="cloud-input"></div>
+                            <div><label for="eq-cx">主屬性</label><input type="number" id="eq-cx" class="cloud-input"></div>
+                            <div><label for="eq-cp">主屬性 %</label><input type="number" id="eq-cp" class="cloud-input"></div>
+                            <div><label for="eq-cs">副屬性</label><input type="number" id="eq-cs" class="cloud-input"></div>
+                            <div><label for="eq-csp">副屬性 %</label><input type="number" id="eq-csp" class="cloud-input"></div>
                             <div><label for="eq-call">全屬性 %</label><input type="number" id="eq-call" class="cloud-input"></div>
                             <div><label for="eq-ca">攻擊力</label><input type="number" id="eq-ca" class="cloud-input"></div>
                             <div><label for="eq-cap">攻擊力 %</label><input type="number" id="eq-cap" class="cloud-input"></div>
                         </div>
                         <h5>脫掉後的面板（填越多越準）</h5>
                         <div class="eq-row">
-                            <div><label for="eq-cm">脫掉後主屬</label><input type="number" id="eq-cm" class="cloud-input"></div>
-                            <div><label for="eq-cS">脫掉後副屬</label><input type="number" id="eq-cS" class="cloud-input"></div>
+                            <div><label for="eq-cm">脫掉後主屬性</label><input type="number" id="eq-cm" class="cloud-input"></div>
+                            <div><label for="eq-cS">脫掉後副屬性</label><input type="number" id="eq-cS" class="cloud-input"></div>
                             <div><label for="eq-cP">脫掉後表攻</label><input type="number" id="eq-cP" class="cloud-input"></div>
                         </div>
                         <p class="eq-hint eq-warn" id="eq-cal-msg"></p>
@@ -556,7 +556,7 @@
                     <tfoot>
                         <tr class="big"><td>總輸出</td><td class="none">—</td><td id="eq-tA"></td><td id="eq-tB"></td></tr>
                         <tr><td>預估表攻</td><td id="eq-pN"></td><td id="eq-pA"></td><td id="eq-pB"></td></tr>
-                        <tr><td>預估主屬</td><td id="eq-mN"></td><td id="eq-mA"></td><td id="eq-mB"></td></tr>
+                        <tr><td>預估主屬性</td><td id="eq-mN"></td><td id="eq-mA"></td><td id="eq-mB"></td></tr>
                     </tfoot>
                 </table>
                 <div class="eq-out"><strong id="eq-win"></strong></div>
@@ -585,6 +585,20 @@
                 <!-- 勾選的 buff 加起來，表攻和傷害變多少 -->
                 <div class="dpm-up" id="eq-dpm-up"></div>
                 <div class="dpm-best" id="eq-dpm-best"></div>
+            </section>
+
+            <!-- 我的卡片：每個角色分開存，內容是一個 JSON 字串（eq-cards） -->
+            <section class="calc-card eq-full" id="eq-card-box">
+                <h4 class="title-green">🗂️ 我的卡片</h4>
+                <p class="eq-hint">把現在的角色能力、技能和每分鐘傷害存成一張卡片，之後換裝備或改技能都不會變。點開一張，就能和其他張比較，或複製成圖片分享。</p>
+                <input type="hidden" id="eq-cards">
+                <div class="eq-chars" id="eq-card-bar">
+                    <input type="text" id="eq-card-name" class="cloud-input" maxlength="16" placeholder="卡片名稱，例如 換武器前" aria-label="卡片名稱">
+                    <button id="eq-card-save" class="calc-btn btn-green">＋ 存下現在的設定</button>
+                    <button id="eq-card-cancel" class="calc-btn btn-gray" style="display:none;">取消</button>
+                </div>
+                <div class="card-list" id="eq-card-list"></div>
+                <div id="eq-card-view"></div>
             </section>
 
         </div>
@@ -1090,6 +1104,6 @@
 </div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
-<script type="module" src="main.js?v=20261231-3"></script>
+<script type="module" src="main.js?v=20261231-4"></script>
 </body>
 </html>
