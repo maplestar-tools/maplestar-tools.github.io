@@ -1111,3 +1111,13 @@ h1 {
 }
 #btn-to-top.show { opacity: 0.55; visibility: visible; }
 #btn-to-top.show:hover, #btn-to-top.show:focus-visible { opacity: 1; }
+
+/* 管理員設定：分頁按鈕、常用 buff */
+.admin-tabs { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; }
+.admin-tabs .calc-btn { flex: 1 1 auto; width: auto; margin: 0; padding: 8px 10px; font-size: 13px; white-space: nowrap; }
+.modal-list-item small { display: block; color: #999; font-size: 12px; }
+#modal-buff .modal-box { max-height: 90vh; overflow-y: auto; }
+#modal-buff p { margin: 14px 0 6px; font-size: 13px; color: #aaa; }
+.buff-grid { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 8px 12px; }
+.buff-grid label { font-size: 12px; color: #bbb; }
+.buff-grid .cloud-input { margin-top: 3px; padding: 8px 10px; }

@@ -981,11 +981,12 @@
         <h4>🔐 管理員設定</h4>
 
         <!-- 管理員設定分頁按鈕 -->
-        <div style="display:flex;gap:8px;margin-bottom:16px;">
-            <button class="admin-tab-btn calc-btn btn-blue" data-tab="admin" style="flex:1;margin:0;padding:8px 0;font-size:13px;">🔑 管理員</button>
-            <button class="admin-tab-btn calc-btn btn-gray" data-tab="member" style="flex:1;margin:0;padding:8px 0;font-size:13px;">👥 隊員</button>
-            <button class="admin-tab-btn calc-btn btn-gray" data-tab="boss" style="flex:1;margin:0;padding:8px 0;font-size:13px;">👑 王與掉落物</button>
-            <button class="admin-tab-btn calc-btn btn-gray" data-tab="extra" style="flex:1;margin:0;padding:8px 0;font-size:13px;">💸 額外花費項目</button>
+        <div class="admin-tabs">
+            <button class="admin-tab-btn calc-btn btn-blue" data-tab="admin">🔑 管理員</button>
+            <button class="admin-tab-btn calc-btn btn-gray" data-tab="member">👥 隊員</button>
+            <button class="admin-tab-btn calc-btn btn-gray" data-tab="boss">👑 王與掉落物</button>
+            <button class="admin-tab-btn calc-btn btn-gray" data-tab="extra">💸 額外花費項目</button>
+            <button class="admin-tab-btn calc-btn btn-gray" data-tab="buff">✨ 常用 buff</button>
         </div>
 
         <!-- 分頁1：管理員 keycode 名單 -->
@@ -1030,8 +1031,35 @@
             <div id="modal-extra-item-list"></div>
         </div>
 
+        <!-- 分頁5：常用 buff（DPM 估算「＋ 常用」的清單） -->
+        <div id="admin-tab-buff" class="admin-tab-content" style="display:none;">
+            <div style="font-size:13px;color:#aaa;margin-bottom:10px;">裝備計算「額外 buff」的「＋ 常用」清單，大家都會看到。修改後，已經加到角色裡的不會跟著變。</div>
+            <button id="btn-buff-new" class="calc-btn btn-green" style="width:auto;padding:8px 16px;margin:0 0 12px;">+ 新增</button>
+            <div id="modal-buff-list"></div>
+        </div>
+
         <div style="margin-top:20px;">
             <button id="btn-close-admin-panel" class="calc-btn btn-blue">關閉</button>
+        </div>
+    </div>
+</div>
+
+<!-- 新增／修改常用 buff（僅管理員） -->
+<div id="modal-buff" class="modal-overlay">
+    <div class="modal-box" style="max-width:520px;">
+        <h4 id="buff-title">常用 buff</h4>
+        <div class="buff-grid">
+            <label>名稱<input type="text" id="buff-name" class="cloud-input" maxlength="12"></label>
+            <label>角色面板<select id="buff-in" class="cloud-input"><option value="">未計入</option><option value="1">已計入（更新角色時一定開著）</option></select></label>
+        </div>
+        <p>加什麼能力（沒有的留空）</p>
+        <!-- 由 JS openBuffModal() 動態產生 -->
+        <div id="buff-fields" class="buff-grid"></div>
+        <p>不是一直都有的才填</p>
+        <div id="buff-time" class="buff-grid"></div>
+        <div style="display:flex;gap:10px;margin-top:16px;">
+            <button id="btn-buff-save" class="calc-btn btn-green" style="flex:1;margin:0;">儲存</button>
+            <button id="btn-buff-cancel" class="calc-btn btn-gray" style="flex:1;margin:0;">取消</button>
         </div>
     </div>
 </div>

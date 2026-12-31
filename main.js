@@ -471,6 +471,13 @@ function bindEvents() {
     document.getElementById('btn-drop-item-cancel').addEventListener('click', closeDropItemModal);
     closeOnBackdropClick('modal-drop-item', closeDropItemModal);
 
+    // 常用 buff
+    document.getElementById('btn-buff-new').addEventListener('click', () => openBuffModal());
+    document.getElementById('modal-buff-list').addEventListener('click', onBuffListClick);
+    document.getElementById('btn-buff-save').addEventListener('click', saveBuffModal);
+    document.getElementById('btn-buff-cancel').addEventListener('click', closeBuffModal);
+    closeOnBackdropClick('modal-buff', closeBuffModal);
+
     // 管理員 Modal 分頁切換
     document.querySelectorAll('.admin-tab-btn').forEach(btn => {
         btn.addEventListener('click', () => switchAdminTab(btn.dataset.tab));
@@ -985,7 +992,22 @@ function renderTeamData() {
     renderModalExtraItemList();
 }
 
+// 常用 buff 和隊員名單在同一份文件，但分開讀寫：存失敗時不會影響其他名單
+let buffPresets = null; // 管理員改過的清單；null = 還沒改過，用程式裡的預設（DPM_PRESETS）
+let buffPresetsReady = false; // 已成功讀過雲端，才能修改
+const buffStore = createSharedStore('team_data', {
+    getLocal: () => ({ buffPresets }),
+    setLocal: (d) => {
+        buffPresets = Array.isArray(d.buffPresets) ? d.buffPresets.filter(x => x && x.id && x.n) : null;
+        dpmChanged(); // 更新「＋ 常用」選單
+        renderEquip();
+        renderModalBuffList();
+    },
+});
+const getBuffPresets = () => buffPresets || DPM_PRESETS;
+
 async function loadSharedData() {
+    buffStore.load().then(() => { buffPresetsReady = true; }).catch(e => console.error('常用 buff 讀取失敗：', e));
     try {
         await teamStore.load();
     } catch (e) {
@@ -2555,6 +2577,7 @@ function openAdminPanel() {
     renderModalBossFilter();
     renderModalItemList();
     renderModalExtraItemList();
+    renderModalBuffList();
     switchAdminTab('admin');
     document.getElementById('modal-admin-panel').classList.add('active');
 }
@@ -3026,6 +3049,109 @@ function renderModalExtraItemList() {
     });
 }
 
+// ----- 常用 buff（DPM 估算「＋ 常用」的清單） -----
+function renderModalBuffList() {
+    const el = document.getElementById('modal-buff-list');
+    if (!el) return;
+    const list = getBuffPresets();
+    el.innerHTML = list.map((x, i) => `
+        <div class="modal-list-item" draggable="true" data-index="${i}" style="cursor:grab;">
+            <span class="modal-item-drag">☰</span>
+            <span>${escapeHtml(x.n)}<small>${escapeHtml(buffPresetText(x))}</small></span>
+            <button class="edit-btn" data-edit="${escapeHtml(x.id)}" aria-label="修改">✏️</button>
+            <button class="del-btn" data-del="${escapeHtml(x.id)}" aria-label="刪除" style="margin:0;">✕</button>
+        </div>
+    `).join('') || '<div style="color:#666;font-size:13px;">尚無常用 buff</div>';
+
+    let dragIdx = null;
+    el.querySelectorAll('.modal-list-item').forEach(item => {
+        item.addEventListener('dragstart', () => { dragIdx = parseInt(item.dataset.index); item.style.opacity = '0.5'; });
+        item.addEventListener('dragend',   () => { item.style.opacity = '1'; });
+        item.addEventListener('dragover',  (e) => { e.preventDefault(); item.style.background = '#333'; });
+        item.addEventListener('dragleave', () => { item.style.background = '#252525'; });
+        item.addEventListener('drop', async () => {
+            item.style.background = '#252525';
+            const dropIdx = parseInt(item.dataset.index);
+            if (dragIdx === null || dragIdx === dropIdx) return;
+            const next = [...getBuffPresets()];
+            next.splice(dropIdx, 0, next.splice(dragIdx, 1)[0]);
+            if (await saveBuffPresets(next)) showToast('✅ 排序已儲存');
+        });
+    });
+}
+
+// 清單上的說明，例如「爆擊率 +20%、最大爆傷 +30%」
+function buffPresetText(x) {
+    return [
+        ...DPM_BUFF.filter(k => x[k]).map(k => `${eqBare(DPM_F[k][0])} +${x[k]}${DPM_F[k][0].endsWith('%') ? '%' : ''}`),
+        x.l ? `持續 ${x.l} 秒` : '', x.c ? `冷卻 ${x.c} 秒` : '', x.in ? '已計入' : '',
+    ].filter(Boolean).join('、');
+}
+
+// 存到雲端，成功回傳 true；失敗就還原
+async function saveBuffPresets(next) {
+    if (!isAdmin) return false;
+    if (!buffPresetsReady) { alert('常用 buff 還沒從雲端載入成功，請重新整理頁面再試。'); return false; }
+    const old = buffPresets;
+    buffPresets = next;
+    try {
+        await buffStore.save();
+        return true;
+    } catch (e) {
+        console.error('常用 buff 儲存失敗：', e);
+        buffPresets = old;
+        alert('❌ 儲存失敗，變更未生效：' + e.message);
+        return false;
+    } finally {
+        dpmChanged();
+        renderEquip();
+        renderModalBuffList();
+    }
+}
+
+let editingBuff = null; // 正在修改的常用 buff 的 id，null = 新增
+function openBuffModal(id = null) {
+    if (!isAdmin) return;
+    editingBuff = id;
+    const x = getBuffPresets().find(p => p.id === id) || {};
+    document.getElementById('buff-title').innerText = id ? '修改常用 buff' : '新增常用 buff';
+    document.getElementById('buff-name').value = x.n || '';
+    document.getElementById('buff-in').value = x.in ? '1' : '';
+    const field = (k, name, hint = '') => `<label>${name}<input type="number" inputmode="decimal" min="0" class="cloud-input" data-buff="${k}" value="${escapeHtml(x[k] ?? '')}" placeholder="${hint}"></label>`;
+    document.getElementById('buff-fields').innerHTML = DPM_BUFF.map(k => field(k, k === 'mw' ? '楓葉祝福 %（只乘基礎屬性）' : DPM_F[k][0])).join('');
+    document.getElementById('buff-time').innerHTML = field('l', '持續幾秒', '常駐') + field('c', '冷卻幾秒');
+    document.getElementById('modal-buff').classList.add('active');
+    if (!id) document.getElementById('buff-name').focus();
+}
+function closeBuffModal() {
+    document.getElementById('modal-buff').classList.remove('active');
+    editingBuff = null;
+}
+
+async function saveBuffModal() {
+    if (!isAdmin) return;
+    const list = getBuffPresets(), name = document.getElementById('buff-name').value.trim();
+    if (!name) { alert('請輸入名稱！'); return; }
+    if (list.some(x => x.n === name && x.id !== editingBuff)) { alert(`「${name}」已存在！`); return; }
+    const x = { id: editingBuff || generateId(), n: name };
+    if (document.getElementById('buff-in').value) x.in = 1;
+    document.querySelectorAll('#modal-buff [data-buff]').forEach(el => { const v = parseFloat(el.value); if (v > 0) x[el.dataset.buff] = v; });
+    if (!DPM_BUFF.some(k => x[k])) { alert('請至少填一種能力！'); return; }
+    if (!editingBuff && list.length >= 50) { alert('常用 buff 最多 50 個！'); return; }
+    const added = !editingBuff;
+    if (!(await saveBuffPresets(added ? [...list, x] : list.map(p => (p.id === x.id ? x : p))))) return;
+    closeBuffModal();
+    showToast(added ? `✅ 已新增「${name}」` : '✅ 已儲存');
+}
+
+async function onBuffListClick(e) {
+    const { edit, del } = e.target.closest('button')?.dataset || {};
+    if (edit) { openBuffModal(edit); return; }
+    const x = del && getBuffPresets().find(p => p.id === del);
+    if (!x || !confirm(`確定要刪除「${x.n}」嗎？已經加到角色裡的不受影響。`)) return;
+    if (await saveBuffPresets(getBuffPresets().filter(p => p.id !== del))) showToast(`🗑 已刪除「${x.n}」`);
+}
+
 // ==========================================================================
 // ⚔️ 裝備計算
 // 流程：「更新角色」整組填完 → 存成角色數值（eq-W、eq-P…隱藏欄位）→ 由面板數字反推三種 % → 算能力價值、換算、裝備比較
@@ -3479,16 +3605,16 @@ const DPM_TYPES = {
     summon: ['召喚物', ['p','h'], '勾選的才會算。'],
     buff:   ['額外 buff', DPM_BUFF, '勾選的才會算。常見的可以從「＋ 常用」加，數字都能改。持續和冷卻照技能說明填秒數，會照有效的時間比例算；一直都有的留空。更新角色時就開著的 buff，角色面板選「已計入」，取消勾選就會扣掉。'],
 };
-// 常用 buff：從選單加進來，之後都可以自己改
+// 常用 buff：從選單加進來，之後都可以自己改。管理員可以在「管理員設定」修改（存全隊共用雲端），還沒改過時用這一份
 const DPM_PRESETS = [
-    { n: '楓葉祝福', mw: 15, in: 1 }, // 「更新角色」規定要開著，所以一定是已計入
-    { n: '進階祝福', A: 30 },
-    { n: '天氣', A: 30 },
-    { n: '激勵', A: 20 },
-    { n: '激勵（假）', A: 12 },
-    { n: '強化秘藥', M: 40 }, // 喝全屬性 20 的，使用者自己把 40 改成 20
-    { n: '會心之眼', cr: 20, cmax: 30 },
-    { n: '會心之眼（假）', cr: 12, cmax: 18 },
+    { id: 'maple',   n: '楓葉祝福', mw: 15, in: 1 }, // 「更新角色」規定要開著，所以一定是已計入
+    { id: 'bless',   n: '進階祝福', A: 30 },
+    { id: 'weather', n: '天氣', A: 30 },
+    { id: 'rage',    n: '激勵', A: 20 },
+    { id: 'rage2',   n: '激勵（假）', A: 12 },
+    { id: 'elixir',  n: '強化秘藥', M: 40 }, // 喝全屬性 20 的，使用者自己把 40 改成 20
+    { id: 'eyes',    n: '會心之眼', cr: 20, cmax: 30 },
+    { id: 'eyes2',   n: '會心之眼（假）', cr: 12, cmax: 18 },
 ];
 let dpm = { list: [] }; // 目前角色的技能與設定
 
@@ -3517,8 +3643,8 @@ function dpmChanged() {
     const adds = (s, i, keys, num, text) => keys.filter(k => k in s).map(k => inline(k, num)).join('')
         + `<select class="cloud-input" data-dpm="add" data-i="${i}" aria-label="${text}"><option value="">＋ ${text}</option>${keys.filter(k => !(k in s)).map(k => `<option value="${k}">${DPM_F[k][0]}</option>`).join('')}</select>`;
     // 常用 buff 選單：已經加過的不列
-    const left = DPM_PRESETS.map((x, i) => [x, i]).filter(([x]) => !bs.some(s => s.n === x.n));
-    const presets = left.length ? `<select class="cloud-input" data-preset aria-label="常用 buff"><option value="">＋ 常用</option>${left.map(([x, i]) => `<option value="${i}">${x.n}</option>`).join('')}${left.length > 1 ? '<option value="all">全部加入</option>' : ''}</select>` : '';
+    const left = getBuffPresets().filter(x => !bs.some(s => s.n === x.n));
+    const presets = left.length ? `<select class="cloud-input" data-preset aria-label="常用 buff"><option value="">＋ 常用</option>${left.map(x => `<option value="${escapeHtml(x.id)}">${escapeHtml(x.n)}</option>`).join('')}${left.length > 1 ? '<option value="all">全部加入</option>' : ''}</select>` : '';
     eqEl('dpm-list').innerHTML = Object.entries(DPM_TYPES).map(([t, [title, keys, hint]]) => {
         const rows = dpm.list.map((s, i) => [s, i]).filter(([s]) => s.t === t).map(([s, i]) => {
             const box = (k, on, text) => `<label class="dpm-chk"><input type="checkbox" data-dpm="${k}" data-i="${i}"${on ? ' checked' : ''}> ${text}</label>`;
@@ -3578,12 +3704,12 @@ function dpmReorder() {
     triggerAutoSave();
 }
 
-// 加入常用 buff：v 是第幾個，或 'all' 全部
+// 加入常用 buff：v 是清單的 id，或 'all' 全部
 function dpmAddPreset(v) {
     const has = x => dpm.list.some(s => s.t === 'buff' && s.n === x.n);
-    const list = (v === 'all' ? DPM_PRESETS : [DPM_PRESETS[v]]).filter(x => !has(x));
+    const list = getBuffPresets().filter(x => (v === 'all' || x.id === v) && !has(x));
     if (dpm.list.length + list.length > DPM_LIMIT) { alert(`最多只能有 ${DPM_LIMIT} 個技能，放不下！`); dpmChanged(); return; }
-    list.forEach(x => {
+    list.forEach(({ id, ...x }) => {
         const s = { t: 'buff', on: 1, ...x };
         if (x.mw && eqNum('X')) s.mw = eqNum('X'); // 用「更新角色」填的楓葉祝福 %
         dpm.list.push(s);
