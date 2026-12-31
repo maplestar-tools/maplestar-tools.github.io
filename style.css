@@ -275,6 +275,7 @@ h1 {
 .dpm-f label { display: block; font-size: 12px; color: #bbb; }
 .dpm-f .cloud-input { padding: 7px 8px; margin-top: 3px; font-variant-numeric: tabular-nums; }
 .dpm-f label select.cloud-input { height: 34px; }
+.dpm-f .cloud-input[data-auto]::placeholder { color: #e0e0e0; opacity: 1; } /* 自動算出來的數字，看起來和填好的一樣 */
 .dpm-f label.dpm-chk { display: flex; align-items: center; gap: 6px; padding-bottom: 9px; white-space: nowrap; }
 .dpm-r { text-align: right; font-size: 13px; color: #aaa; font-variant-numeric: tabular-nums; padding-bottom: 3px; }
 .dpm-r b { color: #fff; font-size: 16px; }
@@ -297,6 +298,7 @@ h1 {
 .dpm-buff > select.cloud-input, .dpm-more > select.cloud-input { width: auto; color: #aaa; }
 .dpm-buff label { display: flex; align-items: center; gap: 6px; font-size: 13px; white-space: nowrap; }
 .dpm-buff label .cloud-input { width: 64px; }
+.dpm-buff label select.cloud-input { width: auto; height: 28px; padding: 3px 8px; }
 /* 「每秒幾次」旁邊的測速按鈕（桌面版才有） */
 .dpm-spd { position: relative; }
 .dpm-spd button { position: absolute; top: -3px; right: 0; background: #1565c0; border: 0; border-radius: 5px; color: #fff; font: inherit; font-size: 11px; padding: 2px 6px; cursor: pointer; }
