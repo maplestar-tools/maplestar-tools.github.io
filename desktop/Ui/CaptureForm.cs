@@ -25,7 +25,7 @@ internal sealed class CaptureForm : Form
     public CaptureForm(App app, ShotKind kind, Action<byte[]> send)
     {
         _app = app; Kind = kind; _send = send;
-        Theme.Apply(this, kind switch { ShotKind.Meter => "截狩獵測量器", ShotKind.Mp => "框選 MP 數字", _ => "截遊戲畫面" }, new Size(1000, 680));
+        Theme.Apply(this, kind switch { ShotKind.Meter => "截狩獵測量器", ShotKind.Mp => "框選 MP", _ => "截遊戲畫面" }, new Size(1000, 680));
         MinimumSize = new Size(520, 360); MinimizeBox = false; ShowInTaskbar = false; StartPosition = FormStartPosition.CenterParent;
         _box = app.Config.Game.ShotBox(kind).Box is { } old && Crop.Valid(old) ? old : null;
 
@@ -160,7 +160,7 @@ internal sealed class CaptureForm : Form
     private void ShowState(string? text = null)
     {
         _ok.Enabled = !_busy && _img != null && _box != null; _again.Enabled = !_busy;
-        _msg.Text = text ?? (Kind == ShotKind.Mp ? (_box == null ? "滾輪放大畫面，再用滑鼠框住 MP 的數字，不要框到 HP 或其他會動的東西。" : "範圍正確就按「確定」（Enter）；不對的話直接重新框選。") : _box == null ? (Kind == ShotKind.Meter ? "先按測量器的「＋」展開，再用滑鼠框住整個測量器。" : "用滑鼠框住販售畫面，要包含物品名稱、銷售完畢和價格。") : "範圍正確就按「辨識」（Enter）；不對的話直接重新框選。範圍會記住，之後不會再跳出這個視窗。");
+        _msg.Text = text ?? (Kind == ShotKind.Mp ? (_box == null ? "滾輪放大畫面，再用滑鼠框住整條 MP（要包含數字），不用很準，但不要框到 HP。" : "範圍正確就按「確定」（Enter）；不對的話直接重新框選。") : _box == null ? (Kind == ShotKind.Meter ? "先按測量器的「＋」展開，再用滑鼠框住整個測量器。" : "用滑鼠框住販售畫面，要包含物品名稱、銷售完畢和價格。") : "範圍正確就按「辨識」（Enter）；不對的話直接重新框選。範圍會記住，之後不會再跳出這個視窗。");
         _view.Invalidate();
     }
 

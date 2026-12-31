@@ -75,7 +75,7 @@ try {
         Stop-Process -Id $game.Id -Force; Start-Sleep 1
     }
     # 框選視窗打得開，按鈕是「確定」
-    (Find $win "Descendants" "框選 MP 數字").GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke(); Start-Sleep 3; Shot "speed-pick"
+    (Find $win "Descendants" "框選 MP").GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke(); Start-Sleep 3; Shot "speed-pick"
     [void](Find (Find $AE::RootElement "Descendants" "確定") "Subtree" "確定")
     if ($app.HasExited) { throw "程式結束了" }
     Write-Host "技能測速：正常"

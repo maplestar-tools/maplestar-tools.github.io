@@ -52,10 +52,10 @@ internal sealed class SpeedTest(App app)
     {
         var g = app.Config.Game;
         var (box, aspect) = g.ShotBox(ShotKind.Mp);
-        if (!Crop.Valid(box)) return (null, "還沒框選 MP 數字。請先按「框選 MP 數字」。");
+        if (!Crop.Valid(box)) return (null, "還沒框選 MP。請先按「框選 MP」。");
         if (Native.FindGame(Native.ListWindows(), g) is not { } t || !Native.IsForeground(t.Handle)) return (null, "要在遊戲裡按快捷鍵才能測。");
         var c = Native.Geometry(t.Handle).Client;
-        if (!Crop.SameShape(aspect, c.W, c.H)) return (null, "遊戲視窗的比例變了，請重新框選 MP 數字。");
+        if (!Crop.SameShape(aspect, c.W, c.H)) return (null, "遊戲視窗的比例變了，請重新框選 MP。");
         var r = Crop.ToPixels(box!, c.W, c.H);
         return ((t.Handle, new Rc(c.L + r.L, c.T + r.T, c.L + r.R, c.T + r.B)), null);
     }

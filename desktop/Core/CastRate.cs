@@ -47,7 +47,7 @@ public static class CastRate
 
         var d = ev.Zip(ev.Skip(1), (a, b) => b - a).Order().ToList();
         double mid = d[d.Count / 2];
-        if (mid < gap * 2) return Fail($"技能太快，或 MP 旁邊有東西一直在動，看不清楚（每秒只看到 {fps:0} 張）。請把框縮小到只有數字，再測一次。");
+        if (mid < gap * 2) return Fail($"技能太快，或 MP 旁邊有東西一直在動，看不清楚（每秒只看到 {fps:0} 張）。請把框縮小一點，只留 MP，再測一次。");
 
         // 從前面幾次各試一遍，一次接一次往後找，留下接得最長的
         int casts = 0, hits = 0; double from = 0, to = 0;

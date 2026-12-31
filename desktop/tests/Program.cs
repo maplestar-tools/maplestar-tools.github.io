@@ -183,6 +183,12 @@ Eq("實際錄到的每秒 16 次", Close(CastRate.Analyze(realFr), 0.0625), true
 var hold = new Dictionary<int, int> { [37] = 159, [38] = 330, [90] = 126, [92] = 348, [143] = 47, [197] = 8, [253] = 59, [307] = 64, [360] = 16, [413] = 69, [467] = 60 };
 var holdR = CastRate.Analyze(Enumerable.Range(0, 500).Select(i => (i / 99.9, hold.GetValueOrDefault(i))).ToList());
 Eq("使用者錄到的按住型技能", (holdR.Error, holdR.Casts, Close(holdR, 0.5375)), (null, 8, true));
+// 框整條 MP：每次扣 MP 後，藍色邊緣再花 0.15 秒慢慢縮過去；最快的技能則是邊緣一直在動
+foreach (var (every, edge, dots) in new[] { (0.54, 0.15, 14), (0.18, 0.05, 14), (0.12, 0.12, 4) })
+{
+    var bar = Enumerable.Range(0, 400).Select(i => { double t = i / 80.0, ago = t % every; bool now = ago < 1 / 80.0; return (t, now ? 45 + i % 7 * 20 : ago < edge ? dots : 0); }).ToList();
+    Eq($"框整條 MP，{every} 秒一次", Close(CastRate.Analyze(bar), every), true);
+}
 Eq("快但是亂的不給數字", Enumerable.Range(1, 2000).Count(k => { var rr = new Random(k); return CastRate.Analyze(Enumerable.Range(0, 300).Select(i => (i / 60.0, rr.Next(4 + k % 6) == 0 ? 30 : 0)).ToList()).Error == null; }), 0);
 Eq("間隔有一點不準也可以", Close(Sim(0.6, 60, jitter: 0.06), 0.6), true);
 Eq("MP 條慢慢縮短不影響", Close(Sim(0.6, 60, slow: true), 0.6), true);
