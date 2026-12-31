@@ -102,6 +102,16 @@ try {
     if (($rates -split ',' | Select-Object -First 3 | ForEach-Object { ([double]$_).ToString("0.00") }) -join ',' -ne "1.67,5.56,8.33") { throw "測速結果沒有送到網頁" }
     if ((Js "window.__fail || ''") -notlike "*沒有變化*") { throw "測不到的原因沒有送到網頁" }
     if (!(Js "window.skillSpeed && window.skillSpeed.key")) { throw "網頁不知道測速的快捷鍵" }
+    # 測到一半再按一次要馬上停，之後還能重新測（MP 不變，不停的話要看滿 10 秒）
+    $game = Start-Process powershell -ArgumentList "-NoProfile -ExecutionPolicy Bypass -File $Out/fake-mp.ps1 0" -PassThru; Start-Sleep 5
+    [void](New-Object -ComObject WScript.Shell).AppActivate("MapleStory Test"); Start-Sleep 1
+    foreach ($n in 1, 2) {
+        [Windows.Forms.SendKeys]::SendWait("{F9}"); Start-Sleep 2
+        if (!((Texts $win) -like "*測速中*")) { throw "第 $n 次沒有開始測" }
+        [Windows.Forms.SendKeys]::SendWait("{F9}"); Start-Sleep 2
+        if (!((Texts $win) -like "*已停止*")) { throw "第 $n 次再按一次沒有停止" }
+    }
+    Write-Host "再按一次停止：正常"; Stop-Process -Id $game.Id -Force; Start-Sleep 1
     # 放一下的冷卻技能要多久
     (Find $win "Descendants" "改測「放一下的冷卻技能」要多久（試用）").GetCurrentPattern([Windows.Automation.TogglePattern]::Pattern).Toggle()
     foreach ($cast in 0.72, 0.4) {

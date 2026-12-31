@@ -15,6 +15,7 @@ internal sealed class SpeedTest(App app)
     public bool SameAsMain { get; private set; }           // 和主要技能差不多久：也可能是冷卻技能沒放出來
     public void SetMode(bool cast) { if (_running || CastMode == cast) return; CastMode = cast; Last = null; LastCast = null; Message = ""; History.Clear(); _casts.Clear(); Changed?.Invoke(); }
     private bool _running;
+    private volatile bool _stop; // 測到一半再按一次快捷鍵：停止
     public bool Running => _running;
     public string Message { get; private set; } = "";      // 還沒測到數字時要顯示的原因
     public CastRate.Result? Last { get; private set; }
@@ -26,7 +27,8 @@ internal sealed class SpeedTest(App app)
     /// <summary>在遊戲裡按快捷鍵：響一聲開始，結束時用提示音說有沒有測到</summary>
     public async Task Start()
     {
-        if (_running) return;
+        if (_running) { _stop = true; return; }
+        _stop = false;
         bool cast = CastMode; double step = 0; var check = new SpeedCheck(cast);
         _running = true; Last = null; LastCast = null; Message = cast ? "等 1 秒，放一次冷卻技能，馬上按住主要技能，聽到第二聲再放開" : "請一直按住技能，聽到第二聲再放開"; Changed?.Invoke();
         string? error; Bitmap? pic = null; CastRate.Result? r = null; List<(double T, int Changed)> frames = []; List<int> blue = [];
@@ -38,7 +40,7 @@ internal sealed class SpeedTest(App app)
             {
                 app.Voice.Say("", "beep:ding", 0);
                 if (!cast) await Task.Delay(500); // 測施放時間時，使用者一聽到聲音就會放，不能等。其他時候 等提示音響完，也讓技能先穩定下來
-                (frames, blue, pic, error) = await Task.Run(() => Watch(w.Handle, w.Area, check));
+                (frames, blue, pic, error) = await Task.Run(() => Watch(w.Handle, w.Area, check, () => _stop));
                 if (error == null)
                 {
                     error = check.Error; r = check.Rate;
@@ -80,7 +82,7 @@ internal sealed class SpeedTest(App app)
     }
 
     /// <summary>連續截那一小塊，記下每張和前一張差多少。在背景執行，不會卡住畫面</summary>
-    private static (List<(double, int)> Frames, List<int> Blue, Bitmap Picture, string? Error) Watch(IntPtr game, Rc a, SpeedCheck check)
+    private static (List<(double, int)> Frames, List<int> Blue, Bitmap Picture, string? Error) Watch(IntPtr game, Rc a, SpeedCheck check, Func<bool> stop)
     {
         var bmp = new Bitmap(a.W, a.H, PixelFormat.Format32bppRgb);
         var frames = new List<(double T, int Changed)>(); Task<bool>? look = null; double again = check.First; bool done = false; int edge = -1; var blue = new List<int>();
@@ -98,6 +100,7 @@ internal sealed class SpeedTest(App app)
                     // 每 0.5 秒算一次，連續兩次一樣就結束，不用等滿。在另一個執行緒算，才不會漏看
                     if (look is { IsCompleted: true }) { if (done = look.GetAwaiter().GetResult()) break; look = null; again += SpeedCheck.Every; }
                     if (look == null && sw.Elapsed.TotalSeconds >= again) { var copy = frames.ToList(); var width = blue.ToList(); look = Task.Run(() => check.Look(copy, width)); }
+                    if (stop()) { error = "已停止。要重新測，再按一次快捷鍵。"; break; }
                     if (!Native.IsForeground(game)) { error = "測到一半離開了遊戲，請再測一次。"; break; }
                     g.CopyFromScreen(a.L, a.T, 0, 0, bmp.Size);
                     double t = sw.Elapsed.TotalSeconds;
