@@ -3479,14 +3479,14 @@ const DPM_TYPES = {
     summon: ['召喚物', ['p','h'], '勾選的才會算。'],
     buff:   ['額外 buff', DPM_BUFF, '勾選的才會算。常見的可以從「＋ 常用」加，數字都能改。持續和冷卻照技能說明填秒數，會照有效的時間比例算；一直都有的留空。更新角色時就開著的 buff，角色面板選「已計入」，取消勾選就會扣掉。'],
 };
-// 常用 buff：從選單加進來，之後都可以自己改。off=1 全部加入時先不勾（和另一個二選一）
+// 常用 buff：從選單加進來，之後都可以自己改
 const DPM_PRESETS = [
     { n: '楓葉祝福', mw: 15, in: 1 }, // 「更新角色」規定要開著，所以一定是已計入
     { n: '進階祝福', A: 30 },
     { n: '天氣', A: 30 },
     { n: '強化秘藥', M: 40 }, // 喝全屬性 20 的，使用者自己把 40 改成 20
     { n: '會心之眼', cr: 20, cmax: 30 },
-    { n: '會心之眼（假）', cr: 12, cmax: 18, off: 1 },
+    { n: '會心之眼（假）', cr: 12, cmax: 18 },
 ];
 let dpm = { list: [] }; // 目前角色的技能與設定
 
@@ -3576,22 +3576,15 @@ function dpmReorder() {
     triggerAutoSave();
 }
 
-// 會心之眼真假只會有一個：勾了一個，另一個就取消
-function dpmOnlyOne(s) {
-    const eye = x => x.t === 'buff' && String(x.n || '').startsWith('會心之眼');
-    if (s.on && eye(s)) dpm.list.filter(x => x !== s && eye(x)).forEach(x => { delete x.on; });
-}
 // 加入常用 buff：v 是第幾個，或 'all' 全部
 function dpmAddPreset(v) {
     const has = x => dpm.list.some(s => s.t === 'buff' && s.n === x.n);
     const list = (v === 'all' ? DPM_PRESETS : [DPM_PRESETS[v]]).filter(x => !has(x));
     if (dpm.list.length + list.length > DPM_LIMIT) { alert(`最多只能有 ${DPM_LIMIT} 個技能，放不下！`); dpmChanged(); return; }
-    list.forEach(({ off, ...x }) => {
-        const s = { t: 'buff', ...x };
+    list.forEach(x => {
+        const s = { t: 'buff', on: 1, ...x };
         if (x.mw && eqNum('X')) s.mw = eqNum('X'); // 用「更新角色」填的楓葉祝福 %
-        if (v !== 'all' || !off) s.on = 1;
         dpm.list.push(s);
-        if (v !== 'all') dpmOnlyOne(s);
     });
     dpmChanged();
 }
@@ -3619,7 +3612,6 @@ function dpmInput(el) {
     else if (k === 'a') { if (el.checked) delete s.a; else s.a = 0; }
     else if (el.type === 'checkbox') { if (el.checked) s[k] = 1; else delete s[k]; }
     else if (el.value.trim()) s[k] = el.value; else delete s[k];
-    if (k === 'on' && s.t === 'buff') { dpmOnlyOne(s); dpm.list.forEach((x, i) => { if (x.t === 'buff') document.querySelector(`#eq-dpm-list [data-dpm="on"][data-i="${i}"]`).checked = !!x.on; }); }
     if (k === 'n' && s.u) document.querySelectorAll(`#eq-dpm-list [data-dpm="b"] option[value="${s.u}"]`).forEach(o => { o.textContent = s.n || '沒有名稱'; }); // buff 改名
     if (['o', 'in', 'g', 'b'].includes(k)) { dpmChanged(); document.querySelector(`#eq-dpm-list [data-dpm="${k}"][data-i="${el.dataset.i}"]`).focus(); return; } // 要填的欄位不同
     dpmStore();
