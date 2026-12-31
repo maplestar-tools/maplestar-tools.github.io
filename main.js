@@ -3931,7 +3931,7 @@ function renderDpm(boss, def, out0) {
     const buffs = dpm.list.filter(s => s.t === 'buff' && s.on), eff = withBuffs(buffs);
     const now = dpmCalc(1, eff); // DPM 只算打一隻，打很多隻看「幾隻用哪招」
 
-    if (now.total > 0 && out0.length) dpmNow = { now, buffs, out0, goal: boss ? `打王，${def > 0 ? `防禦 ${def}%` : '不計算防禦'}${def > 0 && eqNum('curse') ? `，降魔咒 ${eqNum('curse')}%` : ''}` : '打小怪' };
+    if (now.total > 0 && out0.length) dpmNow = { now, buffs, out0, gain: new Map(), goal: boss ? `打王，${def > 0 ? `防禦 ${def}%` : '不計算防禦'}${def > 0 && eqNum('curse') ? `，降魔咒 ${eqNum('curse')}%` : ''}` : '打小怪' };
 
     out('min').textContent = now.total > 0 ? dpmText(now.total * 60) : '—';
     out('sec').textContent = now.total > 0 ? `每秒 ${dpmText(now.total)}` : '';
@@ -3964,6 +3964,7 @@ function renderDpm(boss, def, out0) {
                 if (!(w > 0)) { el.innerHTML = by.x ? `「${escapeHtml(String(by.n || '堆疊技能'))}」沒勾，不會抽到` : !(last > 0) ? '先填持續幾秒' : '堆疊技能還沒填完'; return; }
             }
             const up = (s.on ? now.total / t : t / now.total) - 1;
+            if (dpmNow && s.on && Number.isFinite(up)) dpmNow.gain.set(s, up); // 存卡片用
             el.innerHTML = !DPM_BUFF.some(k => parseFloat(s[k])) ? '還沒填完' : Number.isFinite(up) && out0.length ? `${s.on ? '' : s.in ? '已扣掉，開了 ' : '沒開，開了 '}DPM <b>+${(up * 100).toFixed(1)}%</b>${w < 1 ? `<span class="tip">${(w * 100).toFixed(0)}% 的時間有效</span>` : ''}` : '';
             return;
         }
@@ -4044,7 +4045,7 @@ function cardStore() {
 
 // 用目前的結果做一張卡片
 function cardMake(name) {
-    const { now, buffs, out0, goal } = dpmNow, f = (s, k, base) => parseFloat(s[k]) || base;
+    const { now, buffs, out0, goal, gain } = dpmNow, f = (s, k, base) => parseFloat(s[k]) || base;
     const span = k => { const v = out0.map(o => o[k]), a = Math.min(...v), b = Math.max(...v); return a === b ? a : [a, b]; };
     const adds = (s, keys) => keys.filter(k => parseFloat(s[k])).map(k => `${eqBare(DPM_F[k][0])} +${parseFloat(s[k])}${DPM_F[k][0].endsWith('%') ? '%' : ''}`);
     const how = s => [
@@ -4063,7 +4064,7 @@ function cardMake(name) {
         sk: [...now.part].filter(x => x[1] > 0).sort((a, b) => b[1] - a[1]).map(([s, v]) => [s.t, String(s.n || DPM_TYPES[s.t][0]), v / now.total, how(s)]),
         bf: [...buffs, ...dpm.list.filter(s => s.t === 'buff' && s.in && !s.on)].filter(s => DPM_BUFF.some(k => parseFloat(s[k]))).map(s => {
             const w = now.up.get(s) ?? (dpmDrawer(s) ? 0 : dpmUptime(s));
-            return [String(s.n || '沒有名稱'), adds(s, DPM_BUFF).join('、') + (!s.on ? '（沒開，已扣掉）' : w < 1 ? `，${(w * 100).toFixed(0)}% 的時間` : '')];
+            return [String(s.n || '沒有名稱'), adds(s, DPM_BUFF).join('、') + (!s.on ? '（沒開，已扣掉）' : w < 1 ? `，${(w * 100).toFixed(0)}% 的時間` : ''), gain.has(s) ? Math.round(gain.get(s) * 1000) / 10 : null]; // 第三個：DPM 多幾 %，舊卡片沒有
         }),
         list: cloneData(dpm.list),
     };
@@ -4085,7 +4086,7 @@ function cardHtml(x) {
             + box('攻擊力', cardVal(s.A, '')) + box('攻擊力', cardVal(s.a, '%')) + box('總傷／BOSS 傷', `${cardVal(s.D, '%')}／${cardVal(s.BD, '%')}`)
             + box('爆擊率', cardVal(s.cr, '%')) + box('爆傷', cardVal(`${s.cmin}～${s.cmax}`, '%')) + box('無視防禦', cardVal(s.ied, '%'))}</div>
         <div class="dcard-box">${x.sk.map(([, n, v, how]) => `<div class="dcard-sk"><div><b>${escapeHtml(n)}</b><b>${(v * 100).toFixed(0)}%</b></div><i><u style="width:${v / max * 100}%"></u></i><span>${escapeHtml(how)}</span></div>`).join('')}</div>
-        ${x.bf.length ? `<div class="dcard-box dcard-bf">${x.bf.map(([n, t]) => `<div><b>${escapeHtml(n)}</b><span>${escapeHtml(t)}</span></div>`).join('')}</div>` : ''}
+        ${x.bf.length ? `<div class="dcard-box dcard-bf">${x.bf.some(b => Number.isFinite(b[2])) ? '<div class="dcard-th"><span>buff（各自單獨算，不能相加）</span><span>DPM</span></div>' : ''}${x.bf.map(([n, t, up]) => `<div><div><b>${escapeHtml(n)}</b><span>${escapeHtml(t)}</span></div>${Number.isFinite(up) ? `<em>+${up.toFixed(1)}%</em>` : ''}</div>`).join('')}</div>` : ''}
         <p>楓星工具箱　站著一直打的估算，僅供參考</p></div>`;
 }
 

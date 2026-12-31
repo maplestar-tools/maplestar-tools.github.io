@@ -367,8 +367,11 @@ h1 {
 .dcard-sk i { display: block; height: 6px; border-radius: 3px; background: #3a3a3a; margin: 5px 0 4px; }
 .dcard-sk u { display: block; height: 6px; border-radius: 3px; background: #ff9f43; }
 .dcard-sk span { color: #aaa; font-size: 12px; }
-.dcard-bf div { display: flex; flex-wrap: wrap; gap: 2px 12px; }
-.dcard-bf div + div { margin-top: 6px; }
+.dcard-bf > div { display: flex; justify-content: space-between; align-items: baseline; gap: 14px; }
+.dcard-bf > div + div { margin-top: 6px; }
+.dcard-bf > div > div { display: flex; flex-wrap: wrap; gap: 2px 12px; min-width: 0; }
+.dcard-bf em { flex: none; font-style: normal; font-weight: 700; color: #7ee787; }
+.dcard-bf .dcard-th span { color: #888; font-size: 12px; }
 .dcard-bf b { color: #fff; }
 .dcard-bf span { color: #bbb; }
 .dcard > p { margin: 12px 0 0; color: #888; font-size: 12px; }
