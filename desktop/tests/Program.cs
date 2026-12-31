@@ -179,6 +179,10 @@ double[] real = [0.050, 0.113, 0.177, 0.258, 0.306, 0.386, 0.434, 0.514, 0.562, 
 var realFr = new List<(double, int)> { (0, 0) };
 foreach (double t in real) { int gaps = (int)Math.Round((t - realFr[^1].Item1) * 45.6); double p0 = realFr[^1].Item1; for (int g = 1; g < gaps; g++) realFr.Add((p0 + (t - p0) * g / gaps, 0)); realFr.Add((t, 200)); }
 Eq("實際錄到的每秒 16 次", Close(CastRate.Analyze(realFr), 0.0625), true);
+// 使用者在遊戲裡錄到的按住型技能：約 0.54 秒扣一次 MP，有兩次只變 8、16 個點，有兩次拆成兩張畫面
+var hold = new Dictionary<int, int> { [37] = 159, [38] = 330, [90] = 126, [92] = 348, [143] = 47, [197] = 8, [253] = 59, [307] = 64, [360] = 16, [413] = 69, [467] = 60 };
+var holdR = CastRate.Analyze(Enumerable.Range(0, 500).Select(i => (i / 99.9, hold.GetValueOrDefault(i))).ToList());
+Eq("使用者錄到的按住型技能", (holdR.Error, holdR.Casts, Close(holdR, 0.5375)), (null, 8, true));
 Eq("快但是亂的不給數字", Enumerable.Range(1, 2000).Count(k => { var rr = new Random(k); return CastRate.Analyze(Enumerable.Range(0, 300).Select(i => (i / 60.0, rr.Next(4 + k % 6) == 0 ? 30 : 0)).ToList()).Error == null; }), 0);
 Eq("間隔有一點不準也可以", Close(Sim(0.6, 60, jitter: 0.06), 0.6), true);
 Eq("MP 條慢慢縮短不影響", Close(Sim(0.6, 60, slow: true), 0.6), true);

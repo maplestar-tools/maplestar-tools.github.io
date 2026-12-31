@@ -13,18 +13,32 @@ public static class CastRate
     public static Result Analyze(IReadOnlyList<(double T, int Changed)> frames)
     {
         if (frames.Count < 10) return new(0, 0, 0, [], "看到的畫面太少，請再測一次。");
-        double fps = (frames.Count - 1) / (frames[^1].T - frames[0].T), gap = 1 / fps;
+        double fps = (frames.Count - 1) / (frames[^1].T - frames[0].T);
 
-        // 和變最多的幾次比，差太多的當成雜訊（例如 MP 條慢慢縮短）
+        // 先把所有變化都算進去：每次扣的 MP 少的時候，常常只有最後一位數字變幾個點（使用者實測 8 點，同時有的變 300 多點）。
+        // 不規律時，再把差太多的當成雜訊（例如 MP 條慢慢縮短），換一次標準重算
         var top = frames.Select(f => f.Changed).OrderDescending().Take(5).ToList();
-        double min = Math.Max(3, top[top.Count / 2] * 0.25);
+        double big = top[top.Count / 2];
+        var first = Try(frames, fps, 3);
+        foreach (double part in new[] { 0.1, 0.25 })
+        {
+            if (first.Error == null || big * part <= 3) break;
+            if (Try(frames, fps, big * part) is { Error: null } r) return r;
+        }
+        return first;
+    }
+
+    /// <summary>至少要變 min 個點才算一次改變</summary>
+    private static Result Try(IReadOnlyList<(double T, int Changed)> frames, double fps, double min)
+    {
+        double gap = 1 / fps;
         var ev = new List<double>();
         double lastHit = double.NegativeInfinity;
         for (int i = 1; i < frames.Count; i++)
         {
             if (frames[i].Changed < min) continue;
-            // 連續兩張都在變，是同一次改變只畫到一半
-            if (frames[i].T - lastHit > gap * 1.5) ev.Add(frames[i].T);
+            // 連續兩張都在變，是同一次改變只畫到一半；遊戲每秒畫 60 張，所以 0.025 秒內也算同一次
+            if (frames[i].T - lastHit > Math.Max(gap * 1.5, 0.025)) ev.Add(frames[i].T);
             lastHit = frames[i].T;
         }
         Result Fail(string why) => new(0, 0, fps, ev, why);
