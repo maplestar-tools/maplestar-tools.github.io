@@ -189,7 +189,7 @@ internal sealed class MainForm : Form
     {
         var s = _app.Speed; var r = s.Last;
         if (r != null && !ReferenceEquals(r, _sentSpeed)) Post(new { type = "speed", rate = r.Rate, error = "" });
-        else if (r == null && !s.Running && s.Message != "") Post(new { type = "speed", rate = 0.0, error = s.Message });
+        else if (r == null && !s.Running && !s.CastMode && s.Message != "") Post(new { type = "speed", rate = 0.0, error = s.Message });
         _sentSpeed = r;
     }
 

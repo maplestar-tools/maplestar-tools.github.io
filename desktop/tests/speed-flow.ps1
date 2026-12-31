@@ -8,7 +8,7 @@ Add-Type -Namespace T -Name S -MemberDefinition '[DllImport("user32.dll")] publi
 
 # 假遊戲：每 every 秒扣 MP，另外每 1.7 秒自動回復一次；every = 0 時不變
 $fake = @'
-param([double]$every, [string]$log)
+param([double]$every, [string]$log, [double]$cast)
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing
 $f = New-Object Windows.Forms.Form; $f.Text = "MapleStory Test"; $f.StartPosition = "Manual"; $f.Location = "40,40"; $f.ClientSize = "800,600"; $f.BackColor = "DimGray"
 $l = New-Object Windows.Forms.Label; $l.SetBounds(100, 500, 160, 40); $l.BackColor = "Navy"; $l.ForeColor = "White"; $l.Font = New-Object Drawing.Font "Arial", 16; $f.Controls.Add($l)
@@ -18,6 +18,8 @@ $script:old = -1; $script:times = New-Object Collections.Generic.List[string]
 $t.add_Tick({
     $s = $sw.Elapsed.TotalSeconds; $mp = 30000
     if ($every -gt 0) { $mp = 30000 - 37 * [Math]::Floor($s / $every) + 25 * [Math]::Floor($s / 1.7) }
+    # 測施放時間：第 7 秒放冷卻技能，隔 cast 秒接上主要技能
+    if ($cast -gt 0) { $mp = 30000; if ($s -ge 7) { $mp -= 450 }; if ($s -ge 7 + $cast) { $mp -= 37 * (1 + [Math]::Floor(($s - 7 - $cast) / $every)) } }
     if ($mp -ne $script:old) {
         $script:old = $mp; $l.Text = "$mp"; $l.Refresh(); $script:times.Add($sw.Elapsed.TotalSeconds.ToString("0.000"))
         if ($s -gt 12 -and $log) { [IO.File]::WriteAllLines($log, $script:times); $script:log = "" } # 測完才寫，不影響速度
@@ -96,6 +98,21 @@ try {
     if (($rates -split ',' | Select-Object -First 3 | ForEach-Object { ([double]$_).ToString("0.00") }) -join ',' -ne "1.67,5.56,8.33") { throw "測速結果沒有送到網頁" }
     if ((Js "window.__fail || ''") -notlike "*沒有變化*") { throw "測不到的原因沒有送到網頁" }
     if (!(Js "window.skillSpeed && window.skillSpeed.key")) { throw "網頁不知道測速的快捷鍵" }
+    # 放一下的冷卻技能要多久
+    (Find $win "Descendants" "改測「放一下的冷卻技能」要多久（試用）").GetCurrentPattern([Windows.Automation.TogglePattern]::Pattern).Toggle()
+    foreach ($cast in 0.72, 0.4) {
+        $game = Start-Process powershell -ArgumentList "-NoProfile -ExecutionPolicy Bypass -File $Out/fake-mp.ps1 0.18 $PWD/$Out/times.txt $cast" -PassThru
+        Start-Sleep 5
+        [void](New-Object -ComObject WScript.Shell).AppActivate("MapleStory Test"); Start-Sleep 1
+        [Windows.Forms.SendKeys]::SendWait("{F9}"); Start-Sleep 11
+        $all = Texts $win; Shot "speed-cast-$cast"; Write-Host "cast=$cast 視窗內容：$($all -join ' | ')"
+        (Find $win "Descendants" "複製詳細資料").GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke(); Start-Sleep 1
+        Write-Host "詳細資料：$([Windows.Forms.Clipboard]::GetText())"
+        $r = $all | Where-Object { $_ -match '^施放 ([\d.]+) 秒$' } | Select-Object -First 1
+        if (!$r) { throw "沒有測出施放時間" }
+        if ([Math]::Abs([double]($r -replace '[^\d.]', '') - $cast) -gt 0.05) { throw "施放時間不對：$r，應該是 $cast" }
+        Stop-Process -Id $game.Id -Force; Start-Sleep 1
+    }
     # 框選視窗打得開，按鈕是「確定」
     (Find $win "Descendants" "框選 MP").GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke(); Start-Sleep 3; Shot "speed-pick"
     [void](Find (Find $AE::RootElement "Descendants" "確定") "Subtree" "確定")

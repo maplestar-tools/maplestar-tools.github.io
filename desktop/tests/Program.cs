@@ -228,6 +228,35 @@ foreach (int rare in new[] { 12, 25, 45 })
     int fake = Enumerable.Range(1, 1000).Count(k => { var rr = new Random(k); return CastRate.Analyze(Enumerable.Range(0, 500).Select(i => (i / 100.0, rr.Next(rare) != 0 ? 0 : rr.Next(3) == 0 ? 55 + rr.Next(700) : 3 + rr.Next(14))).ToList()).Error == null; });
     Console.WriteLine($"  大小不一又全亂（{rare}）：給了數字 {fake} 次"); Eq($"大小不一又全亂，1000 次最多碰巧 5 次 {rare}", fake <= 5, true); // 改之前是 5～19 次
 }
+// 施放時間：先放一次冷卻技能，再按住主要技能。noise = MP 條邊緣的小變化，regen = 自動回復的時間
+(double Seconds, double Step, string? Error) Cast(double cast, double every, double fps = 100, double at = 0.8, bool noise = false, double? regen = null, bool held = false, int seed = 1)
+{
+    var rr = new Random(seed); at += rr.NextDouble() * 0.2;
+    var hits = new List<double>(); if (!held) hits.Add(at);
+    for (double t = held ? -0.05 : at + cast; t < 8; t += every) hits.Add(t);
+    if (regen is { } g) hits.Add(g);
+    return CastRate.CastTime(Enumerable.Range(0, (int)(8 * fps)).Select(i =>
+    {
+        double t = i / fps; bool hit = hits.Any(h => h > t - 1 / fps && h <= t);
+        return (t, hit ? 150 + rr.Next(200) : noise && rr.Next(12) == 0 ? 3 + rr.Next(14) : 0);
+    }).ToList());
+}
+foreach (double every in new[] { 0.12, 0.18, 0.54 })
+    foreach (double cast in new[] { 0.3, 0.72, 1.5 })
+        foreach (double fps in new[] { 45.0, 100 })
+            foreach (bool noise in new[] { false, true })
+            {
+                var all = Enumerable.Range(1, 40).Select(k => Cast(cast, every, fps, noise: noise, seed: k)).ToList();
+                // 可以說不確定，但給了數字就要對
+                Eq($"施放 {cast} 秒，主要技能 {every}，{fps} 張{(noise ? "，有雜訊" : "")}", all.All(r => r.Error != null || Math.Abs(r.Seconds - cast) < 0.05), true);
+                foreach (var w in all.Select((r, k) => (r, k)).Where(x => x.r.Error == null && Math.Abs(x.r.Seconds - cast) >= 0.05)) Console.WriteLine($"  錯：{cast}/{every}/{fps} 第 {w.k} 組 {w.r.Seconds:0.000}（步 {w.r.Step:0.000}）");
+                int ok = all.Count(r => r.Error == null);
+                Eq($"　大多測得出來 {cast}/{every}/{fps}（{ok}/40）{string.Join("、", all.Where(x => x.Error != null).GroupBy(x => x.Error![..8]).Select(g => g.Key + g.Count()))}", ok >= (noise ? 24 : 38), true);
+            }
+Eq("後面自動回復一次不影響", Cast(0.72, 0.18, regen: 5.03) is { Error: null, Seconds: > 0.69 and < 0.75 }, true);
+Eq("中間剛好自動回復就不給數字", Cast(0.72, 0.18, regen: 1.3).Error != null, true);
+Eq("一開始就按住主要技能不給數字", Cast(0, 0.18, held: true).Error != null, true);
+Eq("都沒按不給數字", CastRate.CastTime(Enumerable.Range(0, 800).Select(i => (i / 100.0, 0)).ToList()).Error != null, true);
 Eq("快但是亂的不給數字", Enumerable.Range(1, 2000).Count(k => { var rr = new Random(k); return CastRate.Analyze(Enumerable.Range(0, 300).Select(i => (i / 60.0, rr.Next(4 + k % 6) == 0 ? 30 : 0)).ToList()).Error == null; }), 0);
 Eq("間隔有一點不準也可以", Close(Sim(0.6, 60, jitter: 0.06), 0.6), true);
 Eq("MP 條慢慢縮短不影響", Close(Sim(0.6, 60, slow: true), 0.6), true);

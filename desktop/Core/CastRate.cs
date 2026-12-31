@@ -47,6 +47,46 @@ public static class CastRate
     }
 
     /// <summary>
+    /// 放一下的技能要多久：先放一次，馬上按住主要技能。動作做完主要技能才接得上，所以兩次扣 MP 的間隔就是施放時間。
+    /// Step = 主要技能多久一次（秒）；分不清楚是哪一次時回傳原因，不猜
+    /// </summary>
+    public static (double Seconds, double Step, string? Error) CastTime(IReadOnlyList<(double T, int Changed)> frames)
+    {
+        // 最後 4.5 秒應該都是主要技能，先量它多久一次
+        var tail = frames.Count == 0 ? [] : frames.Where(f => f.T > frames[^1].T - 4.5).ToList();
+        var main = Analyze(tail);
+        if (main.Error != null) return (0, 0, "主要技能的節奏量不出來。請放完冷卻技能馬上按住主要技能，一直按到再響一聲。");
+        double step = 1 / main.PerSecond, tol = Math.Min(step * 0.3, Math.Max(0.03, 1.2 / main.Fps));
+
+        // 0.04 秒內的變化是同一次，只是分成兩張畫面
+        var ev = new List<(double T, int Size)>(); double prev = double.NegativeInfinity;
+        foreach (var (t, c) in frames.Skip(1).Where(f => f.Changed >= 3))
+        {
+            if (t - prev <= 0.04) { if (c > ev[^1].Size) ev[^1] = (t, c); } else ev.Add((t, c));
+            prev = t;
+        }
+        // 主要技能平常變幾個點；比它小很多的可能是 MP 條的邊緣在動，不是放技能
+        var usual = ev.Where(x => x.T >= tail[0].T).Select(x => x.Size).OrderDescending().Take(Math.Max(3, main.Casts)).ToList();
+        double small = usual[usual.Count / 2] * 0.2;
+        // 主要技能從哪一次開始：後面連續 6 次都照節奏，而且大多不是小變化（小變化很多時，會碰巧排得像節奏）
+        bool Starts((double T, int Size) e)
+        {
+            var next = Enumerable.Range(1, 6).Select(k => ev.Where(x => Math.Abs(x.T - e.T - k * step) <= tol).Select(x => x.Size).DefaultIfEmpty(0).Max()).ToList();
+            return next.All(x => x > 0) && next.Count(x => x >= small) >= 4;
+        }
+        int at = ev.FindIndex(Starts);
+        // 前面剛好有小雜訊落在節奏上：比後面每一次都小很多，就不是主要技能
+        while (at >= 0 && ev.Skip(at + 1).Where(x => Math.Abs((x.T - ev[at].T) / step - Math.Round((x.T - ev[at].T) / step)) * step <= tol / 2).GroupBy(x => Math.Round((x.T - ev[at].T) / step)).Select(g => g.Max(x => x.Size)).DefaultIfEmpty(0).Min() * 0.5 > ev[at].Size)
+            at = ev.FindIndex(at + 1, Starts);
+        if (at < 0) return (0, step, "找不到主要技能從哪裡開始，請再測一次。");
+        if (ev[at].Size < small) return (0, step, "看不清楚主要技能是從哪一次開始，請再測一次。");
+        var before = ev.Take(at).Where(x => x.Size >= small).ToList();
+        if (before.Count == 0) return (0, step, "沒看到冷卻技能扣 MP。請聽到聲音後，先放冷卻技能，再按住主要技能。");
+        if (before.Count > 1) return (0, step, "主要技能開始前，MP 變了不只一次（可能剛好自動回復），請再測一次。");
+        return (ev[at].T - before[0].T, step, null);
+    }
+
+    /// <summary>
     /// 找一個固定的間隔（0.1～1 秒），讓每一格都有變化，而且格子外的都是小變化。
     /// 真正的施放有時也只變幾個點，所以不能只看大小（使用者實測）。找不到就回傳 null
     /// </summary>

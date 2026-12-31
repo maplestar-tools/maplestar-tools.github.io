@@ -8,7 +8,11 @@ namespace MapleToolbox.Ui;
 /// <summary>技能測速：按快捷鍵後，連續看遊戲的 MP 數字 5 秒。只看框起來的那一小塊，畫面不存檔也不送出</summary>
 internal sealed class SpeedTest(App app)
 {
-    public const double Seconds = 5;
+    /// <summary>true = 測「放一下的技能要多久」，false = 測每秒幾次</summary>
+    public bool CastMode { get; private set; }
+    public double Seconds => CastMode ? 8 : 5;
+    public double? LastCast { get; private set; }          // 施放時間（秒）
+    public void SetMode(bool cast) { if (_running || CastMode == cast) return; CastMode = cast; Last = null; LastCast = null; Message = ""; History.Clear(); Changed?.Invoke(); }
     private bool _running;
     public bool Running => _running;
     public string Message { get; private set; } = "";      // 還沒測到數字時要顯示的原因
@@ -22,7 +26,8 @@ internal sealed class SpeedTest(App app)
     public async Task Start()
     {
         if (_running) return;
-        _running = true; Last = null; Message = "測速中…請一直按住技能"; Changed?.Invoke();
+        bool cast = CastMode; double secs = Seconds, step = 0;
+        _running = true; Last = null; LastCast = null; Message = cast ? "測速中…先放一次冷卻技能，馬上按住主要技能" : "測速中…請一直按住技能"; Changed?.Invoke();
         string? error; Bitmap? pic = null; CastRate.Result? r = null; List<(double T, int Changed)> frames = [];
         try
         {
@@ -31,20 +36,22 @@ internal sealed class SpeedTest(App app)
             if (where is { } w)
             {
                 app.Voice.Say("", "beep:ding", 0);
-                await Task.Delay(500); // 等提示音響完，也讓技能先穩定下來
-                (frames, pic, error) = await Task.Run(() => Watch(w.Handle, w.Area));
-                if (error == null) { r = CastRate.Analyze(frames); error = r.Error; }
+                if (!cast) await Task.Delay(500); // 測施放時間時，使用者一聽到聲音就會放，不能等。其他時候 等提示音響完，也讓技能先穩定下來
+                (frames, pic, error) = await Task.Run(() => Watch(w.Handle, w.Area, secs));
+                if (error == null && cast) { double sec; (sec, step, error) = CastRate.CastTime(frames); if (error == null) LastCast = sec; }
+                else if (error == null) { r = CastRate.Analyze(frames); error = r.Error; }
             }
         }
         catch (Exception ex) { error = "測速失敗：" + ex.Message; }
         _running = false;
         Last = error == null ? r : null; Message = error ?? "";
         if (Last is { } ok) { History.Insert(0, $"每秒 {ok.Rate:0.00} 次"); if (History.Count > 5) History.RemoveAt(5); }
+        if (LastCast is { } took) { History.Insert(0, $"{took:0.00} 秒"); if (History.Count > 5) History.RemoveAt(5); }
         if (pic != null) { var old = Picture; Picture = pic; Changed?.Invoke(); old?.Dispose(); } else Changed?.Invoke();
-        Details = $"結果：{(Last is { } x ? $"{x.PerSecond:0.000} 次／秒（顯示 {x.Rate:0.00}），共 {x.Casts} 次" : error)}\n範圍：{pic?.Width}×{pic?.Height}，每秒 {r?.Fps:0.0} 張，共 {frames.Count} 張\n"
+        Details = $"結果：{(LastCast is { } y ? $"施放 {y:0.000} 秒，主要技能 {step:0.000} 秒一次" : Last is { } x ? $"{x.PerSecond:0.000} 次／秒（顯示 {x.Rate:0.00}），共 {x.Casts} 次" : error)}\n範圍：{pic?.Width}×{pic?.Height}，每秒 {r?.Fps:0.0} 張，共 {frames.Count} 張\n"
             + $"改變的時間：{string.Join(" ", (r?.Events ?? []).Select(t => t.ToString("0.000")))}\n"
             + $"每張變了幾點：{string.Join(" ", frames.Where(f => f.Changed > 0).Select(f => $"{f.T:0.000}:{f.Changed}"))}";
-        app.Voice.Shot(Last != null);
+        app.Voice.Shot(Last != null || LastCast != null);
     }
 
     /// <summary>遊戲視窗和 MP 數字在螢幕上的位置；不能測時回傳原因</summary>
@@ -61,7 +68,7 @@ internal sealed class SpeedTest(App app)
     }
 
     /// <summary>連續截那一小塊，記下每張和前一張差多少。在背景執行，不會卡住畫面</summary>
-    private static (List<(double, int)> Frames, Bitmap Picture, string? Error) Watch(IntPtr game, Rc a)
+    private static (List<(double, int)> Frames, Bitmap Picture, string? Error) Watch(IntPtr game, Rc a, double seconds)
     {
         var bmp = new Bitmap(a.W, a.H, PixelFormat.Format32bppRgb);
         var frames = new List<(double, int)>();
@@ -74,7 +81,7 @@ internal sealed class SpeedTest(App app)
             var sw = Stopwatch.StartNew();
             try
             {
-                for (double next = 0; sw.Elapsed.TotalSeconds < Seconds;)
+                for (double next = 0; sw.Elapsed.TotalSeconds < seconds;)
                 {
                     if (!Native.IsForeground(game)) { error = "測到一半離開了遊戲，請再測一次。"; break; }
                     g.CopyFromScreen(a.L, a.T, 0, 0, bmp.Size);
