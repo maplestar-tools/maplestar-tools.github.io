@@ -3495,11 +3495,11 @@ function dpmChanged() {
     eqEl('dpm-list').innerHTML = Object.entries(DPM_TYPES).map(([t, [title, keys, hint]]) => {
         const rows = dpm.list.map((s, i) => [s, i]).filter(([s]) => s.t === t).map(([s, i]) => {
             const box = (k, on, text) => `<label class="dpm-chk"><input type="checkbox" data-dpm="${k}" data-i="${i}"${on ? ' checked' : ''}> ${text}</label>`;
-            const fixed = k => t === 'buff' && s.in && 'lc'.includes(k); // 已計入的 buff 當成常駐，不用填時間
-            const num = k => `<input type="number" inputmode="decimal" min="0" class="cloud-input" data-dpm="${k}" data-i="${i}" value="${fixed(k) ? '' : escapeHtml(String(s[k] ?? ''))}" placeholder="${t !== 'buff' ? DPM_F[k][1] : k === 'l' ? '常駐' : ''}"${(k === 'q' && s.k) || fixed(k) ? ' disabled' : ''}>`;
+            const num = k => `<input type="number" inputmode="decimal" min="0" class="cloud-input" data-dpm="${k}" data-i="${i}" value="${escapeHtml(String(s[k] ?? ''))}" placeholder="${t !== 'buff' ? DPM_F[k][1] : k === 'l' ? '常駐' : ''}"${k === 'q' && s.k ? ' disabled' : ''}>`;
             const name = `<input type="text" maxlength="12" class="cloud-input" data-dpm="n" data-i="${i}" value="${escapeHtml(String(s.n ?? ''))}">`;
             // 放一下的冷卻技能不用填每秒幾次，要測的是放一次幾秒
-            const show = t === 'buff' ? ['l', 'c'] : t !== 'cd' ? keys : keys.filter(k => k !== (s.o ? 'r' : '')), test = s.o ? 'd' : 'r';
+            // 已計入的 buff 當成常駐，不用填時間
+            const show = t === 'buff' ? (s.in ? [] : ['l', 'c']) : t !== 'cd' ? keys : keys.filter(k => k !== (s.o ? 'r' : '')), test = s.o ? 'd' : 'r';
             const field = k => { const label = `<label>${k === 'd' && s.o ? '施放秒數' : DPM_F[k][0]}${num(k)}</label>`; return k === test && window.skillSpeed ? `<div class="dpm-spd">${label}<button type="button" data-speed="${i}">測速</button></div>` : label; };
             return `<div class="dpm-row">${t === 'main' ? `<input type="radio" name="dpm-main" data-dpm="on" data-i="${i}"${s.on ? ' checked' : ''} aria-label="當主要技能">` : t === 'buff' ? `<input type="checkbox" data-dpm="on" data-i="${i}"${s.on ? ' checked' : ''} aria-label="使用這個 buff">` : `<input type="checkbox" data-dpm="x" data-i="${i}"${s.x ? '' : ' checked'} aria-label="使用這個技能">`}
                 <div class="dpm-f"><label>名稱${name}</label>${t === 'buff' ? `<label>角色面板<select class="cloud-input" data-dpm="in" data-i="${i}"><option value="">未計入</option><option value="1"${s.in ? ' selected' : ''}>已計入</option></select></label>` : ''}${t === 'cd' ? `<label>放法<select class="cloud-input" data-dpm="o" data-i="${i}"><option value="">按住</option><option value="1"${s.o ? ' selected' : ''}>放一下</option></select></label>` : ''}${show.map(field).join('')}`
