@@ -24,6 +24,15 @@ public static class CastRate
         }
     }
 
+    /// <summary>MP 條的藍色有幾格寬（像素是 0xRRGGBB，一列 width 個）。數字蓋在藍色上，所以一直行裡有一部分是藍的就算</summary>
+    public static int BlueWidth(int[] pixels, int width)
+    {
+        var cols = new int[width];
+        for (int i = 0; i < pixels.Length; i++) { int p = pixels[i], b = p & 255; if (b > 120 && b - (p >> 16 & 255) > 60) cols[i % width]++; }
+        int most = cols.Max();
+        return most < 3 ? 0 : cols.Count(c => c * 3 >= most);
+    }
+
     /// <summary>T = 秒，Changed = 和前一張相比，有幾個像素變了</summary>
     public static Result Analyze(IReadOnlyList<(double T, int Changed)> frames)
     {

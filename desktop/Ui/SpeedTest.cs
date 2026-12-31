@@ -29,7 +29,7 @@ internal sealed class SpeedTest(App app)
         if (_running) return;
         bool cast = CastMode; double secs = Seconds, step = 0;
         _running = true; Last = null; LastCast = null; Message = cast ? "測速中…先放一次冷卻技能，馬上按住主要技能" : "測速中…請一直按住技能"; Changed?.Invoke();
-        string? error; Bitmap? pic = null; CastRate.Result? r = null; List<(double T, int Changed)> frames = [];
+        string? error; Bitmap? pic = null; CastRate.Result? r = null; List<(double T, int Changed)> frames = []; List<int> blue = [];
         try
         {
             var (where, why) = Locate();
@@ -38,7 +38,7 @@ internal sealed class SpeedTest(App app)
             {
                 app.Voice.Say("", "beep:ding", 0);
                 if (!cast) await Task.Delay(500); // 測施放時間時，使用者一聽到聲音就會放，不能等。其他時候 等提示音響完，也讓技能先穩定下來
-                (frames, pic, error) = await Task.Run(() => Watch(w.Handle, w.Area, secs));
+                (frames, blue, pic, error) = await Task.Run(() => Watch(w.Handle, w.Area, secs));
                 if (error == null && cast) { double sec; (sec, step, error) = CastRate.CastTime(frames); if (error == null) { LastCast = sec; SameAsMain = Math.Abs(sec / step - 1) < 0.3; } }
                 else if (error == null) { r = CastRate.Analyze(frames); error = r.Error; }
             }
@@ -51,7 +51,9 @@ internal sealed class SpeedTest(App app)
         if (pic != null) { var old = Picture; Picture = pic; Changed?.Invoke(); old?.Dispose(); } else Changed?.Invoke();
         Details = $"結果：{(LastCast is { } y ? $"施放 {y:0.000} 秒，主要技能 {step:0.000} 秒一次" : Last is { } x ? $"{x.PerSecond:0.000} 次／秒（顯示 {x.Rate:0.00}），共 {x.Casts} 次" : error)}\n範圍：{pic?.Width}×{pic?.Height}，每秒 {r?.Fps:0.0} 張，共 {frames.Count} 張\n"
             + $"改變的時間：{string.Join(" ", (r?.Events ?? []).Select(t => t.ToString("0.000")))}\n"
-            + $"每張變了幾點：{string.Join(" ", frames.Where(f => f.Changed > 0).Select(f => $"{f.T:0.000}:{f.Changed}"))}";
+            + $"每張變了幾點：{string.Join(" ", frames.Where(f => f.Changed > 0).Select(f => $"{f.T:0.000}:{f.Changed}"))}\n"
+            // 藍色寬度只列有變的那幾張，看得出是一次變長還是慢慢變長
+            + $"藍色寬度：{string.Join(" ", blue.Select((w, i) => (w, i)).Where(x => x.i == 0 || x.w != blue[x.i - 1]).Select(x => $"{frames[x.i].T:0.000}:{x.w}"))}";
         app.Voice.Shot(Last != null || LastCast != null);
     }
 
@@ -69,10 +71,10 @@ internal sealed class SpeedTest(App app)
     }
 
     /// <summary>連續截那一小塊，記下每張和前一張差多少。在背景執行，不會卡住畫面</summary>
-    private static (List<(double, int)> Frames, Bitmap Picture, string? Error) Watch(IntPtr game, Rc a, double seconds)
+    private static (List<(double, int)> Frames, List<int> Blue, Bitmap Picture, string? Error) Watch(IntPtr game, Rc a, double seconds)
     {
         var bmp = new Bitmap(a.W, a.H, PixelFormat.Format32bppRgb);
-        var frames = new List<(double, int)>();
+        var frames = new List<(double, int)>(); var blue = new List<int>();
         int[] now = new int[a.W * a.H], old = new int[a.W * a.H];
         string? error = null;
         using (var g = Graphics.FromImage(bmp))
@@ -91,6 +93,7 @@ internal sealed class SpeedTest(App app)
                     Marshal.Copy(data.Scan0, now, 0, now.Length); // 每個像素 4 個位元組，列與列之間沒有空隙
                     bmp.UnlockBits(data);
                     frames.Add((t, frames.Count == 0 ? 0 : Diff(now, old)));
+                    blue.Add(CastRate.BlueWidth(now, a.W)); // MP 變多還是變少，先記下來看能不能分辨
                     (now, old) = (old, now);
                     // 最快的技能每秒 16 次，看到每秒 100 張左右就夠，不要讓遊戲變慢
                     next = Math.Max(next + 0.01, t);
@@ -99,7 +102,7 @@ internal sealed class SpeedTest(App app)
             }
             finally { Native.FineTimer(false); }
         }
-        return (frames, bmp, error);
+        return (frames, blue, bmp, error);
     }
 
     /// <summary>顏色明顯不同的像素有幾個</summary>
