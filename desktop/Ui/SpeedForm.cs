@@ -14,7 +14,7 @@ internal sealed class SpeedForm : Form
     public SpeedForm(App app)
     {
         _app = app;
-        Theme.Apply(this, "技能測速", new Size(500, 480));
+        Theme.Apply(this, "技能測速", new Size(500, 520));
         FormBorderStyle = FormBorderStyle.FixedDialog; MaximizeBox = false;
         var t = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown, WrapContents = false, AutoScroll = true, Padding = new Padding(14) };
         foreach (var l in new[] { _step, _note, _history }) { l.UseMnemonic = false; l.MaximumSize = new Size(460, 0); }
@@ -32,12 +32,12 @@ internal sealed class SpeedForm : Form
     {
         var s = _app.Speed;
         string key = _app.KeyText("speed");
-        _step.Text = "1. 按「框選 MP」，框住整條 MP（要包含數字），不用很準。框一次就會記住。\n"
+        _step.Text = "1. 按「框選 MP」，框住整條 MP，框一次就會記住。\n"
             + (key == "" ? "2. 按「設定快捷鍵」，選「技能測速」的按鍵。\n" : $"2. 快捷鍵是 {key}。\n")
-            + $"3. 在遊戲裡按住技能，再按{(key == "" ? "快捷鍵" : $" {key}")}。響一聲開始，{SpeedTest.Seconds:0} 秒後再響就好了。\n測的時候不要喝水，MP 要夠用。不扣 MP 的技能不能測。";
+            + $"3. 在遊戲裡按住技能，再按{(key == "" ? "快捷鍵" : $" {key}")}。{SpeedTest.Seconds:0} 秒後再響一次就好了。\n測的時候不要喝水。不扣 MP 的技能不能測。";
         bool framed = Crop.Valid(_app.Config.Game.ShotBox(ShotKind.Mp).Box);
-        _result.Text = s.Last is { } r ? $"每秒 {r.PerSecond:0.00} 次" : s.Running ? "測速中…" : "還沒有結果";
-        _note.Text = s.Last is { } x ? $"平均 {1 / x.PerSecond:0.000} 秒放一次，每分鐘約 {x.PerSecond * 60:0} 次。看到 {x.Casts} 次，每秒看 {x.Fps:0} 張。\n量的是扣幾次 MP。如果技能不是每次施放都扣 MP，實際會比這個快。"
+        _result.Text = s.Last is { } r ? $"每秒 {r.Rate:0.00} 次" : s.Running ? "測速中…" : "還沒有結果";
+        _note.Text = s.Last is { } x ? $"{1 / x.Rate:0.00} 秒放一次，每分鐘約 {x.Rate * 60:0} 次。\n如果技能不是每次施放都扣 MP，實際會比這個快。"
             : s.Message != "" ? s.Message : framed ? "MP 已經框好，可以到遊戲裡測。" : "還沒框選 MP。";
         _pic.Image = s.Picture; _pic.Visible = s.Picture != null;
         _history.Text = s.History.Count > 1 ? "最近幾次：" + string.Join("、", s.History) : "";

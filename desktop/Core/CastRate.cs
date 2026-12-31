@@ -7,7 +7,22 @@ namespace MapleToolbox.Core;
 public static class CastRate
 {
     /// <summary>PerSecond = 每秒幾次；Fps = 每秒看幾張；Events = MP 改變的時間（秒）；Error = 測不出來的原因，成功是 null</summary>
-    public record Result(double PerSecond, int Casts, double Fps, List<double> Events, string? Error);
+    public record Result(double PerSecond, int Casts, double Fps, List<double> Events, string? Error)
+    {
+        /// <summary>
+        /// 顯示用的每秒幾次。遊戲的動作時間以 0.03 秒為單位（實測 0.12、0.18、0.54 秒），差不到 1.5% 就對齊，讓每次測的結果一樣；
+        /// 差比較多，或 1 秒以上（相鄰兩格太近，分不出來）就照實顯示
+        /// </summary>
+        public double Rate
+        {
+            get
+            {
+                if (PerSecond <= 1) return PerSecond;
+                double step = 1 / PerSecond, near = Math.Round(step / 0.03) * 0.03;
+                return near > 0 && Math.Abs(step / near - 1) <= 0.015 ? 1 / near : PerSecond;
+            }
+        }
+    }
 
     /// <summary>T = 秒，Changed = 和前一張相比，有幾個像素變了</summary>
     public static Result Analyze(IReadOnlyList<(double T, int Changed)> frames)

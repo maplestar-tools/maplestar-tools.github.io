@@ -39,9 +39,9 @@ internal sealed class SpeedTest(App app)
         catch (Exception ex) { error = "測速失敗：" + ex.Message; }
         _running = false;
         Last = error == null ? r : null; Message = error ?? "";
-        if (Last is { } ok) { History.Insert(0, $"每秒 {ok.PerSecond:0.00} 次"); if (History.Count > 5) History.RemoveAt(5); }
+        if (Last is { } ok) { History.Insert(0, $"每秒 {ok.Rate:0.00} 次"); if (History.Count > 5) History.RemoveAt(5); }
         if (pic != null) { var old = Picture; Picture = pic; Changed?.Invoke(); old?.Dispose(); } else Changed?.Invoke();
-        Details = $"結果：{(Last is { } x ? $"{x.PerSecond:0.000} 次／秒，共 {x.Casts} 次" : error)}\n範圍：{pic?.Width}×{pic?.Height}，每秒 {r?.Fps:0.0} 張，共 {frames.Count} 張\n"
+        Details = $"結果：{(Last is { } x ? $"{x.PerSecond:0.000} 次／秒（顯示 {x.Rate:0.00}），共 {x.Casts} 次" : error)}\n範圍：{pic?.Width}×{pic?.Height}，每秒 {r?.Fps:0.0} 張，共 {frames.Count} 張\n"
             + $"改變的時間：{string.Join(" ", (r?.Events ?? []).Select(t => t.ToString("0.000")))}\n"
             + $"每張變了幾點：{string.Join(" ", frames.Where(f => f.Changed > 0).Select(f => $"{f.T:0.000}:{f.Changed}"))}";
         app.Voice.Shot(Last != null);
