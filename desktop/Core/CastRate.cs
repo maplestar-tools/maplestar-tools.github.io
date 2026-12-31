@@ -120,12 +120,20 @@ public static class CastRate
         int at = ev.FindIndex(e => e.T >= tail[0].T && e.Size >= small && Starts(e));
         if (at < 0) return (0, step, "找不到主要技能從哪裡開始，請再測一次。");
         // 從那一次開始一次一次往前接，接不到的地方就是主要技能的第一次；每次都和後一次比，前後差一點不會累積
+        int Back(int i0, int k) // 第 i0 次往前 k 步的那一次，沒有是 -1
+        {
+            int found = -1;
+            for (int i = i0 - 1; i >= 0 && ev[i0].T - ev[i].T <= step * k + tol; i--)
+                if (ev[i0].T - ev[i].T >= step * k - tol && (found < 0 || ev[i].Size > ev[found].Size)) found = i;
+            return found;
+        }
         int from = at; double least = ev[at].Size; // from = 最前面一次夠大的變化，least = 接到的裡面最小的
         while (true)
         {
-            int prev2 = -1;
-            for (int i = at - 1; i >= 0 && ev[at].T - ev[i].T <= step + tol; i--)
-                if (ev[at].T - ev[i].T >= step - tol && (prev2 < 0 || ev[i].Size > ev[prev2].Size)) prev2 = i;
+            int prev2 = Back(at, 1);
+            // 中間偶爾有一下慢了或沒看到（使用者實測慢了 0.08 秒）：再往前還有連續三下照節奏，才當成同一段。單獨一下可能是自動回復，不接
+            for (int k = 2; k <= 3 && prev2 < 0; k++)
+                if (Back(at, k) is >= 0 and var a && Back(a, 1) is >= 0 and var b && Back(b, 1) >= 0) prev2 = a;
             if (prev2 < 0) break;
             at = prev2;
             if (ev[at].Size >= small) (from, least) = (at, Math.Min(least, ev[at].Size));
