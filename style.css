@@ -290,12 +290,11 @@ h1 {
 .dpm-up em { font-style: normal; color: #7ddc8a; margin-left: 10px; }
 .dpm-up em.less { color: #ffbf69; }
 /* buff：只列出有加的能力 */
-.dpm-f.dpm-buff { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
 .dpm-more { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; }
-.dpm-more label.dpm-chk, .dpm-buff label.dpm-chk { padding: 0; }
+.dpm-f .dpm-wide { grid-column: span 2; }
+.dpm-more label.dpm-chk { padding: 0; }
 .dpm-more .cloud-input { padding: 5px 8px; font-size: 12px; }
 .dpm-buff .cloud-input { margin: 0; }
-.dpm-buff > .cloud-input { width: 150px; }
 .dpm-buff > select.cloud-input, .dpm-more > select.cloud-input { width: auto; color: #aaa; }
 .dpm-buff label { display: flex; align-items: center; gap: 6px; font-size: 13px; white-space: nowrap; }
 .dpm-buff label .cloud-input { width: 64px; }

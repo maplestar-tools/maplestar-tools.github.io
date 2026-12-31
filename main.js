@@ -3472,7 +3472,7 @@ const DPM_TYPES = {
     cd:     ['冷卻技能', ['p','h','m','r','d','c'], '「施放秒數」是從放這招到接回主要技能的時間，測的時候要用平常打的主要技能來接，兩招都要會扣 MP。勾選的才會算。'],
     proc:   ['觸發技能', ['p','h','q','c'], '例如終極攻擊，放一次技能最多觸發一次。勾選的才會算。'],
     summon: ['召喚物', ['p','h'], '勾選的才會算。'],
-    buff:   ['額外 buff', DPM_BUFF, '填面板上還沒算進去的，用「＋ 加能力」選這個 buff 加了什麼。勾選的才會算。不是一直都有的，填持續和冷卻幾秒，會照有效的時間比例算；不填就當一直都有。「面板已含」是我的角色已經算進去的，取消左邊的勾選就會扣掉。'],
+    buff:   ['額外 buff', DPM_BUFF, '勾選的才會算。持續和冷卻不填，就當一直都有。平常都開著、數字已經算進「我的角色」的，選「已經算進去了」，取消勾選就會扣掉。'],
 };
 let dpm = { list: [] }; // 目前角色的技能與設定
 
@@ -3496,16 +3496,14 @@ function dpmChanged() {
         const rows = dpm.list.map((s, i) => [s, i]).filter(([s]) => s.t === t).map(([s, i]) => {
             const box = (k, on, text) => `<label class="dpm-chk"><input type="checkbox" data-dpm="${k}" data-i="${i}"${on ? ' checked' : ''}> ${text}</label>`;
             const num = k => `<input type="number" inputmode="decimal" min="0" class="cloud-input" data-dpm="${k}" data-i="${i}" value="${escapeHtml(String(s[k] ?? ''))}" placeholder="${t === 'buff' ? '' : DPM_F[k][1]}"${k === 'q' && s.k ? ' disabled' : ''}>`;
-            const name = `<input type="text" maxlength="12" class="cloud-input" data-dpm="n" data-i="${i}" value="${escapeHtml(String(s.n ?? ''))}" placeholder="${t === 'buff' ? 'buff 名稱' : ''}" aria-label="名稱">`;
+            const name = `<input type="text" maxlength="12" class="cloud-input" data-dpm="n" data-i="${i}" value="${escapeHtml(String(s.n ?? ''))}">`;
             // 放一下的冷卻技能不用填每秒幾次，要測的是放一次幾秒
-            const show = t !== 'cd' ? keys : keys.filter(k => k !== (s.o ? 'r' : '')), test = s.o ? 'd' : 'r';
+            const show = t === 'buff' ? (s.in ? [] : ['l', 'c']) : t !== 'cd' ? keys : keys.filter(k => k !== (s.o ? 'r' : '')), test = s.o ? 'd' : 'r';
             const field = k => { const label = `<label>${k === 'd' && s.o ? '施放秒數' : DPM_F[k][0]}${num(k)}</label>`; return k === test && window.skillSpeed ? `<div class="dpm-spd">${label}<button type="button" data-speed="${i}">測速</button></div>` : label; };
             return `<div class="dpm-row">${t === 'main' ? `<input type="radio" name="dpm-main" data-dpm="on" data-i="${i}"${s.on ? ' checked' : ''} aria-label="當主要技能">` : t === 'buff' ? `<input type="checkbox" data-dpm="on" data-i="${i}"${s.on ? ' checked' : ''} aria-label="使用這個 buff">` : `<input type="checkbox" data-dpm="x" data-i="${i}"${s.x ? '' : ' checked'} aria-label="使用這個技能">`}
-                ${t === 'buff'
-                    ? `<div class="dpm-f dpm-buff">${name}${s.in ? '' : ['l', 'c'].map(k => `<label>${DPM_F[k][0]}${num(k)}</label>`).join('')}${adds(s, i, keys, num, '加能力')}${box('in', s.in, '面板已含')}`
-                    : `<div class="dpm-f"><label>名稱${name}</label>${t === 'cd' ? `<label>放法<select class="cloud-input" data-dpm="o" data-i="${i}"><option value="">按住</option><option value="1"${s.o ? ' selected' : ''}>放一下</option></select></label>` : ''}${show.map(field).join('')}`}`
+                <div class="dpm-f"><label>名稱${name}</label>${t === 'buff' ? `<label class="dpm-wide">我的角色的數字<select class="cloud-input" data-dpm="in" data-i="${i}"><option value="">還沒算這個 buff</option><option value="1"${s.in ? ' selected' : ''}>已經算進去了</option></select></label>` : ''}${t === 'cd' ? `<label>放法<select class="cloud-input" data-dpm="o" data-i="${i}"><option value="">按住</option><option value="1"${s.o ? ' selected' : ''}>放一下</option></select></label>` : ''}${show.map(field).join('')}`
                 // 第二排：打勾的選項和這一招自己多的能力
-                + (t === 'buff' ? '' : `<div class="dpm-buff dpm-more">${t === 'cd' && !s.o ? box('a', s.a !== 0, '放完才冷卻') : t === 'proc' ? box('k', s.k, '爆擊時觸發') : ''}${adds(s, i, DPM_MORE, num, '這招自己多的能力')}</div>`)
+                + `<div class="dpm-buff dpm-more">${t === 'cd' && !s.o ? box('a', s.a !== 0, '放完才冷卻') : t === 'proc' ? box('k', s.k, '爆擊時觸發') : ''}${t === 'buff' ? adds(s, i, DPM_BUFF, num, '加能力') : adds(s, i, DPM_MORE, num, '這招自己多的能力')}</div>`
                 + `</div><div class="dpm-r" data-r="${i}"></div><button class="dpm-del" data-del="${i}" aria-label="刪除技能">✕</button></div>`;
         }).join('');
         return `<div class="dpm-group"><h5>${title}</h5><button class="calc-btn btn-gray" data-add="${t}">＋ 新增</button></div>${rows && hint ? `<p class="eq-hint" style="margin-bottom:8px;">${hint}</p>` : ''}${rows}`;
@@ -3679,7 +3677,7 @@ function renderDpm(boss, def, out0) {
         if (s.t === 'buff') { // 這個 buff 讓 DPM 多多少
             const t = dpmCalc(1, withBuffs(s.on ? buffs.filter(b => b !== s) : [...buffs, s])).total, w = dpmUptime(s);
             const up = (s.on ? now.total / t : t / now.total) - 1;
-            el.innerHTML = !DPM_BUFF.some(k => parseFloat(s[k])) ? '還沒填完' : Number.isFinite(up) && out0.length ? `${s.on ? '' : s.in ? '已扣掉，開了 ' : '沒開，開了 '}DPM <b>+${(up * 100).toFixed(1)}%</b>${w < 1 ? `　有效 ${(w * 100).toFixed(0)}% 的時間` : ''}` : '';
+            el.innerHTML = !DPM_BUFF.some(k => parseFloat(s[k])) ? '還沒填完' : Number.isFinite(up) && out0.length ? `${s.on ? '' : s.in ? '已扣掉，開了 ' : '沒開，開了 '}DPM <b>+${(up * 100).toFixed(1)}%</b>${w < 1 ? `<span class="tip">${(w * 100).toFixed(0)}% 的時間有效</span>` : ''}` : '';
             return;
         }
         // 沒勾選的也算出放了會怎樣，讓使用者決定要不要勾
