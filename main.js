@@ -999,15 +999,13 @@ const buffStore = createSharedStore('team_data', {
     getLocal: () => ({ buffPresets }),
     setLocal: (d) => {
         buffPresets = Array.isArray(d.buffPresets) ? d.buffPresets.filter(x => x && x.id && x.n) : null;
-        dpmChanged(); // 更新「＋ 常用」選單
-        renderEquip();
-        renderModalBuffList();
+        dpmPresetsChanged();
     },
 });
 const getBuffPresets = () => buffPresets || DPM_PRESETS;
 
 async function loadSharedData() {
-    buffStore.load().then(() => { buffPresetsReady = true; }).catch(e => console.error('常用 buff 讀取失敗：', e));
+    buffStore.load().then(() => { buffPresetsReady = true; dpmPresetsChanged(); }).catch(e => console.error('常用 buff 讀取失敗：', e));
     try {
         await teamStore.load();
     } catch (e) {
@@ -3104,9 +3102,7 @@ async function saveBuffPresets(next) {
         alert('❌ 儲存失敗，變更未生效：' + e.message);
         return false;
     } finally {
-        dpmChanged();
-        renderEquip();
-        renderModalBuffList();
+        dpmPresetsChanged();
     }
 }
 
@@ -3591,7 +3587,8 @@ function renderEquipCompare(out, signed) {
 // ===== DPM 估算 =====
 // 技能的欄位（存檔用短名稱）：t 種類、n 名稱、p 傷害 %、h 打幾下、m 最多幾隻、r 每秒幾次、d 按幾秒、c 冷卻、a=0 開始放就倒數冷卻、
 // l 持續幾秒（buff）、o=1 放一下的冷卻技能（d = 放一次幾秒，不用 r）、q 觸發機率 %、k=1 改成爆擊時觸發、on=1 目前的主要技能（buff 是有開）、in=1 我的角色已經算進這個 buff（取消勾選時要扣掉）、x=1 沒勾選（冷卻、觸發、召喚物），不算進 DPM。
-// 堆滿時才放的觸發技能（例如審判）：g=1、z 堆滿幾張、b 會抽到哪個 buff（buff 的編號 u）、e 抽到的機率 %、w=1 抽到就留著，等 buff 結束再放。沒填的欄位不存；buff 和單一技能加的能力，代號和 EQ_CMP 相同
+// 堆滿時才放的觸發技能（例如審判）：g=1、z 堆滿幾張、b 會抽到哪個 buff（buff 的編號 u）、e 抽到的機率 %、w=1 抽到就留著，等 buff 結束再放。
+// 從常用清單加的 buff：pid 清單的 id、pv 當時清單的名稱和數字（現在的數字和 pv 一樣 = 使用者沒改過，管理員改清單時跟著更新）。沒填的欄位不存；buff 和單一技能加的能力，代號和 EQ_CMP 相同
 const DPM_LIMIT = 20;
 const DPM_SUMMON_SEC = 3; // 召喚物固定 3 秒打一次（2026-12 用影片量過兩種，都是 3 秒）
 const DPM_F = { p: ['傷害 %', ''], h: ['打幾下', '1'], m: ['最多幾隻', '1'], r: ['每秒幾次', ''], d: ['按幾秒', ''], c: ['冷卻幾秒', '0'], q: ['觸發機率 %', '100'], l: ['持續幾秒', ''], z: ['堆滿幾張', ''], e: ['機率 %', ''] };
@@ -3625,6 +3622,7 @@ function dpmLoad() {
     try { o = JSON.parse(eqEl('dpm').value || '{}'); } catch (e) { console.error('DPM 技能還原失敗', e); }
     dpm = { ...(o && typeof o === 'object' ? o : {}) };
     dpm.list = (Array.isArray(dpm.list) ? dpm.list : []).filter(s => s && Object.hasOwn(DPM_TYPES, s.t));
+    dpmSyncPresets();
     dpmChanged();
 }
 
@@ -3644,7 +3642,7 @@ function dpmChanged() {
     const adds = (s, i, keys, num, text) => keys.filter(k => k in s).map(k => inline(k, num)).join('')
         + `<select class="cloud-input" data-dpm="add" data-i="${i}" aria-label="${text}"><option value="">＋ ${text}</option>${keys.filter(k => !(k in s)).map(k => `<option value="${k}">${DPM_F[k][0]}</option>`).join('')}</select>`;
     // 常用 buff 選單：已經加過的不列
-    const left = getBuffPresets().filter(x => !bs.some(s => s.n === x.n));
+    const left = getBuffPresets().filter(x => !bs.some(s => s.pid === x.id || s.n === x.n));
     const presets = left.length ? `<select class="cloud-input" data-preset aria-label="常用 buff"><option value="">＋ 常用</option>${left.map(x => `<option value="${escapeHtml(x.id)}">${escapeHtml(x.n)}</option>`).join('')}${left.length > 1 ? '<option value="all">全部加入</option>' : ''}</select>` : '';
     eqEl('dpm-list').innerHTML = Object.entries(DPM_TYPES).map(([t, [title, keys, hint]]) => {
         const rows = dpm.list.map((s, i) => [s, i]).filter(([s]) => s.t === t).map(([s, i]) => {
@@ -3705,13 +3703,45 @@ function dpmReorder() {
     triggerAutoSave();
 }
 
+// 管理員改了常用清單：使用者沒改過數字的跟著更新，改過的不動。有沒有勾和「角色面板」是個人的，不比也不改
+const dpmPresetVals = x => Object.fromEntries(['n', ...DPM_BUFF, 'l', 'c'].filter(k => String(x[k] ?? '') !== '').map(k => [k, x[k]]));
+const dpmSameVals = (a, b) => [...DPM_BUFF, 'l', 'c'].every(k => (parseFloat(a[k]) || 0) === (parseFloat(b[k]) || 0));
+function dpmSyncPresets() {
+    if (!buffPresetsReady) return; // 雲端還沒讀到，不能拿預設清單來比
+    const done = [];
+    dpm.list.filter(s => s.t === 'buff').forEach(s => {
+        const x = s.pid ? getBuffPresets().find(p => p.id === s.pid) : getBuffPresets().find(p => p.n === s.n);
+        if (!x) return; // 自己加的，或管理員已經刪掉的
+        // 以前加的沒有記錄：和程式裡的預設一樣，也當成沒改過
+        const was = s.pv || DPM_PRESETS.find(p => p.id === x.id && dpmSameVals(s, p));
+        if (!dpmSameVals(s, x)) {
+            if (!was || !dpmSameVals(s, was)) return; // 使用者改過
+            [...DPM_BUFF, 'l', 'c'].forEach(k => { if (x[k]) s[k] = x[k]; else delete s[k]; });
+            done.push(`${x.n}（${buffPresetText({ ...x, in: 0 })}）`);
+        }
+        if (was && s.n === was.n) s.n = x.n; // 管理員改名
+        s.pid = x.id;
+        s.pv = dpmPresetVals(x);
+    });
+    if (!done.length) return;
+    showToast(`常用 buff 已更新：${done.join('、')}`);
+    setTimeout(triggerAutoSave, 0);
+}
+// 雲端的清單有變時，更新目前的角色和選單（其他角色在切換過去時更新）
+function dpmPresetsChanged() {
+    dpmSyncPresets();
+    dpmChanged();
+    renderEquip();
+    renderModalBuffList();
+}
+
 // 加入常用 buff：v 是清單的 id，或 'all' 全部
 function dpmAddPreset(v) {
-    const has = x => dpm.list.some(s => s.t === 'buff' && s.n === x.n);
+    const has = x => dpm.list.some(s => s.t === 'buff' && (s.pid === x.id || s.n === x.n));
     const list = getBuffPresets().filter(x => (v === 'all' || x.id === v) && !has(x));
     if (dpm.list.length + list.length > DPM_LIMIT) { alert(`最多只能有 ${DPM_LIMIT} 個技能，放不下！`); dpmChanged(); return; }
     list.forEach(({ id, ...x }) => {
-        const s = { t: 'buff', on: 1, ...x };
+        const s = { t: 'buff', on: 1, ...x, pid: id, pv: dpmPresetVals(x) };
         if (x.mw && eqNum('X')) s.mw = eqNum('X'); // 用「更新角色」填的楓葉祝福 %
         dpm.list.push(s);
     });
@@ -4063,7 +4093,8 @@ function renderCards() {
     const cur = cards[cardOpen], other = cards[cardCmp];
     eqEl('card-save').textContent = cardRename ? '確定改名' : '＋ 存下現在的設定';
     eqEl('card-cancel').style.display = cardRename ? '' : 'none';
-    eqEl('card-list').innerHTML = cards.map((x, i) => {
+    // 照每分鐘傷害由高到低排，只影響顯示，存的順序不變
+    eqEl('card-list').innerHTML = cards.map((x, i) => [x, i]).sort((a, b) => b[0].v - a[0].v).map(([x, i]) => {
         const pct = cur ? (x.v / cur.v - 1) * 100 : 0;
         const diff = !cur || x === cur ? '' : x.g !== cur.g ? '<span>目標不同</span>' : Math.abs(pct) < 0.05 ? '<span>一樣</span>' : `<em class="${pct > 0 ? 'up' : 'down'}">${pct > 0 ? '+' : ''}${pct.toFixed(1)}%</em>`;
         return `<div class="card-item${x === cur ? ' on' : x === other ? ' cmp' : ''}"><button data-card="${i}" aria-pressed="${x === cur}"><span>${escapeHtml(x.n)}</span><b>${dpmText(x.v * 60)}</b>${diff || `<span>${escapeHtml(x.d)}</span>`}</button>${cur && x !== cur ? `<button class="card-vs" data-vs="${i}">${x === other ? '取消比較' : '比較'}</button>` : ''}</div>`;
@@ -4075,9 +4106,10 @@ function renderCards() {
 function cardMerge(saved, current) {
     const list = cloneData(saved), rest = [...list], extra = [], to = new Map(); // to：現在的 buff 編號 → 套用後的 buff
     // 種類和名稱相同就是同一個；沒取名字的要內容全部相同
-    const key = s => (s.n ? `${s.t}:${s.n}` : `${s.t}|${JSON.stringify(Object.entries(s).filter(([k]) => !['on', 'x', 'u', 'b'].includes(k)).sort())}`);
+    const key = s => (s.n ? `${s.t}:${s.n}` : `${s.t}|${JSON.stringify(Object.entries(s).filter(([k]) => !['on', 'x', 'u', 'b', 'pid', 'pv'].includes(k)).sort())}`);
     cloneData(current).forEach(s => {
-        const i = rest.findIndex(y => key(y) === key(s)), same = i >= 0 ? rest.splice(i, 1)[0] : null;
+        const i = rest.findIndex(y => (s.pid && y.pid === s.pid) || key(y) === key(s)), // 常用 buff 改過名也算同一個
+             same = i >= 0 ? rest.splice(i, 1)[0] : null;
         if (s.u) to.set(s.u, same || s);
         if (!same) extra.push(s);
     });
