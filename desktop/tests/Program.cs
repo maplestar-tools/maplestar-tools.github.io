@@ -189,6 +189,42 @@ foreach (var (every, edge, dots) in new[] { (0.54, 0.15, 14), (0.18, 0.05, 14), 
     var bar = Enumerable.Range(0, 400).Select(i => { double t = i / 80.0, ago = t % every; bool now = ago < 1 / 80.0; return (t, now ? 45 + i % 7 * 20 : ago < edge ? dots : 0); }).ToList();
     Eq($"框整條 MP，{every} 秒一次", Close(CastRate.Analyze(bar), every), true);
 }
+// 使用者錄到的光箭：前面 1 秒多了一串小變化（可能是藍色邊緣在縮短），影片數出來是每秒 1.85 次
+CastRate.Result Dots(string s)
+{
+    var m = s.Split(' ').Select(x => x.Split(':')).Select(x => (T: double.Parse(x[0]), N: int.Parse(x[1]))).ToList();
+    return CastRate.Analyze(Enumerable.Range(0, 500).Select(i => i / 100.0).Where(t => m.All(x => Math.Abs(x.T - t) > 0.004)).Select(t => (t, 0)).Concat(m).OrderBy(x => x.Item1).ToList());
+}
+var fx = Dots("0.186:8 0.736:61 0.766:14 0.816:3 0.906:3 0.956:15 1.006:5 1.106:7 1.156:16 1.206:4 1.256:67 1.386:7 1.566:14 1.736:3 1.816:15 2.366:65 2.706:2 2.886:65 3.435:35 3.987:581 4.005:768 4.505:501 4.525:785");
+Console.WriteLine($"  有雜訊的光箭：{fx.PerSecond:0.000} {fx.Error}");
+Eq("有雜訊的光箭", Close(fx, 0.5405), true);
+var clean = Dots("0.105:596 0.125:811 0.655:554 0.674:818 1.174:79 1.724:8 2.274:59 2.804:64 3.344:16 3.874:69 4.404:60 4.974:34");
+Eq("沒有雜訊的光箭", Close(clean, 0.5405), true);
+// 使用者錄到的快技能：從頭到尾都有小變化，但每 0.18 秒的位置都有一次
+var quick = Dots("0.113:612 0.124:885 0.198:4 0.298:16 0.363:4 0.413:14 0.474:58 0.493:5 0.598:2 0.669:16 0.676:111 0.743:5 0.824:13 0.893:3 1.013:18 1.024:11 1.163:5 1.198:24 1.373:88 1.443:3 1.568:84 1.728:616 1.743:839 1.924:621 1.943:880 2.113:15 2.124:5 2.193:1 2.239:12 2.278:58 2.314:5 2.408:1 2.458:117 2.493:12 2.573:5 2.623:13 2.723:1 2.809:18 2.862:12 2.997:24 3.024:5 3.159:97 3.325:1 3.343:85 3.542:608 3.562:837 3.642:12 3.723:93 3.773:5 3.843:1 3.873:17 3.908:10 3.962:5 4.073:3 4.092:53 4.162:16 4.223:5 4.258:632 4.273:853 4.397:4 4.423:13 4.538:16 4.617:17 4.688:5 4.808:23 4.962:119");
+Console.WriteLine($"  有雜訊的快技能：{quick.PerSecond:0.000} {quick.Error}");
+Eq("有雜訊的快技能", Close(quick, 0.18), true);
+// 雜訊在不同時間出現、技能快慢不同：可以說不能確定，但不能給錯
+foreach (double every in new[] { 0.12, 0.18, 0.3, 0.42, 0.54, 0.75 })
+{
+    int right = 0, wrong = 0;
+    for (int k = 0; k < 200; k++)
+    {
+        var rr = new Random(k); var m = new Dictionary<int, int>(); double st = rr.NextDouble() * (3.5 - 1), at = rr.NextDouble() * every;
+        for (int i = (int)(st * 100); i < st * 100 + 100; i++) if (rr.Next(6) == 0) m[i] = 3 + rr.Next(14);
+        for (; at < 5; at += every) m[(int)((at + rr.NextDouble() * 0.02) * 100)] = rr.Next(4) == 0 ? 8 + rr.Next(9) : 55 + rr.Next(30);
+        var x = CastRate.Analyze(Enumerable.Range(0, 500).Select(i => (i / 100.0, m.GetValueOrDefault(i))).ToList());
+        if (x.Error == null) { if (Close(x, every)) right++; else wrong++; }
+    }
+    Console.WriteLine($"  有雜訊，{every} 秒一次：對 {right}、錯 {wrong}、不能確定 {200 - right - wrong}");
+    Eq($"有雜訊，{every} 秒一次，不能給錯", wrong, 0);
+}
+// 大小不一、時間全亂的變化
+foreach (int rare in new[] { 12, 25, 45 })
+{
+    int fake = Enumerable.Range(1, 1000).Count(k => { var rr = new Random(k); return CastRate.Analyze(Enumerable.Range(0, 500).Select(i => (i / 100.0, rr.Next(rare) != 0 ? 0 : rr.Next(3) == 0 ? 55 + rr.Next(700) : 3 + rr.Next(14))).ToList()).Error == null; });
+    Console.WriteLine($"  大小不一又全亂（{rare}）：給了數字 {fake} 次"); Eq($"大小不一又全亂，1000 次最多碰巧 5 次 {rare}", fake <= 5, true); // 改之前是 5～19 次
+}
 Eq("快但是亂的不給數字", Enumerable.Range(1, 2000).Count(k => { var rr = new Random(k); return CastRate.Analyze(Enumerable.Range(0, 300).Select(i => (i / 60.0, rr.Next(4 + k % 6) == 0 ? 30 : 0)).ToList()).Error == null; }), 0);
 Eq("間隔有一點不準也可以", Close(Sim(0.6, 60, jitter: 0.06), 0.6), true);
 Eq("MP 條慢慢縮短不影響", Close(Sim(0.6, 60, slow: true), 0.6), true);

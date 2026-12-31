@@ -15,6 +15,9 @@ public static class CastRate
         if (frames.Count < 10) return new(0, 0, 0, [], "看到的畫面太少，請再測一次。");
         double fps = (frames.Count - 1) / (frames[^1].T - frames[0].T);
 
+        // 先從節奏找：MP 條的藍色邊緣慢慢縮短時會多出很多小變化，逐次算間隔會算錯
+        if (Beat(frames, fps) is { } b) return new(1 / b.Step, b.Slots - 1, fps, b.Hits, null);
+
         // 先把所有變化都算進去：每次扣的 MP 少的時候，常常只有最後一位數字變幾個點（使用者實測 8 點，同時有的變 300 多點）。
         // 不規律時，再把差太多的當成雜訊（例如 MP 條慢慢縮短），換一次標準重算
         var top = frames.Select(f => f.Changed).OrderDescending().Take(5).ToList();
@@ -26,6 +29,61 @@ public static class CastRate
             if (Try(frames, fps, big * part) is { Error: null } r) return r;
         }
         return first;
+    }
+
+    /// <summary>
+    /// 找一個固定的間隔（0.1～1 秒），讓每一格都有變化，而且格子外的都是小變化。
+    /// 真正的施放有時也只變幾個點，所以不能只看大小（使用者實測）。找不到就回傳 null
+    /// </summary>
+    private static (double Step, int Slots, List<double> Hits)? Beat(IReadOnlyList<(double T, int Changed)> frames, double fps)
+    {
+        double gap = 1 / fps;
+        var pts = frames.Skip(1).Where(f => f.Changed >= 3).ToList();
+        if (pts.Count < 7) return null;
+        double first = pts[0].T, last = pts[^1].T, span = last - first;
+        // 每 1 毫秒離最近的變化多遠，先算好，下面試各種間隔時才快
+        double start = first - 0.05; int size = (int)((span + 0.1) * 1000) + 2, p = 0;
+        var far = new double[size];
+        for (int i = 0; i < size; i++)
+        {
+            double t = start + i / 1000.0;
+            while (p + 1 < pts.Count && Math.Abs(pts[p + 1].T - t) <= Math.Abs(pts[p].T - t)) p++;
+            far[i] = Math.Abs(pts[p].T - t);
+        }
+
+        var sorted = far.Order().ToArray();
+
+        (double Step, int Slots, List<double> Hits)? best = null; double bestErr = 0;
+        for (double step = Math.Min(1, span / 6); step >= 0.1; step -= step * 0.0015)
+        {
+            // 間隔的一半、三分之一也常常說得通，所以從長的開始找，找到後只在附近挑最準的
+            if (best is { } found && step < found.Step * 0.95) break;
+            double tol = Math.Min(step * 0.16, Math.Max(0.03, gap * 1.2));
+            int c0 = Array.BinarySearch(sorted, tol); double cover = Math.Max(1, c0 < 0 ? ~c0 : c0) / (double)size;   // 隨便一個時間剛好碰到變化的機會
+            for (double phase = first - tol; phase < first - tol + step; phase += tol / 4)
+            {
+                double err = 0; int n = 0; bool ok = true;
+                for (double t = phase; t <= last + tol && ok; t += step, n++)
+                {
+                    double x = far[Math.Clamp((int)Math.Round((t - start) * 1000), 0, size - 1)];
+                    ok = x <= tol; err += x;
+                }
+                // 變化越多，越容易碰巧對上，所以需要更多格
+                if (!ok || n < 7 || n * -Math.Log(cover) < 8) continue;
+                err /= n;
+                if (best != null && err >= bestErr) continue;
+                // 格子外的變化都要比格子上的小很多，不然就是真的放了，只是節奏不對。同一次改變可能分成兩張畫面，多留 0.025 秒
+                var sizes = new int[n]; int outside = 0;
+                foreach (var (t, c) in pts)
+                {
+                    int k = Math.Clamp((int)Math.Round((t - phase) / step), 0, n - 1);
+                    if (Math.Abs(t - phase - k * step) <= tol + 0.025) sizes[k] = Math.Max(sizes[k], c); else outside = Math.Max(outside, c);
+                }
+                if (outside > sizes.Order().ElementAt(n / 2) * 0.5) continue;
+                (best, bestErr) = ((step, n, Enumerable.Range(0, n).Select(k => phase + k * step).ToList()), err);
+            }
+        }
+        return best;
     }
 
     /// <summary>至少要變 min 個點才算一次改變</summary>
@@ -50,10 +108,10 @@ public static class CastRate
         if (mid < gap * 2) return Fail($"技能太快，或 MP 旁邊有東西一直在動，看不清楚（每秒只看到 {fps:0} 張）。請把框縮小一點，只留 MP，再測一次。");
 
         // 從前面幾次各試一遍，一次接一次往後找，留下接得最長的
-        int casts = 0, hits = 0; double from = 0, to = 0;
+        int casts = 0, hits = 0; double from = 0, to = 0, worst = 0;
         for (int s = 0; s < Math.Min(5, ev.Count); s++)
         {
-            double last = ev[s], step = mid; int c = 0, h = 0;
+            double last = ev[s], step = mid; int c = 0, h = 0; var line = new List<(int K, double T)> { (0, last) };
             while (true)
             {
                 double tol = Math.Min(step * 0.45, Math.Max(step * 0.25, gap * 1.2)), next = -1; int k = 1;
@@ -65,13 +123,14 @@ public static class CastRate
                     next = near.MinBy(t => Math.Abs(t - want)); break;
                 }
                 if (next < 0) break;
-                last = next; c += k; h++;
+                last = next; c += k; h++; line.Add((c, last));
                 if (c >= 4) step = (last - ev[s]) / c;
             }
-            if (c > casts) (casts, hits, from, to) = (c, h, ev[s], last);
+            if (c > casts) (casts, hits, from, to, worst) = (c, h, ev[s], last, line.Select(x => Math.Abs(x.T - ev[s] - (last - ev[s]) * x.K / c)).OrderDescending().ElementAt(line.Count / 8)); // 接到一兩次自動回復沒關係
         }
         // 對得上的太少，或漏看太多，就不採用
-        bool bad = casts < 4 || hits < (ev.Count - 1) * 0.7 || casts - hits > casts * 0.2;
+        bool bad = casts < 4 || hits < (ev.Count - 1) * 0.7 || casts - hits > casts * 0.2
+            || worst > Math.Max(0.05, gap * 3); // 一次接一次時每次都可以差一點，亂變的也可能接得起來，所以再看整段是不是等距
         // 很快的技能（例如每秒 16 次）每次只隔三四張畫面，一次一次接容易接錯，改看整段時間的節奏
         if (mid < 0.2 && Rhythm(ev, mid) is { } f) return new(f, (int)Math.Round(f * (ev[^1] - ev[0])), fps, ev, null);
         if (bad) return Fail("間隔忽長忽短，不能確定。請站著不動、一直按住技能，也不要喝水，再測一次。");
