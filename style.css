@@ -266,7 +266,17 @@ h1 {
 .dpm-top { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 24px; margin: 12px 0 6px; }
 .dpm-sum { flex: 1 1 260px; background: #262626; border-radius: 10px; padding: 12px 18px; color: #bbb; font-size: 14px; display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; }
 .dpm-sum b { font-size: 26px; color: #ff9f43; font-variant-numeric: tabular-nums; }
-.dpm-nomin { margin: 6px 0 0; padding: 8px 12px; border: 1px solid #ffbf69; border-radius: 8px; color: #ffbf69; font-size: 14px; }
+.dpm-nomin { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin: 6px 0 0; padding: 8px 12px; border: 1px solid #ffbf69; border-radius: 8px; color: #ffbf69; font-size: 14px; }
+.dpm-nomin .cloud-input { width: 110px; padding: 6px 9px; }
+.dpm-nomin .calc-btn { width: auto; margin: 0; padding: 6px 14px; font-size: 13px; }
+.dpm-diff { display: flex; align-items: center; gap: 10px; margin: 10px 0 4px; padding: 8px 14px; border: 1px solid #4caf50; border-radius: 8px; font-size: 15px; color: #ddd; }
+.dpm-diff b { color: #fff; }
+.dpm-diff em { font-style: normal; font-weight: 700; color: #7ee787; }
+.dpm-diff em.less { color: #ff7b72; }
+.dpm-diff button { margin-left: auto; border: 0; background: none; color: #aaa; font-size: 15px; cursor: pointer; padding: 4px 6px; }
+.dpm-goal { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin: 8px 0; }
+.dpm-goal .eq-seg { margin: 0; }
+.dpm-goal > .cloud-input { width: auto; flex: 0 1 240px; min-width: 0; padding: 8px 10px; }
 .dpm-group { display: flex; align-items: center; gap: 12px; margin: 18px 0 8px; }
 .dpm-group h5 { margin: 0; }
 .dpm-group .calc-btn { width: auto; margin: 0; padding: 6px 12px; font-size: 13px; font-weight: 400; }

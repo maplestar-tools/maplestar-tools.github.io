@@ -3296,6 +3296,7 @@ function eqShowChar(i) {
     eqEditing = false;
     eqNaming = '';
     eqCalAuto = true;
+    dpmDiff = dpmWas = null; // 換了角色，不能再和上一個比
     dpmLoad();
     cardLoad();
     renderEquip();
@@ -3404,8 +3405,11 @@ function eqCommitForm() {
     ['cals', ...EQ_CAL].forEach(k => { eqEl(k).value = ''; }); // 舊的校正數字對應舊面板，不能沿用
     eqEditing = false;
     eqCalAuto = true;
+    dpmDiff = dpmWas; // 和按「更新角色」之前比
     renderEquip();
     triggerAutoSave();
+    const diff = dpmDiffNow();
+    if (diff) showToast(`每分鐘傷害 ${dpmText(diff.a)} → ${dpmText(diff.b)}（${diff.t}）`);
 }
 
 // ===== 畫面 =====
@@ -3500,10 +3504,15 @@ function renderEquip() {
 
     // 打王／打小怪、防禦
     const boss = eqEl('mode').value === 'boss', def = eqNum('def');
-    document.querySelectorAll('#eq-seg button').forEach(b => b.setAttribute('aria-pressed', (b.dataset.v === 'boss') === boss));
+    document.querySelectorAll('#eq-seg button, #eq-dpm-goal button').forEach(b => b.setAttribute('aria-pressed', (b.dataset.v === 'boss') === boss));
     eqEl('boss-wrap').style.display = boss ? '' : 'none';
     const defText = eqEl('def').value;
     eqEl('boss').value = [...eqEl('boss').options].some(o => o.value === defText) ? defText : '';
+    document.querySelectorAll('[data-goal]').forEach(el => { // DPM 估算裡的那一份
+        const v = eqEl(el.dataset.goal).value;
+        if (el.value !== v) el.value = v;
+        (el.closest('label') || el).style.display = boss ? '' : 'none';
+    });
     const hit = eqIedRange().map(v => [v, 100 - def * eqIedLeft(v)]), ok = hit.filter(x => x[1] > 0);
     const blocked = boss && def > 0 && !ok.length;
     eqEl('mult').textContent = !(def > 0) ? '沒填防禦，不計算無視防禦的影響。'
@@ -3512,6 +3521,7 @@ function renderEquip() {
     if (boss && def > 0 && !blocked) out = out.flatMap(o => ok.map(x => ({ ...o, ied: x[0] }))); // 無視的誤差一起算進範圍
 
     renderDpm(boss, boss ? def : 0, out);
+    renderDpmDiff();
 
     // 這個模式用得到的能力
     const shown = EQ_ROWS.filter(([k]) => (boss ? k !== 'ied' || def > 0 : k !== 'bd' && k !== 'ied'));
@@ -3892,7 +3902,8 @@ function dpmBuffs(list, up = new Map(), full) {
 function renderDpm(boss, def, out0) {
     const P = eqNum('P');
     dpmNow = null;
-    eqEl('dpm-nomin').style.display = eqHasChar() && !eqNum('Pmin') ? '' : 'none';
+    eqEl('dpm-nomin').style.display = eqHasChar() && !eqNum('Pmin') && !eqEditing ? '' : 'none';
+    eqEl('dpm-max').textContent = P;
     renderDpmGot();
     const out = id => eqEl('dpm-' + id), clear = () => { out('up').innerHTML = ''; out('min').textContent = '—'; out('sec').textContent = ''; out('best').innerHTML = ''; document.querySelectorAll('#eq-dpm-list [data-r]').forEach(el => { el.innerHTML = ''; }); };
     if (!eqHasChar()) { clear(); out('note').textContent = '先填好「我的角色」，這裡就會顯示結果。'; return; }
@@ -3925,7 +3936,7 @@ function renderDpm(boss, def, out0) {
     out('min').textContent = now.total > 0 ? dpmText(now.total * 60) : '—';
     out('sec').textContent = now.total > 0 ? `每秒 ${dpmText(now.total)}` : '';
     out('note').textContent = [
-        `${boss ? `打王${def > 0 ? `，防禦 ${def}%` : '，不計算防禦'}` : '打小怪'}（在「能力價值」切換）。`,
+        boss && !(def > 0) ? '沒填防禦，不計算無視防禦的影響。' : '',
         !out0.length && (dpm.list.some(s => s.t === 'buff' && !s.on !== !s.in) || dpm.list.some(s => s.t !== 'buff' && DPM_MORE.some(k => parseFloat(s[k])))) ? '角色數值對不上，buff 和單一技能的加成沒有算進去，請按「更新角色」重抄一次。' : '',
         now.over ? '冷卻技能太多，一直放也放不完，主要技能沒有時間放。' : '',
     ].join('');
@@ -3988,6 +3999,20 @@ function renderDpm(boss, def, out0) {
 // 存下當時的角色能力、技能和結果，之後換裝備或改技能都不會變。存在每個角色的 cards（JSON）：
 // n 名稱、d 日期、g 打什麼、v 每秒傷害、st 能力（單一數字，或反推的 [最小, 最大]）、sk 技能 [種類, 名稱, 佔多少, 打法]、bf buff [名稱, 內容]、list 技能清單（套用時用）
 const CARD_LIMIT = 10;
+// 更新角色前後的差別：先記下當時的傷害和條件，目標或技能不一樣時不能比，就不顯示
+let dpmWas = null, dpmDiff = null;
+const dpmSnap = () => dpmNow && { v: dpmNow.now.total * 60, key: JSON.stringify([dpmNow.goal, eqEl('dpm').value, eqNum('Pmin') > 0]) };
+function dpmDiffNow() {
+    const now = dpmSnap();
+    if (!dpmDiff || !now || now.key !== dpmDiff.key) return null;
+    const p = (now.v / dpmDiff.v - 1) * 100;
+    return { a: dpmDiff.v, b: now.v, p, t: Math.abs(p) < 0.05 ? '不變' : `${p > 0 ? '+' : ''}${p.toFixed(1)}%` };
+}
+function renderDpmDiff() {
+    const d = dpmDiffNow(), el = eqEl('dpm-diff');
+    el.style.display = d ? '' : 'none';
+    if (d) el.innerHTML = `<span>這次更新角色：${dpmText(d.a)} → <b>${dpmText(d.b)}</b></span><em${d.p <= -0.05 ? ' class="less"' : ''}>${d.t}</em><button type="button" data-diff aria-label="關閉">✕</button>`;
+}
 let dpmNow = null;    // 目前 DPM 的結果，存卡片用；算不出來就是 null
 let cards = [];       // 目前角色的卡片
 let cardOpen = -1;    // 點開的卡片
@@ -4199,7 +4224,11 @@ function initEquip() {
             if (eqCanLeave()) eqShowChar(Number(e.target.value)); else e.target.value = eqCur;
             return;
         }
-        if (e.target.id === 'eq-boss') eqEl('def').value = e.target.value;
+        if (e.target.dataset.pmin !== undefined) { eqEl('dpm-nomin-msg').textContent = ''; return; } // 按「填上」才採用
+        const goal = e.target.dataset.goal;
+        if (goal) eqEl(goal).value = e.target.value; // DPM 估算的目標和「能力價值」是同一個設定
+        if (e.target.id === 'eq-boss' || goal === 'boss') eqEl('def').value = e.target.value;
+        if (goal) { renderEquip(); triggerAutoSave(); return; }
         if (e.target.dataset.preset !== undefined) { if (e.target.value) { dpmAddPreset(e.target.value); renderEquip(); triggerAutoSave(); } return; }
         if (e.target.dataset.dpm) { dpmInput(e.target); renderEquip(); triggerAutoSave(); return; }
         if (e.target.id.startsWith('eq-n-')) { eqEl('form-msg').textContent = ''; eqUpdateSteps(); return; } // 還沒完成，不影響結果
@@ -4252,13 +4281,27 @@ function initEquip() {
         renderEquip();
         triggerAutoSave();
     });
-    eqEl('seg').addEventListener('click', e => {
+    ['boss', 'curse'].forEach(k => { document.querySelector(`[data-goal="${k}"]`).innerHTML = eqEl(k).innerHTML; });
+    ['seg', 'dpm-goal'].forEach(id => eqEl(id).addEventListener('click', e => {
         if (!e.target.dataset.v) return;
         eqEl('mode').value = e.target.dataset.v;
         renderEquip();
         triggerAutoSave();
-    });
-    eqEl('btn-edit').addEventListener('click', () => { eqOpenForm(); renderEquip(); eqEl('n-B').focus(); });
+    }));
+    // 只補最小表攻，不用整組重抄
+    const setPmin = () => {
+        const box = document.querySelector('[data-pmin]'), v = parseFloat(box.value) || 0;
+        if (!(v > 0) || v > eqNum('P')) { eqEl('dpm-nomin-msg').textContent = v > 0 ? '比最大表攻還大，請檢查。' : '請填數字。'; return; }
+        eqEl('Pmin').value = v;
+        box.value = '';
+        renderEquip();
+        triggerAutoSave();
+        showToast('已填上最小表攻');
+    };
+    document.querySelector('[data-pmin-ok]').addEventListener('click', setPmin);
+    document.querySelector('[data-pmin]').addEventListener('keydown', e => { if (e.key === 'Enter') setPmin(); });
+    eqEl('dpm-diff').addEventListener('click', e => { if (e.target.dataset.diff !== undefined) { dpmDiff = null; renderDpmDiff(); } });
+    eqEl('btn-edit').addEventListener('click', () => { dpmWas = dpmSnap(); eqOpenForm(); renderEquip(); eqEl('n-B').focus(); });
     eqEl('btn-cancel').addEventListener('click', () => { eqEditing = false; renderEquip(); });
     eqEl('btn-done').addEventListener('click', eqCommitForm);
     eqEl('char-add').addEventListener('click', () => eqOpenNaming('add'));
