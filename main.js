@@ -3397,7 +3397,7 @@ function eqCommitForm() {
     if (!out.length) {
         msg.textContent = !mains.length ? '主屬性對不上，請檢查基礎主屬性（升級配點後要改）、楓葉祝福 %，以及開關楓葉祝福的主屬性。'
             : !subs.length ? '副屬性對不上，請檢查基礎副屬性、楓葉祝福 %，以及開關楓葉祝福的副屬性。'
-            : '表攻對不上，請檢查武器種類、技能加多少攻擊，以及兩次的表攻。';
+            : '表攻對不上，請檢查武器種類、技能加多少攻擊，以及兩次的最大表攻。';
         return;
     }
     EQ_CHAR.forEach(k => { eqEl(k).value = k === 'Pmin' && !c[k] ? '' : c[k]; }); // 最小表攻只有 DPM 估算會用，可以不填
@@ -3892,6 +3892,7 @@ function dpmBuffs(list, up = new Map(), full) {
 function renderDpm(boss, def, out0) {
     const P = eqNum('P');
     dpmNow = null;
+    eqEl('dpm-nomin').style.display = eqHasChar() && !eqNum('Pmin') ? '' : 'none';
     renderDpmGot();
     const out = id => eqEl('dpm-' + id), clear = () => { out('up').innerHTML = ''; out('min').textContent = '—'; out('sec').textContent = ''; out('best').innerHTML = ''; document.querySelectorAll('#eq-dpm-list [data-r]').forEach(el => { el.innerHTML = ''; }); };
     if (!eqHasChar()) { clear(); out('note').textContent = '先填好「我的角色」，這裡就會顯示結果。'; return; }
@@ -3925,7 +3926,6 @@ function renderDpm(boss, def, out0) {
     out('sec').textContent = now.total > 0 ? `每秒 ${dpmText(now.total)}` : '';
     out('note').textContent = [
         `${boss ? `打王${def > 0 ? `，防禦 ${def}%` : '，不計算防禦'}` : '打小怪'}（在「能力價值」切換）。`,
-        eqNum('Pmin') ? '' : '還沒填最小表攻（在「更新角色」），先用最大表攻算，會偏高。',
         !out0.length && (dpm.list.some(s => s.t === 'buff' && !s.on !== !s.in) || dpm.list.some(s => s.t !== 'buff' && DPM_MORE.some(k => parseFloat(s[k])))) ? '角色數值對不上，buff 和單一技能的加成沒有算進去，請按「更新角色」重抄一次。' : '',
         now.over ? '冷卻技能太多，一直放也放不完，主要技能沒有時間放。' : '',
     ].join('');
@@ -4040,11 +4040,14 @@ function cardMake(name) {
 const CARD_ST = [['P','最大表攻',''],['lo','最小表攻',''],['M','主屬性',''],['p','主屬性 %','%'],['A','攻擊力',''],['a','攻擊力 %','%'],['D','總傷害','%'],['BD','BOSS 傷害','%'],['cr','爆擊率','%'],['cmin','最小爆傷','%'],['cmax','最大爆傷','%'],['ied','無視防禦','%']];
 const cardVal = (v, unit) => escapeHtml(Array.isArray(v) ? v.join('～') + unit : v + unit);
 
+// 能不能直接比傷害：目標要一樣，而且最小表攻都有填或都沒填
+const cardWhyNot = (a, b) => (a.g !== b.g ? '目標不同' : !a.st.lo !== !b.st.lo ? '最小表攻沒填' : '');
+
 // 一張卡片的內容，畫面和複製的圖片共用
 function cardHtml(x) {
     const s = x.st, box = (n, v) => `<div>${n}<b>${v}</b></div>`, max = Math.max(...x.sk.map(k => k[2]), 1e-9);
     return `<div class="dcard"><div class="dcard-head"><strong>${escapeHtml(x.n)}</strong><span>${escapeHtml(x.d)}</span></div>
-        <div class="dcard-box dcard-dpm"><span>每分鐘傷害（${escapeHtml(x.g)}）</span><div><b>${dpmText(x.v * 60)}</b><span>每秒 ${dpmText(x.v)}</span></div></div>
+        <div class="dcard-box dcard-dpm"><span>每分鐘傷害（${escapeHtml(x.g)}）</span><div><b>${dpmText(x.v * 60)}</b><span>每秒 ${dpmText(x.v)}</span></div>${s.lo ? '' : '<em>沒填最小表攻，會偏高</em>'}</div>
         <div class="dcard-box dcard-st">${box('表攻', cardVal(s.lo ? `${s.lo}～${s.P}` : s.P, '')) + box('主屬性', cardVal(s.M, '')) + box('主屬性', cardVal(s.p, '%'))
             + box('攻擊力', cardVal(s.A, '')) + box('攻擊力', cardVal(s.a, '%')) + box('總傷／BOSS 傷', `${cardVal(s.D, '%')}／${cardVal(s.BD, '%')}`)
             + box('爆擊率', cardVal(s.cr, '%')) + box('爆傷', cardVal(`${s.cmin}～${s.cmax}`, '%')) + box('無視防禦', cardVal(s.ied, '%'))}</div>
@@ -4055,11 +4058,11 @@ function cardHtml(x) {
 
 // 兩張卡片只列不一樣的地方
 function cardCompareHtml(a, b) {
-    const same = a.g === b.g, rows = [], vague = [];
+    const why = cardWhyNot(a, b), rows = [], vague = [];
     const pct = (b.v / a.v - 1) * 100, tag = (v, t) => (v ? `<em class="${v > 0 ? 'up' : 'down'}">${v > 0 ? '+' : ''}${t}</em>` : '');
     const row = (n, x, y, t = '') => rows.push(`<tr><td>${n}</td><td>${x}</td><td>${y}${t}</td></tr>`);
-    row('每分鐘傷害', `<b>${dpmText(a.v * 60)}</b>`, `<b>${dpmText(b.v * 60)}</b>`, same && Math.abs(pct) >= 0.05 ? tag(pct, pct.toFixed(1) + '%') : '');
-    if (!same) row('目標', escapeHtml(a.g), escapeHtml(b.g));
+    row('每分鐘傷害', `<b>${dpmText(a.v * 60)}</b>`, `<b>${dpmText(b.v * 60)}</b>`, !why && Math.abs(pct) >= 0.05 ? tag(pct, pct.toFixed(1) + '%') : '');
+    if (a.g !== b.g) row('目標', escapeHtml(a.g), escapeHtml(b.g));
     CARD_ST.forEach(([k, name, unit]) => {
         const x = [a.st[k]].flat(), y = [b.st[k]].flat();
         if (x[0] === y[0] && x.at(-1) === y.at(-1)) return;
@@ -4082,7 +4085,7 @@ function cardCompareHtml(a, b) {
         if (p?.[1] !== q?.[1]) row(escapeHtml((p || q)[0]), escapeHtml(p?.[1] ?? '沒有'), escapeHtml(q?.[1] ?? '沒有'));
     });
     const notes = [
-        same ? '' : '<p class="eq-hint eq-warn">目標不同，不能直接比高低，所以不顯示 %。</p>',
+        !why ? '' : `<p class="eq-hint eq-warn">${a.g !== b.g ? '目標不同' : '其中一張沒填最小表攻'}，不能直接比高低，所以不顯示 %。</p>`,
         vague.length ? `<p class="eq-hint">${vague.join('、')}還有多種可能，看不出有沒有變，沒有列出來。</p>` : '',
         rows.length === 1 && !vague.length ? '<p class="eq-hint">兩張的能力和技能都一樣。</p>' : '',
     ].join('');
@@ -4096,7 +4099,7 @@ function renderCards() {
     // 照每分鐘傷害由高到低排，只影響顯示，存的順序不變
     eqEl('card-list').innerHTML = cards.map((x, i) => [x, i]).sort((a, b) => b[0].v - a[0].v).map(([x, i]) => {
         const pct = cur ? (x.v / cur.v - 1) * 100 : 0;
-        const diff = !cur || x === cur ? '' : x.g !== cur.g ? '<span>目標不同</span>' : Math.abs(pct) < 0.05 ? '<span>一樣</span>' : `<em class="${pct > 0 ? 'up' : 'down'}">${pct > 0 ? '+' : ''}${pct.toFixed(1)}%</em>`;
+        const diff = !cur || x === cur ? '' : cardWhyNot(cur, x) ? `<span>${cardWhyNot(cur, x)}</span>` : Math.abs(pct) < 0.05 ? '<span>一樣</span>' : `<em class="${pct > 0 ? 'up' : 'down'}">${pct > 0 ? '+' : ''}${pct.toFixed(1)}%</em>`;
         return `<div class="card-item${x === cur ? ' on' : x === other ? ' cmp' : ''}"><button data-card="${i}" aria-pressed="${x === cur}"><span>${escapeHtml(x.n)}</span><b>${dpmText(x.v * 60)}</b>${diff || `<span>${escapeHtml(x.d)}</span>`}</button>${cur && x !== cur ? `<button class="card-vs" data-vs="${i}">${x === other ? '取消比較' : '比較'}</button>` : ''}</div>`;
     }).join('') || '<p class="eq-hint">還沒有卡片。</p>';
     eqEl('card-view').innerHTML = !cur ? '' : `<div class="card-open"><div>${cardHtml(cur)}<div class="card-btns"><button class="calc-btn btn-blue" data-do="copy">複製圖片</button><button class="calc-btn btn-gray" data-do="apply">套用技能</button><button class="calc-btn btn-gray" data-do="rename">改名</button><button class="calc-btn btn-gray" data-do="del">刪除</button></div></div>${other ? `<div class="card-side">${cardCompareHtml(cur, other)}</div>` : ''}</div>`;

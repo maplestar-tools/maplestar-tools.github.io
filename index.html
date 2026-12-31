@@ -6,7 +6,7 @@
     <title>楓星工具箱</title>
     <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🍁</text></svg>">
     <!-- ?v= 是版本號碼：改了 style.css 或 main.js 就要換，否則重新整理後可能還是舊的（瀏覽器會暫存 10 分鐘） -->
-    <link rel="stylesheet" href="style.css?v=20261231-6">
+    <link rel="stylesheet" href="style.css?v=20261231-7">
 </head>
 <body>
 
@@ -419,7 +419,7 @@
                     <div class="eq-step" data-step="2"><b>2</b><div>
                         <p>平常狀態（開著楓葉祝福）的面板總計。</p>
                         <div class="eq-row eq-row-2">
-                            <div><label for="eq-n-Pmin">最小表攻（可不填）</label><input type="number" inputmode="numeric" id="eq-n-Pmin" class="cloud-input"></div>
+                            <div><label for="eq-n-Pmin">最小表攻（DPM 用）</label><input type="number" inputmode="numeric" id="eq-n-Pmin" class="cloud-input"></div>
                             <div><label for="eq-n-P">最大表攻</label><input type="number" inputmode="numeric" id="eq-n-P" class="cloud-input"></div>
                             <div><label for="eq-n-M">主屬性</label><input type="number" inputmode="numeric" id="eq-n-M" class="cloud-input"></div>
                             <div><label for="eq-n-S">副屬性</label><input type="number" inputmode="numeric" id="eq-n-S" class="cloud-input"></div>
@@ -434,8 +434,8 @@
                         </div>
                     </div></div>
                     <div class="eq-step" data-step="4"><b>4</b><div>
-                        <p>重開楓葉祝福，再關掉一個只加攻擊力的技能，抄下變低後的表攻。沒有這種技能，就改喝攻擊藥水。</p>
-                        <div class="eq-row"><div><label for="eq-n-P1">變化後表攻</label><input type="number" inputmode="numeric" id="eq-n-P1" class="cloud-input"></div></div>
+                        <p>重開楓葉祝福，再關掉一個只加攻擊力的技能，抄下變低後的<b>最大表攻</b>（面板兩個數字中，比較大的那個）。沒有這種技能，就改喝攻擊藥水，抄變高後的最大表攻。</p>
+                        <div class="eq-row"><div><label for="eq-n-P1">變化後最大表攻</label><input type="number" inputmode="numeric" id="eq-n-P1" class="cloud-input"></div></div>
                     </div></div>
                     </div>
                     <h5>很少變的設定（會記住上次填的）</h5>
@@ -504,7 +504,7 @@
                         <div class="eq-row">
                             <div><label for="eq-cm">脫掉後主屬性</label><input type="number" id="eq-cm" class="cloud-input"></div>
                             <div><label for="eq-cS">脫掉後副屬性</label><input type="number" id="eq-cS" class="cloud-input"></div>
-                            <div><label for="eq-cP">脫掉後表攻</label><input type="number" id="eq-cP" class="cloud-input"></div>
+                            <div><label for="eq-cP">脫掉後最大表攻</label><input type="number" id="eq-cP" class="cloud-input"></div>
                         </div>
                         <p class="eq-hint eq-warn" id="eq-cal-msg"></p>
                         <div class="eq-btns">
@@ -576,6 +576,8 @@
                     <div class="dpm-sum"><span>每分鐘</span><b id="eq-dpm-min">—</b><span id="eq-dpm-sec"></span></div>
                 </div>
                 <p class="eq-hint eq-warn" id="eq-dpm-note"></p>
+                <!-- 沒填最小表攻時才顯示 -->
+                <p class="dpm-nomin" id="eq-dpm-nomin" style="display:none;">⚠️ 還沒填最小表攻，傷害會偏高。請按「更新角色」填上。</p>
                 <!-- 桌面版技能測速的結果，選要填到哪個技能 -->
                 <div class="dpm-got" id="eq-dpm-got" style="display:none;"></div>
                 <div id="eq-dpm-list"></div>
@@ -1133,6 +1135,6 @@
 </div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
-<script type="module" src="main.js?v=20261231-6"></script>
+<script type="module" src="main.js?v=20261231-7"></script>
 </body>
 </html>
