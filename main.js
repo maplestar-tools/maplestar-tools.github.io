@@ -3497,7 +3497,7 @@ function dpmChanged() {
                 ${t === 'buff'
                     // buff 只列出有加的能力，其他的從選單加
                     ? `<div class="dpm-f dpm-buff">${name}${keys.filter(k => k in s).map(k => `<label>${DPM_F[k][0]}${num(k)}</label>`).join('')}<select class="cloud-input" data-dpm="add" data-i="${i}" aria-label="加能力"><option value="">＋ 加能力</option>${keys.filter(k => !(k in s)).map(k => `<option value="${k}">${DPM_F[k][0]}</option>`).join('')}</select>`
-                    : `<div class="dpm-f"><label>名稱${name}</label>${keys.map(k => `<label>${DPM_F[k][0]}${num(k)}</label>`).join('')}`}`
+                    : `<div class="dpm-f"><label>名稱${name}</label>${keys.map(k => (k === 'r' && window.skillSpeed ? `<div class="dpm-spd"><label>${DPM_F[k][0]}${num(k)}</label><button type="button" data-speed="${i}">測速</button></div>` : `<label>${DPM_F[k][0]}${num(k)}</label>`)).join('')}`}`
                 + (t === 'cd' ? box('a', s.a !== 0, '放完才冷卻') : t === 'proc' ? box('k', s.k, '爆擊時觸發') : '')
                 + `</div><div class="dpm-r" data-r="${i}"></div><button class="dpm-del" data-del="${i}" aria-label="刪除技能">✕</button></div>`;
         }).join('');
@@ -3559,12 +3559,31 @@ function dpmCalc(mobs, unit, crit) {
     return { full, part, main, over, total: [...part.values()].reduce((a, b) => a + b, 0) };
 }
 
-// 桌面版的技能測速測到數字時（site.js 送來），問要填到哪個技能
-let dpmGot = null;
-window.addEventListener('skill-speed', e => { const v = Number(e.detail); if (v > 0) { dpmGot = v.toFixed(2); renderDpmGot(); } });
+// 桌面版的技能測速（site.js 送來）：按了某個技能的「測速」就直接填進去；沒按就測的，問要填到哪個技能
+let dpmGot = null, dpmWait = null, dpmFail = ''; // 測到的數字、正在等測速的技能、測不到的原因
+window.addEventListener('skill-speed', e => {
+    const v = Number(e.detail?.rate);
+    dpmFail = v > 0 ? '' : String(e.detail?.error || '');
+    if (!(v > 0)) { renderDpmGot(); return; }
+    if (!dpmWait) { dpmGot = v.toFixed(2); renderDpmGot(); return; }
+    dpmWait.r = v.toFixed(2);
+    showToast(`⏱ 已填入${dpmWait.n || '技能'}：每秒 ${dpmWait.r} 次`);
+    dpmWait = null;
+    dpmChanged();
+    renderEquip();
+    triggerAutoSave();
+});
+window.addEventListener('skill-speed-key', () => renderDpmGot());
 function renderDpmGot() {
     const box = eqEl('dpm-got');
-    box.style.display = dpmGot ? '' : 'none';
+    if (!dpm.list.includes(dpmWait)) dpmWait = null; // 換角色或刪掉了
+    box.style.display = dpmGot || dpmWait ? '' : 'none';
+    if (dpmWait) {
+        const key = window.skillSpeed?.key;
+        box.innerHTML = `<span>⏱ 要測<b>${escapeHtml(String(dpmWait.n || '這個技能'))}</b>：${key ? `回遊戲按住技能，再按 <b>${escapeHtml(key)}</b>，5 秒後會自動填好。` : '先在跳出的視窗框選 MP、設定快捷鍵。'}</span>`
+            + (dpmFail ? `<span class="dpm-fail">剛才沒測到：${escapeHtml(dpmFail)}</span>` : '') + '<button class="calc-btn btn-gray" data-got="no">取消</button>';
+        return;
+    }
     if (!dpmGot) return;
     const btn = (to, text) => `<button class="calc-btn btn-gray" data-got="${to}">${text}</button>`;
     box.innerHTML = `<span>剛測到每秒 <b>${dpmGot}</b> 次，填到：</span>`
@@ -3643,6 +3662,7 @@ function renderDpm(boss, def, out0) {
 
 // 建立表格並綁定事件（要在還原個人設定之前執行，欄位才存在）
 function initEquip() {
+    if (window.skillSpeed) eqEl('dpm-how').textContent = '每秒幾次按旁邊的「測速」'; // 桌面版
     eqEl('tb').innerHTML = EQ_ROWS.map(([k, n, , q]) => `<tr id="eq-r-${k}"><td>${n}</td><td><input id="eq-amt-${k}" type="number" inputmode="decimal" class="cloud-input" value="${q}" aria-label="${n} 數量"></td><td></td><td class="eq-bar"></td></tr>`).join('');
     eqEl('cmp').innerHTML = EQ_CMP.map(([k, n]) => `<tr><td>${n}</td>${Object.entries(EQ_COLS).map(([c, label]) => `<td><input id="eq-${c}-${k}" type="number" inputmode="decimal" class="cloud-input" aria-label="${label} ${n}"></td>`).join('')}</tr>`).join('');
 
@@ -3659,7 +3679,16 @@ function initEquip() {
     });
     // DPM 估算：新增、刪除技能
     eqEl('dpm-list').addEventListener('click', e => {
-        const { add, del } = e.target.dataset;
+        const { add, del, speed } = e.target.dataset;
+        if (speed !== undefined) { // 等桌面版測這個技能，測到直接填
+            dpmWait = dpm.list[speed];
+            dpmGot = null;
+            dpmFail = '';
+            renderDpmGot();
+            eqEl('dpm-got').scrollIntoView({ block: 'nearest' });
+            window.skillSpeed.open();
+            return;
+        }
         if (add) { if (dpm.list.length >= DPM_LIMIT) { alert(`最多只能有 ${DPM_LIMIT} 個技能！`); return; } dpm.list.push(add === 'buff' ? { t: add, on: 1 } : { t: add }); }
         else if (del !== undefined) dpm.list.splice(Number(del), 1);
         else return;
@@ -3675,8 +3704,9 @@ function initEquip() {
         const add = Object.hasOwn(DPM_TYPES, to);
         if (add && dpm.list.length >= DPM_LIMIT) { alert(`最多只能有 ${DPM_LIMIT} 個技能！`); return; }
         if (add) dpm.list.push({ t: to, r: dpmGot });
-        else if (dpm.list[to]) dpm.list[to].r = dpmGot;
-        dpmGot = null;
+        else if (to !== 'no' && dpm.list[to]) dpm.list[to].r = dpmGot;
+        dpmGot = dpmWait = null;
+        dpmFail = '';
         dpmChanged();
         renderEquip();
         triggerAutoSave();

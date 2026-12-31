@@ -286,9 +286,13 @@ h1 {
 .dpm-buff > select.cloud-input { width: auto; color: #aaa; }
 .dpm-buff label { display: flex; align-items: center; gap: 6px; font-size: 13px; white-space: nowrap; }
 .dpm-buff label .cloud-input { width: 64px; }
+/* 「每秒幾次」旁邊的測速按鈕（桌面版才有） */
+.dpm-spd { position: relative; }
+.dpm-spd button { position: absolute; top: -3px; right: 0; background: #1565c0; border: 0; border-radius: 5px; color: #fff; font: inherit; font-size: 11px; padding: 2px 6px; cursor: pointer; }
 /* 技能測速的結果 */
 .dpm-got { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; border: 1px solid #ff9f43; border-radius: 8px; padding: 10px 14px; margin-top: 10px; font-size: 14px; color: #e0e0e0; }
-.dpm-got b { color: #ff9f43; }
+.dpm-got b { color: #ff9f43; margin: 0 3px; }
+.dpm-got .dpm-fail { flex-basis: 100%; order: 1; font-size: 13px; color: #ffbf69; }
 .dpm-got .calc-btn { width: auto; margin: 0; padding: 6px 12px; font-size: 13px; font-weight: 400; }
 .dpm-del { background: none; border: 1px solid #555; border-radius: 6px; color: #ccc; font: inherit; font-size: 13px; width: 34px; height: 34px; padding: 0; cursor: pointer; }
 .dpm-best { margin-top: 16px; }

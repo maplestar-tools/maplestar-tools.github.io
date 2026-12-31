@@ -54,7 +54,7 @@ internal sealed class MainForm : Form
             b.Text = _app.WithKey(text, id);
             _tip.SetToolTip(b, _app.KeyText(id) == "" ? "可以到「設定」→「其他快捷鍵」選按鍵，在遊戲裡直接用" : id == "window" ? "在遊戲裡按快捷鍵會套用上次的設定" + (_app.KeyText("restore") is { Length: > 0 } r ? $"，按 {r} 還原" : "") : "在遊戲裡按快捷鍵也能開關");
         }
-        Post(new { type = "keys", meter = _app.KeyText("meter"), sale = _app.KeyText("sale") });
+        Post(new { type = "keys", meter = _app.KeyText("meter"), sale = _app.KeyText("sale"), speed = _app.KeyText("speed") });
     }
 
     /// <summary>依更新進度換提示列的文字和按鈕</summary>
@@ -117,6 +117,7 @@ internal sealed class MainForm : Form
                 if (!IsSite(a.Source)) return;
                 string msg; try { msg = a.TryGetWebMessageAsString(); } catch (ArgumentException) { return; }
                 if (msg is "capture-sale" or "capture-sale-pick" or "capture-meter" or "capture-meter-pick") BeginInvoke(() => _ = CaptureGame(msg.StartsWith("capture-meter"), msg.EndsWith("-pick"))); // 等網頁的事件處理完再開視窗
+                if (msg == "speed-open") BeginInvoke(OpenSpeed);
                 if (msg is "meter-ok" or "meter-fail" or "sale-ok" or "sale-fail") ShotDone(msg.StartsWith("meter"), msg.EndsWith("-ok"));
             };
             _ready = true;
@@ -186,9 +187,16 @@ internal sealed class MainForm : Form
     /// <summary>技能測速有新結果時送到網頁，在裝備計算的 DPM 估算選要填到哪個技能</summary>
     private void SendSpeed()
     {
-        var r = _app.Speed.Last;
-        if (r != null && !ReferenceEquals(r, _sentSpeed)) Post(new { type = "speed", rate = r.Rate });
+        var s = _app.Speed; var r = s.Last;
+        if (r != null && !ReferenceEquals(r, _sentSpeed)) Post(new { type = "speed", rate = r.Rate, error = "" });
+        else if (r == null && !s.Running && s.Message != "") Post(new { type = "speed", rate = 0.0, error = s.Message });
         _sentSpeed = r;
+    }
+
+    /// <summary>網頁按了「測速」：還沒框選 MP 或沒設快捷鍵時才打開視窗，都設好了就直接回遊戲測</summary>
+    private void OpenSpeed()
+    {
+        if (!IsDisposed && (!Crop.Valid(_app.Config.Game.ShotBox(ShotKind.Mp).Box) || _app.KeyText("speed") == "")) _app.ShowSpeed();
     }
     private CastRate.Result? _sentSpeed; // 同一次結果只送一次
 

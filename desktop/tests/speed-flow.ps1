@@ -61,7 +61,7 @@ try {
     for ($i = 0; $i -lt 25 -and !$page; $i++) { Start-Sleep 1; try { $page = (Invoke-RestMethod http://127.0.0.1:9222/json) | Where-Object { $_.type -eq "page" -and $_.url -like "https://maplestar-tools.github.io/*" } | Select-Object -First 1 } catch { } }
     if (!$page) { throw "網站沒有載入" }
     $ws = [Net.WebSockets.ClientWebSocket]::new(); $ws.ConnectAsync($page.webSocketDebuggerUrl, [Threading.CancellationToken]::None).Wait(); Start-Sleep 3
-    Js "window.__speed = []; window.addEventListener('skill-speed', e => window.__speed.push(e.detail)); 0" | Out-Null
+    Js "window.__speed = []; window.addEventListener('skill-speed', e => { if (e.detail.rate) window.__speed.push(e.detail.rate); else window.__fail = e.detail.error; }); 0" | Out-Null
     (Find $main "Descendants" "技能測速").GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke()
     $win = Find $AE::RootElement "Children" "技能測速"
     foreach ($every in 0.6, 0.18, 0.12, 0.0625, 0) {
@@ -94,6 +94,8 @@ try {
     # 測到的結果要送到網頁（裝備計算的 DPM 估算會用）；除錯埠是 capture-flow.ps1 開的
     $rates = Js "(window.__speed || []).join(',')"; Write-Host "網頁收到的測速：$rates（應該是 1.67,5.56,8.33 開頭）"
     if (($rates -split ',' | Select-Object -First 3 | ForEach-Object { ([double]$_).ToString("0.00") }) -join ',' -ne "1.67,5.56,8.33") { throw "測速結果沒有送到網頁" }
+    if ((Js "window.__fail || ''") -notlike "*沒有變化*") { throw "測不到的原因沒有送到網頁" }
+    if (!(Js "window.skillSpeed && window.skillSpeed.key")) { throw "網頁不知道測速的快捷鍵" }
     # 框選視窗打得開，按鈕是「確定」
     (Find $win "Descendants" "框選 MP").GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke(); Start-Sleep 3; Shot "speed-pick"
     [void](Find (Find $AE::RootElement "Descendants" "確定") "Subtree" "確定")

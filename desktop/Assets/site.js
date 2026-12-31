@@ -3,6 +3,8 @@
 (() => {
     const host = window.chrome?.webview;
     if (!host || window !== window.top) return;
+    // DPM 估算看到這個，才會在技能旁邊顯示「測速」按鈕；key = 設定好的快捷鍵
+    window.skillSpeed = { key: '', open: () => host.postMessage('speed-open') };
 
     // 在網站原本的貼上按鈕旁邊加按鈕。id = 按鈕代號，message = 傳給程式的訊息，text = 說明文字，more = 接在最後的補充，findDesc = 說明文字在哪裡
     const addCapture = ({ pasteId, id, message, text, more = '', findDesc }) => {
@@ -82,9 +84,11 @@
         // 快捷鍵截不到時，把原因留在頁面上，切回來就看得到
         if (e.data?.type === 'shot-notice') { notice(e.data.meter ? 'meter-notice' : 'paste-notice', e.data.text); return; }
         // 技能測速的結果交給裝備計算的 DPM 估算
-        if (e.data?.type === 'speed') { window.dispatchEvent(new CustomEvent('skill-speed', { detail: e.data.rate })); return; }
+        if (e.data?.type === 'speed') { window.dispatchEvent(new CustomEvent('skill-speed', { detail: { rate: e.data.rate, error: e.data.error } })); return; }
         // 把設定好的快捷鍵顯示在按鈕上
         if (e.data?.type === 'keys') {
+            window.skillSpeed.key = e.data.speed || '';
+            window.dispatchEvent(new CustomEvent('skill-speed-key'));
             for (const [id, key] of [['btn-capture-meter', e.data.meter], ['btn-capture-drops', e.data.sale]]) {
                 const btn = document.getElementById(id);
                 if (btn) btn.textContent = '📷 截遊戲畫面' + (key ? `（${key}）` : '');
