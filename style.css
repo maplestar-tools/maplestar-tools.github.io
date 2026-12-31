@@ -1138,3 +1138,10 @@ h1 {
 .buff-grid { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 8px 12px; }
 .buff-grid label { font-size: 12px; color: #bbb; }
 .buff-grid .cloud-input { margin-top: 3px; padding: 8px 10px; }
+
+/* ==== 網站更新提醒：固定在畫面上方中間 ==== */
+#site-update { position: fixed; top: 12px; left: 50%; transform: translateX(-50%); z-index: 9998; display: flex; align-items: center; gap: 12px; padding: 9px 10px 9px 16px; background: #1f3a5f; border: 1px solid #64b5f6; border-radius: 10px; color: #fff; font-size: 15px; white-space: nowrap; box-shadow: 0 6px 20px rgba(0,0,0,0.5); }
+#site-update[hidden] { display: none; }
+#site-update button { border: 0; background: none; color: #bbccdd; font: inherit; padding: 6px 8px; cursor: pointer; }
+#site-update #site-update-ok { border-radius: 7px; background: #1e88e5; color: #fff; font-weight: 600; padding: 6px 14px; }
+#site-update #site-update-ok:disabled { opacity: 0.6; }

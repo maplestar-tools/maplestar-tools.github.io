@@ -6407,3 +6407,34 @@ function calculateRestExp() {
     document.getElementById('restRemainTime').innerText = `${remainHours}小時${remainMins}分`;
     document.getElementById('restMaxExp').innerText     = maxExp.toLocaleString();
 }
+
+// ==== 網站更新提醒 ====
+// 比對線上 index.html 裡 main.js 的 ?v= 和目前開著的版本，不同就提醒；不自動重新整理，避免清掉正在填的內容
+const SITE_VERSION = new URL(import.meta.url).searchParams.get('v');
+let siteChecked = Date.now(), siteSkipped = SITE_VERSION; // siteSkipped：按 ✕ 關掉的版本，不再提醒
+let siteFound = '';
+async function checkSiteVersion() {
+    siteChecked = Date.now();
+    try {
+        const res = await fetch(`./index.html?t=${siteChecked}`, { cache: 'no-store' });
+        const v = res.ok && (await res.text()).match(/main\.js\?v=([\w-]+)/)?.[1];
+        if (!v) return;
+        siteFound = v;
+        document.getElementById('site-update').hidden = v === SITE_VERSION || v === siteSkipped;
+    } catch (e) { /* 沒有網路，下次再檢查 */ }
+}
+if (SITE_VERSION) {
+    // 每 10 分鐘檢查一次；切回來時也檢查，但至少隔 1 分鐘
+    setInterval(() => { if (document.visibilityState === 'visible') checkSiteVersion(); }, 10 * 60000);
+    const back = () => { if (document.visibilityState === 'visible' && Date.now() - siteChecked > 60000) checkSiteVersion(); };
+    document.addEventListener('visibilitychange', back);
+    window.addEventListener('focus', back);
+    document.getElementById('site-update-skip').addEventListener('click', () => { siteSkipped = siteFound; document.getElementById('site-update').hidden = true; });
+    document.getElementById('site-update-ok').addEventListener('click', async e => {
+        e.target.disabled = true;
+        // 先存個人設定、把瀏覽器記住的舊首頁換掉；最多等 3 秒，沒存到的下次自動載入會補存
+        const ready = Promise.allSettled([saveAllToCloud(false, true), fetch(location.pathname, { cache: 'reload' })]);
+        await Promise.race([ready, new Promise(r => setTimeout(r, 3000))]);
+        location.reload();
+    });
+}
