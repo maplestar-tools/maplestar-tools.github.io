@@ -3056,7 +3056,7 @@ const EQ_CMP = [['A','攻擊力'],['Ap','攻擊力 %'],['M','主屬'],['Mp','主
 const EQ_COLS = { N: '目前穿的', A: '裝備 A', B: '裝備 B' };
 const EQ_CMP_IDS = Object.keys(EQ_COLS).flatMap(c => EQ_CMP.map(r => `${c}-${r[0]}`));
 // 每個角色分開記的欄位（更新角色填到一半的內容不存）
-const EQ_CHAR_IDS = [...EQ_CHAR, 'cals', ...EQ_CAL, 'D','BD','cr','cmin','cmax','ied', ...EQ_CMP_IDS];
+const EQ_CHAR_IDS = [...EQ_CHAR, 'cals', ...EQ_CAL, 'D','BD','cr','cmin','cmax','ied','dpm', ...EQ_CMP_IDS];
 // 跟著個人設定存檔的欄位：全部角色（chars）加上所有角色共用的設定
 const EQ_SAVE_IDS = ['chars','cur','mode','def','curse', ...EQ_ROWS.map(r => `amt-${r[0]}`)].map(id => 'eq-' + id);
 const EQ_CHAR_LIMIT = 10;
@@ -3173,6 +3173,7 @@ function eqShowChar(i) {
     eqEditing = false;
     eqNaming = '';
     eqCalAuto = true;
+    dpmLoad();
     renderEquip();
 }
 
@@ -3383,6 +3384,8 @@ function renderEquip() {
         : `防禦擋掉後，你實際打出 ${eqRange(hit.map(x => Math.max(0, x[1])), x => x.toFixed(1))}% 的傷害。` + (ok.length < hit.length ? '無視剛好在邊緣，可能打不出傷害。' : '');
     if (boss && def > 0 && !blocked) out = out.flatMap(o => ok.map(x => ({ ...o, ied: x[0] }))); // 無視的誤差一起算進範圍
 
+    renderDpm(boss, boss ? def : 0);
+
     // 這個模式用得到的能力
     const shown = EQ_ROWS.filter(([k]) => (boss ? k !== 'ied' || def > 0 : k !== 'bd' && k !== 'ied'));
     EQ_ROWS.forEach(r => { eqEl('r-' + r[0]).style.display = shown.includes(r) ? '' : 'none'; });
@@ -3454,6 +3457,145 @@ function renderEquipCompare(out, signed) {
         : hi - lo < 2e-6 ? 'A、B 的傷害一樣' : eqEl('cal').style.display !== 'none' && !eqHas('cals') && !EQ_CAL.some(eqHas) ? '範圍內無法確定哪件較好，請先做一次校正' : '兩件太接近，無法確定哪件較好';
 }
 
+// ===== DPM 估算 =====
+// 技能的欄位（存檔用短名稱）：t 種類、n 名稱、p 傷害 %、h 打幾下、m 最多幾隻、r 每秒幾次、d 按幾秒、c 冷卻、a=0 開始放就倒數冷卻、
+// q 觸發機率 %、k=1 改成爆擊時觸發、on=1 目前的主要技能。沒填的欄位不存
+const DPM_LIMIT = 15;
+const DPM_SUMMON_SEC = 3; // 召喚物固定 3 秒打一次（2026-12 用影片量過兩種，都是 3 秒）
+const DPM_F = { p: ['傷害 %', ''], h: ['打幾下', '1'], m: ['最多幾隻', '1'], r: ['每秒幾次', ''], d: ['按幾秒', ''], c: ['冷卻幾秒', '0'], q: ['觸發機率 %', '100'] };
+const DPM_TYPES = {
+    main:   ['主要技能', ['p','h','m','r'], '選一個當主要技能，其他的只比較，不算進 DPM。'],
+    cd:     ['冷卻技能', ['p','h','m','r','d','c'], '只放一下的技能，「每秒幾次」留空，「按幾秒」填放一次要多久。'],
+    proc:   ['觸發技能', ['p','h','q','c'], '例如終極攻擊，放一次技能最多觸發一次。'],
+    summon: ['召喚物', ['p','h'], ''],
+};
+let dpm = { list: [] }; // 目前角色的技能與設定
+
+// 換角色時讀出技能；內容壞掉就當成沒填
+function dpmLoad() {
+    let o = null;
+    try { o = JSON.parse(eqEl('dpm').value || '{}'); } catch (e) { console.error('DPM 技能還原失敗', e); }
+    dpm = { ...(o && typeof o === 'object' ? o : {}) };
+    dpm.list = (Array.isArray(dpm.list) ? dpm.list : []).filter(s => s && Object.hasOwn(DPM_TYPES, s.t));
+    dpmChanged();
+}
+
+// 技能有增減時：重畫清單、存回隱藏欄位
+function dpmChanged() {
+    const mains = dpm.list.filter(s => s.t === 'main');
+    if (mains.length && !mains.some(s => s.on)) mains[0].on = 1; // 一定有一個主要技能
+    eqEl('dpm-list').innerHTML = Object.entries(DPM_TYPES).map(([t, [title, keys, hint]]) => {
+        const rows = dpm.list.map((s, i) => [s, i]).filter(([s]) => s.t === t).map(([s, i]) => {
+            const box = (k, on, text) => `<label class="dpm-chk"><input type="checkbox" data-dpm="${k}" data-i="${i}"${on ? ' checked' : ''}> ${text}</label>`;
+            return `<div class="dpm-row">${t === 'main' ? `<input type="radio" name="dpm-main" data-dpm="on" data-i="${i}"${s.on ? ' checked' : ''} aria-label="當主要技能">` : '<span class="dpm-pad"></span>'}
+                <div class="dpm-f"><label>名稱<input type="text" maxlength="12" class="cloud-input" data-dpm="n" data-i="${i}" value="${escapeHtml(String(s.n ?? ''))}"></label>`
+                + keys.map(k => `<label>${DPM_F[k][0]}<input type="number" inputmode="decimal" min="0" class="cloud-input" data-dpm="${k}" data-i="${i}" value="${escapeHtml(String(s[k] ?? ''))}" placeholder="${DPM_F[k][1]}"${k === 'q' && s.k ? ' disabled' : ''}></label>`).join('')
+                + (t === 'cd' ? box('a', s.a !== 0, '放完才冷卻') : t === 'proc' ? box('k', s.k, '爆擊時觸發') : '')
+                + `</div><div class="dpm-r" data-r="${i}"></div><button class="dpm-del" data-del="${i}" aria-label="刪除技能">✕</button></div>`;
+        }).join('');
+        return `<div class="dpm-group"><h5>${title}</h5><button class="calc-btn btn-gray" data-add="${t}">＋ 新增</button></div>${rows && hint ? `<p class="eq-hint" style="margin-bottom:8px;">${hint}</p>` : ''}${rows}`;
+    }).join('');
+    dpmStore();
+}
+function dpmStore() {
+    eqEl('dpm').value = dpm.list.length || ['lo','mobs','cr','crOn'].some(k => dpm[k]) ? JSON.stringify(dpm) : '';
+}
+
+// 使用者改了某一格
+function dpmInput(el) {
+    const k = el.dataset.dpm, s = el.dataset.i === undefined ? dpm : dpm.list[el.dataset.i];
+    if (k === 'on') dpm.list.forEach(x => { if (x === s) x.on = 1; else delete x.on; });
+    else if (k === 'a') { if (el.checked) delete s.a; else s.a = 0; }
+    else if (el.type === 'checkbox') { if (el.checked) s[k] = 1; else delete s[k]; }
+    else if (el.value.trim()) s[k] = el.value; else delete s[k];
+    if (k === 'k') document.querySelector(`#eq-dpm-list [data-dpm="q"][data-i="${el.dataset.i}"]`).disabled = el.checked; // 爆擊時觸發就不用填機率
+    if (k === 'lo') dpm.loP = eqNum('P'); // 記住當時的最大表攻，之後更新角色時照比例換算
+    dpmStore();
+}
+
+const dpmText = v => (v >= 1e8 ? (v / 1e8).toFixed(2) + ' 億' : v >= 1e4 ? (v / 1e4).toFixed(v >= 1e6 ? 0 : 1) + ' 萬' : Math.round(v).toString());
+
+// 傷害計算：mobs 隻怪時，每個技能放著一直打的每秒傷害（含觸發），以及全部加起來的 DPM
+function dpmCalc(mobs, unit, crit) {
+    const n = (s, k, base = 0) => { const v = parseFloat(s[k]); return Number.isFinite(v) && v >= 0 ? v : base; };
+    const hits = s => n(s, 'h', 1), dmg = s => n(s, 'p') / 100 * hits(s) * unit; // 放一次對一隻怪的傷害
+    // 冷卻技能沒填每秒幾次 = 在「按幾秒」裡只放一下
+    const rate = s => n(s, 'r') || (s.t === 'cd' && n(s, 'd') > 0 ? 1 / n(s, 'd') : 0);
+    const procs = dpm.list.filter(s => s.t === 'proc');
+    // 觸發技能每秒幾次：爆擊時 = 打出的幾下裡至少一下爆擊；有冷卻時，要等冷卻完的下一次攻擊才可能再觸發
+    const procRate = (x, s) => {
+        const r = rate(s), q = x.k ? 1 - (1 - crit) ** hits(s) : Math.min(1, n(x, 'q', 100) / 100);
+        return r > 0 && q > 0 ? r / (Math.max(1, Math.ceil(n(x, 'c') * r - 1e-9)) + 1 / q - 1) : 0;
+    };
+    const own = s => dmg(s) * rate(s) * Math.min(mobs, Math.max(1, n(s, 'm', 1)));
+    const full = s => own(s) + procs.reduce((t, x) => t + dmg(x) * procRate(x, s), 0);
+
+    const cds = dpm.list.filter(s => s.t === 'cd' && n(s, 'd') > 0 && rate(s) > 0);
+    // 冷卻技能佔多少時間：放完才冷卻 = 按 ÷（按 + 冷卻）
+    const raw = cds.map(s => { const d = n(s, 'd'), c = n(s, 'c'); return d / (s.a === 0 ? Math.max(d, c) : d + c); });
+    const busy = raw.reduce((a, b) => a + b, 0), over = busy > 1 + 1e-9;
+    const share = new Map(cds.map((s, i) => [s, over ? raw[i] / busy : raw[i]]));
+    const main = dpm.list.find(s => s.t === 'main' && s.on);
+    if (main) share.set(main, Math.max(0, 1 - busy));
+
+    const part = new Map(); // 每個技能在 DPM 裡的每秒傷害
+    share.forEach((w, s) => { part.set(s, own(s) * w); procs.forEach(x => part.set(x, (part.get(x) || 0) + dmg(x) * procRate(x, s) * w)); });
+    dpm.list.filter(s => s.t === 'summon').forEach(s => part.set(s, dmg(s) / DPM_SUMMON_SEC));
+    return { full, part, main, over, total: [...part.values()].reduce((a, b) => a + b, 0) };
+}
+
+function renderDpm(boss, def) {
+    // 設定列（正在打字的那格不動）
+    const P = eqNum('P');
+    if (dpm.lo && dpm.loP > 0 && P > 0 && dpm.loP !== P) { dpm.lo = String(Math.round(dpm.lo * P / dpm.loP)); dpm.loP = P; dpmStore(); eqSyncChar(); }
+    document.querySelectorAll('.dpm-set [data-dpm]').forEach(el => {
+        if (el.type === 'checkbox') el.checked = !!dpm[el.dataset.dpm];
+        else if (el !== document.activeElement) el.value = dpm[el.dataset.dpm] ?? '';
+    });
+    const out = id => eqEl('dpm-' + id), clear = () => { out('min').textContent = '—'; out('sec').textContent = ''; out('best').innerHTML = ''; document.querySelectorAll('#eq-dpm-list [data-r]').forEach(el => { el.innerHTML = ''; }); };
+    if (!eqHasChar()) { clear(); out('note').textContent = '先填好「我的角色」，這裡就會顯示結果。'; return; }
+    const pass = 1 - def / 100 * eqIedLeft(eqNum('ied'));
+    if (pass <= 0) { clear(); out('note').textContent = '無視防禦不足，打不出正常傷害。'; return; }
+
+    // 100% 傷害打一下的平均：平均表攻 × 總傷 × 爆擊 × 防禦
+    const lo = Math.min(P, parseFloat(dpm.lo) || P), extra = dpm.crOn ? parseFloat(dpm.cr ?? 20) || 0 : 0;
+    const crit = Math.min(100, Math.max(0, eqNum('cr') + extra)) / 100;
+    const unit = (lo + P) / 2 * (100 + eqNum('D') + (boss ? eqNum('BD') : 0)) / 100
+        * (1 + crit * (eqCritDmg('cmin', 120) + eqCritDmg('cmax', 150)) / 200) * pass;
+    const mobs = Math.max(1, Math.floor(parseFloat(dpm.mobs) || 1));
+    const now = dpmCalc(mobs, unit, crit);
+
+    out('min').textContent = now.total > 0 ? dpmText(now.total * 60) : '—';
+    out('sec').textContent = now.total > 0 ? `每秒 ${dpmText(now.total)}` : '';
+    out('note').textContent = [
+        `${boss ? `打王${def > 0 ? `，防禦 ${def}%` : '，不計算防禦'}` : '打小怪'}（在「能力價值」切換）。`,
+        dpm.lo ? '' : '還沒填最小表攻，先用最大表攻算，會偏高。',
+        now.over ? '冷卻技能太多，一直放也放不完，主要技能沒有時間放。' : '',
+    ].join('');
+
+    const mains = dpm.list.filter(s => s.t === 'main' && now.full(s) > 0), top = Math.max(0, ...mains.map(now.full));
+    document.querySelectorAll('#eq-dpm-list [data-r]').forEach(el => {
+        const s = dpm.list[el.dataset.r], v = now.part.get(s) || 0, own = s.t === 'main' || s.t === 'cd' ? now.full(s) : v;
+        const ratio = v > 0 && now.total > 0 ? `佔 ${(v / now.total * 100).toFixed(0)}%` : s.t === 'main' && own > 0 ? '只比較' : '';
+        const best = s.t === 'main' && mains.length > 1 && own === top;
+        const bad = s.t === 'cd' && own > 0 && now.main && own < now.full(now.main);
+        el.innerHTML = own > 0 ? `每秒 <b${best ? ' class="best"' : ''}>${dpmText(own)}</b>${ratio ? `　${ratio}` : ''}${bad ? '<span class="warn">比主要技能低，放了反而變少</span>' : ''}` : '還沒填完';
+    });
+
+    // 幾隻用哪招：主要技能有兩個以上才比
+    const lines = [];
+    if (mains.length > 1) {
+        const far = Math.min(30, Math.max(...mains.map(s => parseFloat(s.m) || 1)));
+        for (let k = 1; k <= far; k++) {
+            const { full } = dpmCalc(k, unit, crit), best = mains.reduce((a, b) => (full(b) > full(a) * (1 + 1e-9) ? b : a));
+            if (lines.at(-1)?.s === best) lines.at(-1).to = k; else lines.push({ s: best, from: k, to: k });
+        }
+    }
+    out('best').innerHTML = lines.length ? '<h5>幾隻用哪招</h5>' + lines.map((x, i) =>
+        `<div><span>${i === lines.length - 1 ? (x.from === 1 ? '不管幾隻' : `${x.from} 隻以上`) : x.from === x.to ? `${x.from} 隻` : `${x.from}～${x.to} 隻`}</span><b>${escapeHtml(String(x.s.n || '沒有名稱'))}</b></div>`).join('')
+        + '<p class="eq-hint" style="margin-top:6px;">比的是全部怪加起來的傷害。</p>' : '';
+}
+
 // 建立表格並綁定事件（要在還原個人設定之前執行，欄位才存在）
 function initEquip() {
     eqEl('tb').innerHTML = EQ_ROWS.map(([k, n, , q]) => `<tr id="eq-r-${k}"><td>${n}</td><td><input id="eq-amt-${k}" type="number" inputmode="decimal" class="cloud-input" value="${q}" aria-label="${n} 數量"></td><td></td><td class="eq-bar"></td></tr>`).join('');
@@ -3466,8 +3608,20 @@ function initEquip() {
             return;
         }
         if (e.target.id === 'eq-boss') eqEl('def').value = e.target.value;
+        if (e.target.dataset.dpm) { dpmInput(e.target); renderEquip(); triggerAutoSave(); return; }
         if (e.target.id.startsWith('eq-n-')) { eqEl('form-msg').textContent = ''; eqUpdateSteps(); return; } // 還沒完成，不影響結果
         renderEquip();
+    });
+    // DPM 估算：新增、刪除技能
+    eqEl('dpm-list').addEventListener('click', e => {
+        const { add, del } = e.target.dataset;
+        if (add) { if (dpm.list.length >= DPM_LIMIT) { alert(`最多只能有 ${DPM_LIMIT} 個技能！`); return; } dpm.list.push({ t: add }); }
+        else if (del !== undefined) dpm.list.splice(Number(del), 1);
+        else return;
+        dpmChanged();
+        renderEquip();
+        triggerAutoSave();
+        if (add) document.querySelector(`#eq-dpm-list [data-dpm="n"][data-i="${dpm.list.length - 1}"]`).focus();
     });
     eqEl('seg').addEventListener('click', e => {
         if (!e.target.dataset.v) return;
@@ -3495,6 +3649,7 @@ function initEquip() {
     eqEl('btn-cal-clear').addEventListener('click', () => {
         if (confirm('要清空全部校正嗎？清空後 % 的範圍可能會變大。')) setCals([], true);
     });
+    dpmLoad();
     eqEl('cal-list').addEventListener('click', e => {
         const i = e.target.dataset.cal;
         if (i !== undefined) setCals(eqSavedCals().filter((_, n) => n !== Number(i)), false);
