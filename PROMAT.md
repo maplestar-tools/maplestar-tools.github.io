@@ -72,6 +72,7 @@
 - 截遊戲畫面（`Ui/CaptureForm.cs`、`Assets/site.js`）：網站載入時由程式加上按鈕，截好的圖當成 Ctrl+V 貼上，網站本身不用改。販售畫面和狩獵測量器共用同一套流程，框的範圍分開記（`GameWindowConfig.ShotBox`）。所以網站改 `#btn-paste-drops`、`#btn-tab-money`、`#money-split`、`#btn-paste-meter`、`#btn-tab-exp`、`#exp-calc`、`.meter-bar` 或貼上的處理時，要一起檢查 `site.js`。只在使用者按下時截一次，只送出框起來的部分。可以設快捷鍵（`MainForm.ShotByKey`）：在遊戲裡按不會開視窗，`site.js` 看貼上按鈕恢復可按時有沒有讀到（測量器看 `#meter-exp`，販售看有沒有跳提醒），再用提示音通知；販售的 `alert` 會改成留在 `#paste-notice`。框過一次後直接截，找不到遊戲、縮到最小、比例變了或截不到時才開框選視窗
 - 測試：`dotnet run --project desktop/tests`；截圖流程要在真正的 Windows 上測，在分支手動執行 GitHub 的「發布桌面版」（`desktop/tests/capture-flow.ps1`）
 - 產生 exe：`dotnet publish desktop/MapleToolbox.csproj -c Release -o desktop/publish -p:PublishSingleFile=true`
+- 手動執行「發布桌面版」時可以用 `only` 只走有修改的流程，測試檔用這個比較快（使用者同意）；計算的測試每次都會跑，正式發布前一定要選「全部」
 - 使用者要求測試檔時：在分支手動執行「發布桌面版」，通過後 (1) 用同一份程式碼產生 exe（在 Linux 要加 `-p:EnableWindowsTargeting=true`），包成 `MapleToolbox-test.zip` 直接傳到對話裡，不要直接傳 exe（使用者下載不了）；(2) 同時附上 GitHub 測試檔的直接下載連結 `https://github.com/maplestar-tools/maplestar-tools.github.io/actions/runs/{run_id}/artifacts/{artifact_id}`（要登入 GitHub，保留 14 天）
 - 一鍵更新（`Core/Update.cs`、`Ui/Updater.cs`）：開程式時查 GitHub 最新的 Release，核對 SHA-256 後才換檔。標籤要用 `desktop-v版本`（例如 `desktop-v1.1.0`），檔名固定 `MapleToolbox.exe`，說明第一行會顯示在提示列
 - 版本號碼和「檢查更新」在「設定」視窗最下面（使用者選的，不放主視窗標題），和主視窗的提示列共用 `Updater` 的狀態。流程用 `desktop/tests/update-flow.ps1` 在 Windows 上測（用 `UPDATE_TEST` 編譯，連本機的假下載頁）

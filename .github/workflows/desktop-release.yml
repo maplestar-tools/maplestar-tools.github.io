@@ -15,6 +15,11 @@ on:
         description: 沒發布過的版本要放到下載頁（取消勾選＝只測試）
         type: boolean
         default: true
+      only:
+        description: 只走有修改的流程（發布前要選「全部」；選其他的不會發布）
+        type: choice
+        default: 全部
+        options: [全部, 截遊戲畫面, 通用技能, 調整遊戲視窗, 技能測速, 檢查更新]
 
 permissions:
   contents: read
@@ -33,7 +38,7 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
       # 只有 main 可以發布；其他分支手動執行只會產生測試檔
-      WANT: ${{ github.ref == 'refs/heads/main' && (github.event_name == 'push' || inputs.publish) }}
+      WANT: ${{ github.ref == 'refs/heads/main' && (github.event_name == 'push' || (inputs.publish && inputs.only == '全部')) }}
       EXE: desktop/publish/MapleToolbox.exe
     steps:
       - uses: actions/checkout@v7
@@ -76,32 +81,32 @@ jobs:
           Stop-Process -Id $p.Id -Force
 
       - name: 畫倒數圓環（只在手動執行時）
-        if: github.event_name == 'workflow_dispatch'
+        if: github.event_name == 'workflow_dispatch' && contains('全部 通用技能', inputs.only)
         shell: pwsh
         run: ./desktop/tests/ring-flow.ps1
 
       - name: 走一次「截遊戲畫面」（只在手動執行時）
-        if: github.event_name == 'workflow_dispatch'
+        if: github.event_name == 'workflow_dispatch' && contains('全部 截遊戲畫面', inputs.only)
         shell: pwsh
         run: ./desktop/tests/capture-flow.ps1 -Exe $env:EXE -Out capture-test
 
       - name: 走一次「通用技能」開關（只在手動執行時）
-        if: github.event_name == 'workflow_dispatch'
+        if: github.event_name == 'workflow_dispatch' && contains('全部 通用技能', inputs.only)
         shell: pwsh
         run: ./desktop/tests/timer-flow.ps1 -Exe $env:EXE
 
       - name: 走一次「調整遊戲視窗」（只在手動執行時）
-        if: github.event_name == 'workflow_dispatch'
+        if: github.event_name == 'workflow_dispatch' && contains('全部 調整遊戲視窗', inputs.only)
         shell: pwsh
         run: ./desktop/tests/window-flow.ps1 -Exe $env:EXE -Out capture-test
 
       - name: 走一次「技能測速」（只在手動執行時）
-        if: github.event_name == 'workflow_dispatch'
+        if: github.event_name == 'workflow_dispatch' && contains('全部 技能測速', inputs.only)
         shell: pwsh
         run: ./desktop/tests/speed-flow.ps1 -Exe $env:EXE -Out capture-test
 
       - name: 走一次「檢查更新」（只在手動執行時）
-        if: github.event_name == 'workflow_dispatch'
+        if: github.event_name == 'workflow_dispatch' && contains('全部 檢查更新', inputs.only)
         shell: pwsh
         run: ./desktop/tests/update-flow.ps1 -Out capture-test
 

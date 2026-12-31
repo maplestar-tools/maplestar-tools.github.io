@@ -31,6 +31,9 @@ Set-Content "$Out/fake-mp.ps1" $fake
 $dir = "$env:APPDATA\MapleToolbox"; New-Item -ItemType Directory -Force $dir | Out-Null
 Set-Content "$dir\config.json" '{"Keys":{"speed":120},"Bosses":[{"Name":"A"}],"Game":{"MpBox":[0.125,0.83334,0.2,0.0666],"MpAspect":1.33333}}'
 
+# 只跑這個測試時，前面沒有 capture-flow.ps1 幫忙開除錯埠，所以自己開
+$key = "HKLM:\SOFTWARE\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments"
+New-Item -Force $key | Out-Null; Set-ItemProperty $key "MapleToolbox.exe" "--remote-debugging-port=9222 --remote-allow-origins=*"
 Get-Process msedgewebview2 -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue; Start-Sleep 2
 $app = Start-Process $Exe -PassThru
 $AE = [Windows.Automation.AutomationElement]; $PC = [Windows.Automation.PropertyCondition]
@@ -93,7 +96,7 @@ try {
         }
         Stop-Process -Id $game.Id -Force; Start-Sleep 1
     }
-    # 測到的結果要送到網頁（裝備計算的 DPM 估算會用）；除錯埠是 capture-flow.ps1 開的
+    # 測到的結果要送到網頁（裝備計算的 DPM 估算會用）
     $rates = Js "(window.__speed || []).join(',')"; Write-Host "網頁收到的測速：$rates（應該是 1.67,5.56,8.33 開頭）"
     if (($rates -split ',' | Select-Object -First 3 | ForEach-Object { ([double]$_).ToString("0.00") }) -join ',' -ne "1.67,5.56,8.33") { throw "測速結果沒有送到網頁" }
     if ((Js "window.__fail || ''") -notlike "*沒有變化*") { throw "測不到的原因沒有送到網頁" }
