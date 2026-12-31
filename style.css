@@ -338,7 +338,7 @@ h1 {
 .eq .card-cmp td:first-child { color: #aaa; }
 .card-cmp em { margin-left: 8px; }
 /* 卡片本身（畫面和複製的圖片共用） */
-.dcard { background: #1b1b1b; border: 1px solid #3a3a3a; border-radius: 14px; padding: 20px 22px; color: #ddd; font-size: 14px; box-sizing: border-box; font-variant-numeric: tabular-nums; }
+.dcard { background: #1b1b1b; border: 1px solid #3a3a3a; border-radius: 14px; padding: 20px 22px; color: #ddd; font-size: 14px; box-sizing: border-box; font-variant-numeric: normal; } /* 等寬數字在複製的圖片裡會多出空隙 */
 .dcard-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; color: #999; font-size: 13px; }
 .dcard-head strong { color: #fff; font-size: 20px; overflow-wrap: anywhere; }
 .dcard-box { background: #272727; border-radius: 10px; padding: 12px 16px; margin-top: 12px; }
