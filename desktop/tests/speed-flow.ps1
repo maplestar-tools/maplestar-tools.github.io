@@ -14,10 +14,11 @@ $f = New-Object Windows.Forms.Form; $f.Text = "MapleStory Test"; $f.StartPositio
 $l = New-Object Windows.Forms.Label; $l.SetBounds(100, 500, 160, 40); $l.BackColor = "Navy"; $l.ForeColor = "White"; $l.Font = New-Object Drawing.Font "Arial", 16; $f.Controls.Add($l)
 $sw = [Diagnostics.Stopwatch]::StartNew()
 $t = New-Object Windows.Forms.Timer; $t.Interval = 10
+$regen = if ($every -gt 0.7) { 4 } else { 1.7 } # 慢的技能用遊戲實際的 4 秒，1.7 秒時三分之一都是回復，分不出來是正常的
 $script:old = -1; $script:times = New-Object Collections.Generic.List[string]
 $t.add_Tick({
     $s = $sw.Elapsed.TotalSeconds; $mp = 30000
-    if ($every -gt 0) { $mp = 30000 - 37 * [Math]::Floor($s / $every) + 25 * [Math]::Floor($s / 1.7) }
+    if ($every -gt 0) { $mp = 30000 - 37 * [Math]::Floor($s / $every) + 25 * [Math]::Floor($s / $regen) }
     # 測施放時間：第 7 秒放冷卻技能，隔 cast 秒接上主要技能
     if ($cast -gt 0) { $mp = 30000; if ($s -ge 7) { $mp -= 450 }; if ($s -ge 7 + $cast) { $mp -= 37 * (1 + [Math]::Floor(($s - 7 - $cast) / $every)) } }
     if ($mp -ne $script:old) {
