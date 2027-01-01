@@ -3309,6 +3309,7 @@ function renderEquipPh() {
     if (pick.dataset.html !== html) { pick.innerHTML = html; pick.dataset.html = html; } // 技能有變才重畫，按完焦點才不會跑掉
     [...pick.children].forEach((b, i) => b.setAttribute('aria-pressed', skills[i] === same));
     eqEl('ph-skills').style.display = skills.length ? '' : 'none';
+    eqEl('ph-how').style.display = skills.length ? 'none' : ''; // 有按鈕就不用說明要填主要技能
     document.querySelectorAll('[data-ph-on]').forEach(el => {
         el.style.display = eqPhOn() ? '' : 'none';
         el.textContent = `已包含死神卡牌和審判${same?.n ? `（${same.n}）` : ''}`;
