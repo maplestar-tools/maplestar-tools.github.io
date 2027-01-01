@@ -484,20 +484,19 @@
                 <input type="hidden" id="eq-ph"><input type="hidden" id="eq-phw">
                 <div class="eq-ph-head">
                     <label class="eq-check"><input type="checkbox" data-ph="ph"> 幻影俠盜：計算死神卡牌和審判</label>
-                    <p class="eq-hint" id="eq-ph-cr" style="display:none;">爆擊率請抄沒抽到幸運卡牌時的數字（抽到會多 20%）</p>
+                    <label class="eq-check" id="eq-ph-wait" style="display:none;"><input type="checkbox" data-ph="phw"> 抽到幸運卡牌時，等 30 秒效果結束再放審判</label>
                 </div>
                 <div id="eq-ph-box" style="display:none;">
                     <!-- 按鈕來自 DPM 估算的主要技能，按了就填進下面三格；沒填 DPM 估算時不顯示按鈕，只有說明 -->
                     <div class="eq-ph-skills">
                         <div id="eq-ph-skills" style="display:none;"><span>主要技能</span><div class="eq-seg" id="eq-ph-pick"></div></div>
-                        <p class="eq-hint" id="eq-ph-how">填你的主要技能。</p>
+                        <p class="eq-hint"><span id="eq-ph-how">填你的主要技能。</span>爆擊率請抄沒抽到幸運卡牌時的數字（抽到會多 20%）</p>
                     </div>
                     <div class="eq-row eq-row-wide eq-row-ph" style="margin-top:8px;">
                         <div><label for="eq-php">傷害 %</label><input type="number" inputmode="decimal" min="0" id="eq-php" class="cloud-input"></div>
                         <div><label for="eq-phh">打幾下</label><input type="number" inputmode="numeric" min="0" id="eq-phh" class="cloud-input"></div>
                         <div><label for="eq-phr">每秒幾次</label><input type="number" inputmode="decimal" min="0" id="eq-phr" class="cloud-input"></div>
                     </div>
-                    <label class="eq-check"><input type="checkbox" data-ph="phw"> 幸運卡牌結束後才放下一次審判</label>
                     <p class="eq-hint eq-warn" id="eq-ph-msg"></p>
                 </div>
 
