@@ -3179,7 +3179,7 @@ const EQ_CMP = [['A','攻擊力'],['Ap','攻擊力 %'],['M','主屬性'],['Mp','
 const EQ_COLS = { N: '目前穿的', A: '裝備 A', B: '裝備 B' };
 const EQ_CMP_IDS = Object.keys(EQ_COLS).flatMap(c => EQ_CMP.map(r => `${c}-${r[0]}`));
 // 每個角色分開記的欄位（更新角色填到一半的內容不存）
-const EQ_CHAR_IDS = [...EQ_CHAR, 'cals', ...EQ_CAL, 'D','BD','cr','cmin','cmax','ied','dpm','cards', ...EQ_CMP_IDS];
+const EQ_CHAR_IDS = [...EQ_CHAR, 'cals', ...EQ_CAL, 'D','BD','cr','cmin','cmax','ied','ph','php','phh','phr','phw','dpm','cards', ...EQ_CMP_IDS];
 // 跟著個人設定存檔的欄位：全部角色（chars）加上所有角色共用的設定
 const EQ_SAVE_IDS = ['chars','cur','mode','def','curse', ...EQ_ROWS.map(r => `amt-${r[0]}`)].map(id => 'eq-' + id);
 const EQ_CHAR_LIMIT = 10;
@@ -3267,6 +3267,48 @@ function eqRatio(o, d) {
     const def = boss ? eqNum('def') / 100 : 0, left = eqIedLeft(o.ied ?? eqNum('ied'));
     const now = 1 - def * left, next = 1 - def * Math.min(1, left * (d.IR ?? 1));
     return [atk, atk * dmg * (def ? (now > 0 ? Math.max(0, next) / now : NaN) : 1)];
+}
+
+// ===== 幻影俠盜（「我的角色」勾選後，能力價值、換算、裝備比較才用；DPM 估算用自己填的技能，不受影響） =====
+// 爆擊會多出死神卡牌，堆滿 40 張放審判，審判有 25% 機率抽到幸運卡牌（爆擊率 +20%）。兩招不會再升級，數字固定
+const EQ_PH = { card: 200, hit: 200, hits: 10, need: 40, odds: 25, cr: 20, sec: 30 };
+const eqPhOn = () => eqNum('ph') > 0 && ['php','phh','phr'].every(k => eqNum(k) > 0);
+// 爆擊率、爆傷是這樣時，主要技能加卡牌和審判的傷害（只用來比倍率）。計算用 DPM 估算的 dpmCalc，兩邊才會一致
+function eqPhValue(cr, lo, hi) {
+    const buff = { t: 'buff', on: 1, u: 1, l: EQ_PH.sec }, base = Math.min(100, Math.max(0, cr));
+    const effOf = Object.assign(up => {
+        const crit = (base + (up.get(buff) || 0) * Math.min(EQ_PH.cr, 100 - base)) / 100; // 超過 100% 的爆擊率沒有用
+        return () => ({ unit: 1 + crit * (lo + hi) / 200, crit });
+    }, { on: [buff] });
+    return dpmCalc(1, effOf, [
+        { t: 'main', on: 1, p: eqNum('php'), h: eqNum('phh'), r: eqNum('phr') },
+        { t: 'proc', k: 1, p: EQ_PH.card },
+        { t: 'proc', g: 1, p: EQ_PH.hit, h: EQ_PH.hits, z: EQ_PH.need, b: 1, e: EQ_PH.odds, w: eqNum('phw') },
+    ]).total;
+}
+// 和 eqRatio 一樣，但有勾幻影俠盜時把卡牌和審判算進總輸出。卡牌只受爆擊影響，其他能力的倍率不變
+function eqTotal(o, d) {
+    if (!eqPhOn() || !['cr','cmin','cmax'].some(k => d[k])) return eqRatio(o, d);
+    const [atk, rest] = eqRatio(o, { ...d, cr: 0, cmin: 0, cmax: 0 });
+    const cr = eqNum('cr'), lo = eqCritDmg('cmin', 120), hi = eqCritDmg('cmax', 150);
+    return [atk, rest * eqPhValue(cr + (d.cr || 0), lo + (d.cmin || 0), hi + (d.cmax || 0)) / eqPhValue(cr, lo, hi)];
+}
+// 勾選框、說明文字跟著目前角色更新
+function renderEquipPh() {
+    const on = eqNum('ph') > 0;
+    document.querySelectorAll('[data-ph]').forEach(el => { el.checked = eqNum(el.dataset.ph) > 0; });
+    eqEl('ph-box').style.display = on ? '' : 'none';
+    eqEl('ph-msg').textContent = on && !eqPhOn() ? '三格都要填，才會開始計算。' : '';
+    document.querySelectorAll('[data-ph-on]').forEach(el => { el.style.display = eqPhOn() ? '' : 'none'; });
+}
+// 勾選幻影俠盜或審判的放法；第一次勾選時，帶入 DPM 估算目前的主要技能
+function eqPhCheck(el) {
+    eqEl(el.dataset.ph).value = el.checked ? 1 : '';
+    const s = dpm.list.find(x => x.t === 'main' && x.on);
+    if (el.dataset.ph !== 'ph' || !el.checked || !s || ['php','phh','phr'].some(eqHas)) return;
+    eqEl('php').value = s.p ?? '';
+    eqEl('phh').value = s.h ?? 1;
+    eqEl('phr').value = s.r ?? '';
 }
 
 // 從「目前穿的」換成裝備 c 的能力差異
@@ -3498,6 +3540,7 @@ const eqUnsure = out => [['主屬性 %','p'],['攻擊力 %','a']].filter(([, k])
 function renderEquip() {
     eqSyncChar();
     renderEquipCharBar();
+    renderEquipPh();
     let { out, cal } = renderEquipChar();
     const unsure = eqUnsure(out);
     renderEquipCal(out, cal, unsure);
@@ -3540,7 +3583,7 @@ function renderEquip() {
     const vals = shown.map(([k, , d]) => {
         const q = eqNum('amt-' + k);
         const dq = k === 'ied' ? { IR: 1 - q / 100 } : Object.fromEntries(Object.entries(d).map(([x, y]) => [x, y * q]));
-        const r = out.map(o => eqRatio(o, dq));
+        const r = out.map(o => eqTotal(o, dq));
         return { k, atk: r.map(x => x[0] - 1), total: r.map(x => x[1] - 1) };
     });
     const signed = v => (v >= 0 ? '+' : '') + eqPct(v);
@@ -3567,7 +3610,7 @@ function renderEquipConvert(out, shown, blocked) {
     if (!out.length || blocked) { eqEl('eqs').innerHTML = ''; return; }
     const from = list.find(r => r[0] === sel.value)[2], n = eqNum('cn');
     eqEl('eqs').innerHTML = list.filter(r => r[0] !== sel.value).map(([, name, d]) => {
-        const v = out.map(o => n * (eqRatio(o, from)[1] - 1) / (eqRatio(o, d)[1] - 1));
+        const v = out.map(o => n * (eqTotal(o, from)[1] - 1) / (eqTotal(o, d)[1] - 1));
         return `<div>${eqBare(name)}<b>${v.every(Number.isFinite) ? eqRange(v, x => x.toFixed(2)) + (name.endsWith('%') ? '%' : '') : '—'}</b></div>`; // 例如爆擊率已滿 100%，再加也沒用
     }).join('');
 }
@@ -3579,7 +3622,7 @@ function renderEquipCompare(out, signed) {
     eqEl('mN').textContent = eqNum('M');
     ['A','B'].forEach(c => {
         const d = eqDiff(c);
-        res[c] = out.map(o => eqRatio(o, d));
+        res[c] = out.map(o => eqTotal(o, d));
         const t = res[c].map(x => x[1] - 1);
         eqEl('t' + c).textContent = eqRange(t, signed);
         eqEl('t' + c).className = Math.min(...t) >= 5e-5 ? 'up' : Math.max(...t) <= -5e-5 ? 'down' : '';
@@ -4239,6 +4282,7 @@ function initEquip() {
         if (e.target.id === 'eq-boss' || goal === 'boss') eqEl('def').value = e.target.value;
         if (goal) { dpmGoalRender(); return; }
         if (e.target.dataset.preset !== undefined) { if (e.target.value) { dpmAddPreset(e.target.value); renderEquip(); triggerAutoSave(); } return; }
+        if (e.target.dataset.ph) { eqPhCheck(e.target); renderEquip(); triggerAutoSave(); return; }
         if (e.target.dataset.dpm) { dpmInput(e.target); renderEquip(); triggerAutoSave(); return; }
         if (e.target.id.startsWith('eq-n-')) { eqEl('form-msg').textContent = ''; eqUpdateSteps(); return; } // 還沒完成，不影響結果
         renderEquip();

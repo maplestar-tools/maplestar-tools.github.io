@@ -409,6 +409,7 @@ h1 {
     .eq-chars .cloud-input { flex: 1 1 100%; }
     .eq-chars .calc-btn { flex: 1; }
     .eq-row, .eq-char.editing .eq-row-wide { grid-template-columns: repeat(2, minmax(0,1fr)); }
+    .eq-char .eq-row.eq-row-ph { grid-template-columns: repeat(3, minmax(0,1fr)); } /* 幻影俠盜的三格，手機也排同一排 */
     .eq-weapon { grid-column: 1 / -1; }
     .eq #eq-tb td:nth-child(n+3), .eq .eq-cmp tfoot td { white-space: normal; }
     .eq #eq-tb td, .eq table:not(.eq-cmp) th { padding-left: 3px; padding-right: 3px; font-size: 13px; }

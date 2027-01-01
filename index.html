@@ -6,7 +6,7 @@
     <title>楓星工具箱</title>
     <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🍁</text></svg>">
     <!-- ?v= 是版本號碼：改了 style.css 或 main.js 就要換，否則重新整理後可能還是舊的（瀏覽器會暫存 10 分鐘） -->
-    <link rel="stylesheet" href="style.css?v=20261231-11">
+    <link rel="stylesheet" href="style.css?v=20270101-1">
 </head>
 <body>
 
@@ -480,6 +480,20 @@
                 </div>
                 <p class="eq-hint" style="margin-top:8px;">爆傷直接填遊戲面板的數字，例如 156、186。</p>
 
+                <!-- 幻影俠盜：爆擊會多出死神卡牌和審判，勾選後能力價值、換算、裝備比較才會算進去（每個角色分開記） -->
+                <input type="hidden" id="eq-ph"><input type="hidden" id="eq-phw">
+                <label class="eq-check"><input type="checkbox" data-ph="ph"> 幻影俠盜：計算死神卡牌和審判</label>
+                <div id="eq-ph-box" style="display:none;">
+                    <p class="eq-hint" style="margin-top:8px;">填你的主要技能。爆擊率請填沒有幸運卡牌時的數字。</p>
+                    <div class="eq-row eq-row-wide eq-row-ph" style="margin-top:8px;">
+                        <div><label for="eq-php">傷害 %</label><input type="number" inputmode="decimal" min="0" id="eq-php" class="cloud-input"></div>
+                        <div><label for="eq-phh">打幾下</label><input type="number" inputmode="numeric" min="0" id="eq-phh" class="cloud-input"></div>
+                        <div><label for="eq-phr">每秒幾次</label><input type="number" inputmode="decimal" min="0" id="eq-phr" class="cloud-input"></div>
+                    </div>
+                    <label class="eq-check"><input type="checkbox" data-ph="phw"> 幸運卡牌結束後才放下一次審判</label>
+                    <p class="eq-hint eq-warn" id="eq-ph-msg"></p>
+                </div>
+
                 <details id="eq-cal">
                     <summary>🎯 校正 <span id="eq-cal-who"></span></summary>
                     <div>
@@ -521,6 +535,7 @@
             <section class="calc-card">
                 <h4 class="title-orange">📊 能力價值</h4>
                 <p class="eq-hint">填入想比較的數量，例如兩種潛能各加多少，看哪個提高最多。</p>
+                <p class="eq-hint" data-ph-on style="display:none;">已包含死神卡牌和審判</p>
                 <input type="hidden" id="eq-mode" value="boss">
                 <div class="eq-seg" id="eq-seg"><button data-v="boss">打王</button><button data-v="mob">打小怪</button></div>
                 <div class="eq-boss" id="eq-boss-wrap">
@@ -547,6 +562,7 @@
             <section class="calc-card">
                 <div class="eq-head"><h4 class="title-green">⚖️ 裝備比較</h4><button id="eq-btn-clear" class="calc-btn btn-gray">清空</button></div>
                 <p class="eq-hint">照裝備上的數值填，沒有要換下的就留空「目前穿的」。套裝效果有變動時，要把差別一起算進去。</p>
+                <p class="eq-hint" data-ph-on style="display:none;">已包含死神卡牌和審判</p>
                 <table class="eq-cmp">
                     <thead><tr><th></th><th>目前穿的</th><th>裝備 A</th><th>裝備 B</th></tr></thead>
                     <tbody id="eq-cmp"></tbody>
@@ -563,6 +579,7 @@
             <section class="calc-card eq-full">
                 <h4 class="title-purple">🔁 能力換算</h4>
                 <p class="eq-hint">選一種能力，看它等於多少其他能力。</p>
+                <p class="eq-hint" data-ph-on style="display:none;">已包含死神卡牌和審判</p>
                 <div class="eq-conv"><input id="eq-cn" type="number" inputmode="decimal" class="cloud-input" value="1" aria-label="數量"><select id="eq-ck" class="cloud-input" aria-label="能力"></select><span>等於</span></div>
                 <div class="eq-eqs" id="eq-eqs"></div>
             </section>
@@ -1147,6 +1164,6 @@
 </div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
-<script type="module" src="main.js?v=20261231-11"></script>
+<script type="module" src="main.js?v=20270101-1"></script>
 </body>
 </html>
