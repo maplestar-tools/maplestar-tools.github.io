@@ -6,7 +6,7 @@
     <title>楓星工具箱</title>
     <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🍁</text></svg>">
     <!-- ?v= 是版本號碼：改了 style.css 或 main.js 就要換，否則重新整理後可能還是舊的（瀏覽器會暫存 10 分鐘） -->
-    <link rel="stylesheet" href="style.css?v=20270101-1">
+    <link rel="stylesheet" href="style.css?v=20270101-2">
 </head>
 <body>
 
@@ -485,6 +485,8 @@
                 <label class="eq-check"><input type="checkbox" data-ph="ph"> 幻影俠盜：計算死神卡牌和審判</label>
                 <div id="eq-ph-box" style="display:none;">
                     <p class="eq-hint" style="margin-top:8px;">填你的主要技能。爆擊率請填沒有幸運卡牌時的數字。</p>
+                    <!-- 按鈕來自 DPM 估算的主要技能，按了就填進下面三格；沒填 DPM 估算時不顯示 -->
+                    <div class="eq-ph-skills" id="eq-ph-skills" style="display:none;"><span>主要技能</span><div class="eq-seg" id="eq-ph-pick"></div></div>
                     <div class="eq-row eq-row-wide eq-row-ph" style="margin-top:8px;">
                         <div><label for="eq-php">傷害 %</label><input type="number" inputmode="decimal" min="0" id="eq-php" class="cloud-input"></div>
                         <div><label for="eq-phh">打幾下</label><input type="number" inputmode="numeric" min="0" id="eq-phh" class="cloud-input"></div>
@@ -1164,6 +1166,6 @@
 </div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
-<script type="module" src="main.js?v=20270101-1"></script>
+<script type="module" src="main.js?v=20270101-2"></script>
 </body>
 </html>

@@ -3293,22 +3293,32 @@ function eqTotal(o, d) {
     const cr = eqNum('cr'), lo = eqCritDmg('cmin', 120), hi = eqCritDmg('cmax', 150);
     return [atk, rest * eqPhValue(cr + (d.cr || 0), lo + (d.cmin || 0), hi + (d.cmax || 0)) / eqPhValue(cr, lo, hi)];
 }
-// 勾選框、說明文字跟著目前角色更新
+// 可以一鍵帶入的主要技能：DPM 估算裡傷害 % 和每秒幾次都有填的。計算只看三格，按鈕只是把數字填進去
+const eqPhSkills = () => dpm.list.filter(s => s.t === 'main' && parseFloat(s.p) > 0 && parseFloat(s.r) > 0);
+const eqPhVals = s => [['php', s.p], ['phh', parseFloat(s.h) > 0 ? s.h : 1], ['phr', s.r]]; // 打幾下沒填當作 1
+const eqPhSame = s => eqPhVals(s).every(([id, v]) => eqNum(id) === parseFloat(v)); // 三格的數字和這一招一樣
+const eqPhFill = s => eqPhVals(s).forEach(([id, v]) => { eqEl(id).value = v; });
+// 勾選框、按鈕、說明文字跟著目前角色更新
 function renderEquipPh() {
     const on = eqNum('ph') > 0;
     document.querySelectorAll('[data-ph]').forEach(el => { el.checked = eqNum(el.dataset.ph) > 0; });
     eqEl('ph-box').style.display = on ? '' : 'none';
     eqEl('ph-msg').textContent = on && !eqPhOn() ? '三格都要填，才會開始計算。' : '';
-    document.querySelectorAll('[data-ph-on]').forEach(el => { el.style.display = eqPhOn() ? '' : 'none'; });
+    const skills = eqPhSkills(), pick = eqEl('ph-pick'), same = skills.find(eqPhSame);
+    const html = skills.map((s, i) => `<button type="button" data-ph-skill="${i}">${escapeHtml(String(s.n || '沒有名稱'))}</button>`).join('');
+    if (pick.dataset.html !== html) { pick.innerHTML = html; pick.dataset.html = html; } // 技能有變才重畫，按完焦點才不會跑掉
+    [...pick.children].forEach((b, i) => b.setAttribute('aria-pressed', skills[i] === same));
+    eqEl('ph-skills').style.display = skills.length ? '' : 'none';
+    document.querySelectorAll('[data-ph-on]').forEach(el => {
+        el.style.display = eqPhOn() ? '' : 'none';
+        el.textContent = `已包含死神卡牌和審判${same?.n ? `（${same.n}）` : ''}`;
+    });
 }
 // 勾選幻影俠盜或審判的放法；第一次勾選時，帶入 DPM 估算目前的主要技能
 function eqPhCheck(el) {
     eqEl(el.dataset.ph).value = el.checked ? 1 : '';
-    const s = dpm.list.find(x => x.t === 'main' && x.on);
-    if (el.dataset.ph !== 'ph' || !el.checked || !s || ['php','phh','phr'].some(eqHas)) return;
-    eqEl('php').value = s.p ?? '';
-    eqEl('phh').value = s.h ?? 1;
-    eqEl('phr').value = s.r ?? '';
+    const s = eqPhSkills().find(x => x.on) || eqPhSkills()[0];
+    if (el.dataset.ph === 'ph' && el.checked && s && !['php','phh','phr'].some(eqHas)) eqPhFill(s);
 }
 
 // 從「目前穿的」換成裝備 c 的能力差異
@@ -4286,6 +4296,14 @@ function initEquip() {
         if (e.target.dataset.dpm) { dpmInput(e.target); renderEquip(); triggerAutoSave(); return; }
         if (e.target.id.startsWith('eq-n-')) { eqEl('form-msg').textContent = ''; eqUpdateSteps(); return; } // 還沒完成，不影響結果
         renderEquip();
+    });
+    // 幻影俠盜：按技能名稱，把 DPM 估算的數字填進三格
+    eqEl('ph-pick').addEventListener('click', e => {
+        const s = eqPhSkills()[e.target.dataset.phSkill];
+        if (!s) return;
+        eqPhFill(s);
+        renderEquip();
+        triggerAutoSave();
     });
     // DPM 估算：新增、刪除技能
     eqEl('dpm-list').addEventListener('click', e => {
