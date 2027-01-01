@@ -183,8 +183,11 @@ h1 {
 .eq-row .cloud-input { padding: 9px 10px; font-variant-numeric: tabular-nums; }
 .eq .cloud-input:disabled { opacity: 0.4; cursor: not-allowed; }
 /* 幻影俠盜：一鍵帶入主要技能的按鈕 */
+.eq-ph-head { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin: 10px 0; } /* 說明接在勾選框後面，放不下才換行 */
+.eq-ph-head .eq-check { margin: 0; }
+.eq-ph-head p.eq-hint { font-size: 13px; }
 .eq-ph-skills, .eq-ph-skills > div { display: flex; align-items: center; gap: 6px 10px; font-size: 13px; color: #bbb; }
-.eq-ph-skills { flex-wrap: wrap; margin-top: 8px; } /* 說明接在按鈕後面，放不下才換行 */
+.eq-ph-skills { flex-wrap: wrap; margin-top: 8px; }
 .eq-ph-skills > div > span { flex: none; }
 .eq-ph-skills .eq-seg { margin: 0; padding: 2px; border-radius: 6px; flex-wrap: wrap; }
 .eq-ph-skills .eq-seg button { padding: 2px 9px; font-size: 12px; line-height: 18px; border-radius: 4px; }

@@ -3302,7 +3302,7 @@ const eqPhFill = s => eqPhVals(s).forEach(([id, v]) => { eqEl(id).value = v; });
 function renderEquipPh() {
     const on = eqNum('ph') > 0;
     document.querySelectorAll('[data-ph]').forEach(el => { el.checked = eqNum(el.dataset.ph) > 0; });
-    eqEl('ph-box').style.display = on ? '' : 'none';
+    ['ph-box', 'ph-cr'].forEach(id => { eqEl(id).style.display = on ? '' : 'none'; });
     eqEl('ph-msg').textContent = on && !eqPhOn() ? '三格都要填，才會開始計算。' : '';
     const skills = eqPhSkills(), pick = eqEl('ph-pick'), same = skills.find(eqPhSame);
     const html = skills.map((s, i) => `<button type="button" data-ph-skill="${i}">${escapeHtml(String(s.n || '沒有名稱'))}</button>`).join('');
