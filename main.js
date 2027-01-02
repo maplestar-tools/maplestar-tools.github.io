@@ -151,6 +151,7 @@ function checkIsAdmin() {
     isAdmin = adminKeycodes.includes(kc);
     const btn = document.getElementById('btn-admin-panel');
     if (btn) btn.style.display = isAdmin ? '' : 'none';
+    updateMemberNameLock();
     // 管理員才顯示共用結算紀錄區塊
     const sharedSection = document.getElementById('shared-history-section');
     if (sharedSection) {
@@ -191,6 +192,7 @@ window.addEventListener('DOMContentLoaded', async () => {
     setLoggedOut();
     initEquip(); // 先建立裝備計算的欄位，還原個人設定時才填得進去
     restoreLastTab();
+    document.getElementById('desktop-download').hidden = !!window.chrome?.webview; // 已經在桌面版裡就不用顯示下載
 
     // 從 localStorage 還原個人設定
     const localData = localStorage.getItem('maple_tool_data');
@@ -235,7 +237,12 @@ window.addEventListener('DOMContentLoaded', async () => {
     bindEvents();
     // 四份共用資料同時載入；全部載完才能登入（管理員登入後可以編輯出團與比值）
     await Promise.all([
-        loadSharedData().finally(() => { moneyEl.inert = false; }),
+        // 名單載入後才還原上次還沒儲存的登記，選單才對得上
+        loadSharedData().finally(() => {
+            try { if (restoreDraft()) showToast('📝 已還原上次還沒儲存的登記'); }
+            catch (e) { console.error("登記草稿還原失敗：", e); }
+            moneyEl.inert = false;
+        }),
         initExpRecords(),
         loadPartyPlans(),
         loadRatioItems(),
@@ -353,6 +360,15 @@ function bindEvents() {
     document.getElementById('btn-copy-settlement-image').addEventListener('click', copySettlementImage);
     document.getElementById('btn-copy-merged-image').addEventListener('click', copyMergedPaymentImage);
     document.getElementById('history-select').addEventListener('change', loadHistoryRecord);
+    document.getElementById('btn-back-draft').addEventListener('click', () => { if (restoreDraft()) showToast('📝 已回到未完成的登記'); });
+    document.getElementById('settlement-date').addEventListener('change', scheduleDraft);
+    // 關掉或重新整理前，把剛改的草稿存起來
+    window.addEventListener('pagehide', () => {
+        // 游標還在分紅的欄位裡：先離開欄位，最後打的數字才會算進去
+        if (document.activeElement?.closest?.('#money-split')) document.activeElement.blur();
+        flushDraft();
+    });
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') flushDraft(); });
 
     // 經驗計算
     document.getElementById('btn-toggle-rest').addEventListener('click', (e) => toggleSection(e.currentTarget, 'rest-section'));
@@ -787,7 +803,10 @@ async function loadFromCloud(silent = false) {
         }
         fillValues(data);
 
-        const memberSettings = data.memberSettings || {};
+        // 自動載入時正在登記的話，參加的人和比例照草稿，不換成雲端的
+        flushDraft();
+        const draft = silent && draftActive ? readDraft() : null;
+        const memberSettings = { ...data.memberSettings, ...draft?.members };
         members = members.map(m => ({
             id:      m.id,
             name:    m.name,
@@ -932,6 +951,7 @@ function recalcAllRows() {
 
 // 結算後內容有變動：舊的結算結果作廢，必須重新結算才能儲存（避免明細與結果對不上）
 function invalidateSettlement() {
+    scheduleDraft(); // 每個會改到登記內容的地方都會經過這裡
     if (!lastSettlementResult) return;
     lastSettlementResult = null;
     document.getElementById('btn-save-record').disabled = true;
@@ -1020,6 +1040,7 @@ async function saveMembersToCloud() {
     if (!kc) { alert("🔒 尚未登入代碼，無法同步！"); return; }
     try {
         await teamStore.save();
+        updateMemberNameLock(); // 剛存進名單的也鎖定
         await saveAllToCloud(false);
         alert("✅ 共用名單已同步至雲端！");
     } catch (e) { alert("同步失敗：" + e.message); }
@@ -1058,9 +1079,19 @@ function renderMembers() {
         `;
         grid.appendChild(cell);
     });
+    updateMemberNameLock();
     refreshSellerOptions();
     refreshSnowUserOptions();
     refreshExtraCostUserOptions();
+}
+
+// 已經在雲端名單上的隊員，只有管理員可以改名；剛新增、還沒儲存的都可以改
+function updateMemberNameLock() {
+    const saved = new Set((teamStore.getBase().members || []).map(m => m.id));
+    document.querySelectorAll('#member-grid .mem-name').forEach(el => {
+        el.readOnly = !isAdmin && saved.has(members[el.dataset.index]?.id);
+        el.title    = el.readOnly ? '只有管理員可以改名' : '';
+    });
 }
 
 function getActiveMembers() {
@@ -1131,6 +1162,7 @@ function onBossCheckChange(bossName, checked) {
     updateBossSelectLabel();
     updateDropButtons();
     renderAllDropItemSelects();
+    scheduleDraft();
 }
 
 function updateDropButtons() {
@@ -1238,7 +1270,7 @@ async function handleAddNew(type, selectEl) {
     renderAllDropItemSelects();
     selectEl.value = trimmed;
     const idx = parseInt(selectEl.dataset.index);
-    if (!isNaN(idx) && dropRows[idx]) { dropRows[idx].item = trimmed; learnItemAlias(idx); }
+    if (!isNaN(idx) && dropRows[idx]) { dropRows[idx].item = trimmed; learnItemAlias(idx); scheduleDraft(); }
     updateDropButtons();
 }
 
@@ -1768,7 +1800,7 @@ async function handleAddNewExtraItem(selectEl, rowIdx) {
     });
     selectEl.value = trimmed;
     const i = parseInt(selectEl.dataset.index);
-    if (!isNaN(i) && extraCostRows[i]) { extraCostRows[i].item = trimmed; toggleExtraCostAmount(i); }
+    if (!isNaN(i) && extraCostRows[i]) { extraCostRows[i].item = trimmed; toggleExtraCostAmount(i); scheduleDraft(); }
 }
 
 // 根據項目決定金額欄位是否鎖死
@@ -1859,18 +1891,107 @@ function resetSettlementUI() {
 }
 
 function clearDrops() {
+    const viewing = !draftActive && !!readDraft(); // 正在看歷史紀錄，而且有還沒儲存的登記
     if (dropRows.length === 0 && snowRows.length === 0 && extraCostRows.length === 0) {
         resetSettlementUI(); // 表格已空也要離開目前的紀錄，否則下一筆會蓋掉剛存的那筆
+        if (viewing) restoreDraft();
         return;
     }
-    if (!confirm("確定要清空本次所有掉落物、雪花和額外花費資料嗎？")) return;
+    if (!confirm(viewing ? "確定要離開這筆歷史紀錄，回到未完成的登記嗎？（歷史紀錄不會刪除）" : "確定要清空本次所有掉落物、雪花和額外花費資料嗎？")) return;
     dropRows = []; snowRows = []; extraCostRows = [];
     showPasteNotice('');
     document.getElementById('drops-table-body').innerHTML      = '';
     document.getElementById('snow-table-body').innerHTML       = '';
     document.getElementById('extra-cost-table-body').innerHTML = '';
     resetSettlementUI();
+    if (viewing && restoreDraft()) { showToast('📝 已回到未完成的登記'); return; }
+    removeDraft();
+    draftActive = true;
     showToast("🗑 已清空本次資料");
+}
+
+// ==========================================================================
+// 📝 登記草稿：還沒儲存的新登記存在這台電腦，重新整理後自動還原
+// ==========================================================================
+// 只存新登記，看歷史紀錄或修改歷史紀錄時不存，也不會蓋掉草稿
+const DRAFT_KEY = 'maple_drops_draft';
+let draftActive = true;  // 表格裡的是新登記（不是歷史紀錄）
+let draftTimer  = null;
+let draftSaved  = '';    // 這個網頁最後一次存的內容，沒變就不寫，避免蓋掉另一個分頁剛存的
+
+function readDraft() {
+    const d = readLocalJson(DRAFT_KEY);
+    return d && Array.isArray(d.drops) && Array.isArray(d.snows) && Array.isArray(d.extras) && Array.isArray(d.bosses) ? d : null;
+}
+
+// 登記內容有變動：稍後存檔（等這次的修改都套用完）
+function scheduleDraft() {
+    if (!draftActive) {
+        if (currentHistoryIndex >= 0 || readDraft()) return;
+        draftActive = true; // 從歷史紀錄離開後直接接著改，當成新登記
+    }
+    clearTimeout(draftTimer);
+    draftTimer = setTimeout(saveDraft, 300);
+}
+
+function flushDraft() { if (draftTimer) saveDraft(); }
+
+function saveDraft() {
+    clearTimeout(draftTimer);
+    draftTimer = null;
+    if (!draftActive) return;
+    if (dropRows.length === 0 && snowRows.length === 0 && extraCostRows.length === 0) {
+        if (draftSaved) removeDraft();
+        return;
+    }
+    const date = document.getElementById('settlement-date').value;
+    const text = JSON.stringify({
+        bosses: selectedBosses, drops: dropRows, snows: snowRows, extras: extraCostRows,
+        date: date === getTodayStr() ? '' : date, // 沒特別選日期時，還原當天用當天的日期
+        // 隊員名單沒載入成功時，沿用原本記的
+        members: members.length > 0 ? buildMemberSettings() : (readDraft()?.members || {}),
+    });
+    if (text === draftSaved) return;
+    try { localStorage.setItem(DRAFT_KEY, text); draftSaved = text; }
+    catch (e) { console.error("登記草稿儲存失敗：", e); }
+}
+
+function removeDraft() {
+    clearTimeout(draftTimer);
+    draftTimer = null;
+    draftSaved = '';
+    localStorage.removeItem(DRAFT_KEY);
+    updateDraftButton();
+}
+
+// 把草稿放回畫面，沒有草稿時回傳 false
+function restoreDraft() {
+    const d = readDraft();
+    if (!d) return false;
+    resetSettlementUI(); // 離開目前看的歷史紀錄
+    draftActive = true;
+    draftSaved  = JSON.stringify(d);
+    if (d.date) document.getElementById('settlement-date').value = d.date;
+    members = members.map(m => ({ ...m, checked: d.members?.[m.id]?.checked ?? false, ratio: d.members?.[m.id]?.ratio ?? 1 }));
+    selectedBosses = d.bosses;
+    dropRows = d.drops; snowRows = d.snows; extraCostRows = d.extras;
+    showPasteNotice('');
+    renderMembers();
+    renderBossSelect();
+    rerenderDropTable();
+    rerenderSnowTable();
+    rerenderExtraCostTable();
+    recalcAllRows(); // 匯率可能改過
+    updateDraftButton();
+    return true;
+}
+
+// 看歷史紀錄時，有草稿才顯示「回到未完成的登記」
+function updateDraftButton() {
+    const btn = document.getElementById('btn-back-draft');
+    const d   = draftActive ? null : readDraft();
+    btn.style.display = d ? 'block' : 'none';
+    if (d) btn.innerText = `📝 回到未完成的登記（${d.drops.length + d.snows.length + d.extras.length} 筆）`;
 }
 
 // ==========================================================================
@@ -2183,6 +2304,7 @@ function saveSettlementRecord() {
         const sharedId = `${kc}_${Date.now()}_${generateId()}`; // 加亂數避免同時儲存時撞號
         record.sharedId = sharedId;
         settlementHistory   = insertHistory(settlementHistory, record);
+        if (draftActive) { removeDraft(); draftActive = false; } // 已存成紀錄，不再是草稿
         // 排序後不一定在第一筆（例如補登較舊的日期），要找到實際位置，否則之後會刪到別筆
         currentHistoryIndex = settlementHistory.indexOf(record);
         if (kc) syncPlayerHistory(kc, list => insertHistory(list, record));
@@ -2217,6 +2339,7 @@ function saveSettlementRecord() {
 // 📋 共用結算紀錄（管理員功能）
 // ==========================================================================
 let sharedHistory        = [];   // 從共用雲端載入的結算紀錄
+let sharedHistoryFailed  = false; // 讀取失敗（和「沒有紀錄」分開顯示）
 let selectedSharedIds    = [];   // 目前勾選的紀錄 id 陣列
 let lastMergedDiff       = null; // 最後一次合併計算的差額結果（用於已結清）
 
@@ -2281,8 +2404,11 @@ async function loadSharedHistory() {
     try {
         const snap = await getDoc(doc(db, 'shared_data', 'shared_history'));
         sharedHistory = snap.exists() ? (snap.data().records || []) : [];
+        sharedHistoryFailed = false;
     } catch(e) {
+        console.error('共用紀錄讀取失敗：', e);
         sharedHistory = [];
+        sharedHistoryFailed = true;
     }
     renderSharedHistoryList();
 }
@@ -2321,6 +2447,11 @@ function renderSharedHistoryList() {
     const el = document.getElementById('shared-history-list');
     if (!el) return;
     updateSharedSelection();
+    if (sharedHistoryFailed) {
+        el.innerHTML = '<div style="padding:16px;text-align:center;color:#ff9f43;font-size:13px;">⚠️ 共用紀錄讀取失敗，請確認網路。<button type="button" class="calc-btn btn-gray" style="width:auto;margin:10px auto 0;padding:6px 16px;display:block;">再試一次</button></div>';
+        el.querySelector('button').addEventListener('click', (e) => { e.target.disabled = true; e.target.innerText = '讀取中...'; loadSharedHistory(); });
+        return;
+    }
     if (sharedHistory.length === 0) {
         el.innerHTML = '<div style="padding:16px;text-align:center;color:#555;font-size:13px;">尚無共用紀錄</div>';
         return;
@@ -2504,6 +2635,7 @@ function deleteHistoryRecord() {
     document.getElementById('btn-delete-record').disabled  = true;
     document.getElementById('btn-save-record').disabled    = true;
     document.getElementById('settlement-detail').style.display = 'none';
+    if (!draftActive) restoreDraft(); // 有還沒儲存的登記就回到那裡
     showToast("🗑 紀錄已刪除");
 }
 
@@ -2521,10 +2653,13 @@ function loadHistoryRecord() {
     if (idx === '' || idx === undefined) {
         currentHistoryIndex = -1;
         document.getElementById('btn-delete-record').disabled = true;
+        if (!draftActive && restoreDraft()) showToast('📝 已回到未完成的登記');
         return;
     }
     const record = settlementHistory[parseInt(idx)];
     if (!record) return;
+    flushDraft(); // 先存好還沒儲存的登記，再換成歷史紀錄
+    draftActive = false;
     currentHistoryIndex = parseInt(idx);
 
     if (record.members) {
@@ -2562,6 +2697,7 @@ function loadHistoryRecord() {
     renderSettlementResult(record.result, record.members || getActiveMembers(), record.drops, record.snows, record.extraCosts);
     document.getElementById('btn-save-record').disabled   = false;
     document.getElementById('btn-delete-record').disabled = false;
+    updateDraftButton();
     showToast("📂 已讀取歷史紀錄");
 }
 
@@ -4876,17 +5012,24 @@ function padCanvas(src, size) {
     return dst;
 }
 
+const OCR_WAIT = 35000; // 辨識最多等幾毫秒；桌面版按快捷鍵時等 40 秒（MainForm.ShotByKey），要比它短
+
 // 把 canvas 送到 PaddleOCR API，回傳 { text }（經驗計算與團隊分紅共用）
 async function requestOcr(canvas) {
     // 只有經驗、楓幣這種小圖才放大加邊，販售截圖照原圖送
     const resized = canvas.height < 60 ? padCanvas(resizeCanvas(canvas, 60), 20) : canvas;
     const base64  = resized.toDataURL('image/png').split(',')[1];
-    const res = await fetch('https://paddle-ocr.jack19950130.workers.dev', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ image: base64 }),
-    });
-    return res.json();
+    try {
+        const res = await fetch('https://paddle-ocr.jack19950130.workers.dev', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ image: base64 }),
+            signal: AbortSignal.timeout(OCR_WAIT), // 網路卡住時不要一直停在「辨識中」
+        });
+        return await res.json();
+    } catch (e) {
+        throw e.name === 'TimeoutError' ? new Error('OCR timeout') : e; // 和服務自己回報的逾時用同一個說明
+    }
 }
 
 // 從辨識文字取出經驗值或楓幣，回傳純數字字串；不確定是哪個數字時回傳空字串，讓使用者自己填（不要猜，填錯不會有提示）

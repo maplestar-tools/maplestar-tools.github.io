@@ -6,7 +6,7 @@
     <title>楓星工具箱</title>
     <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🍁</text></svg>">
     <!-- ?v= 是版本號碼：改了 style.css 或 main.js 就要換，否則重新整理後可能還是舊的（瀏覽器會暫存 10 分鐘） -->
-    <link rel="stylesheet" href="style.css?v=20270101-2">
+    <link rel="stylesheet" href="style.css?v=20270102-1">
 </head>
 <body>
 
@@ -40,6 +40,11 @@
             <button class="cloud-btn" id="btn-load-cloud">📥 載入設定</button>
             <p id="cloudStatus" style="color:#64b5f6;font-weight:bold;margin-top:10px;"></p>
         </div>
+        <!-- 桌面版下載：用瀏覽器開才顯示，桌面版裡不顯示（main.js 初始化時判斷） -->
+        <p id="desktop-download" hidden>
+            <a href="https://github.com/maplestar-tools/maplestar-tools.github.io/releases/latest/download/MapleToolbox.exe">🖥️ 下載桌面版</a>
+            <span>打王計時、血條刻度、遊戲裡直接截圖（Windows 10／11）。第一次開啟如果跳出警告，按「其他資訊」→「仍要執行」。</span>
+        </p>
     </div>
 
     <!-- ===== 團隊分紅 ===== -->
@@ -48,7 +53,7 @@
         <!-- ===== 基礎設定（個人雲端，可折疊） ===== -->
         <div class="calc-card settings-card">
             <h4 class="title-blue" id="btn-toggle-settings" style="cursor:pointer;display:flex;justify-content:space-between;margin:0;">
-                ⚙️ 基礎設定 (個人雲端) <span>▼</span>
+                ⚙️ 基礎設定 (個人雲端) <span>▲</span>
             </h4>
             <div id="settings-section" style="overflow:hidden;transition:max-height 0.3s ease-out;max-height:500px;">
                 <div class="inner-narrow">
@@ -117,11 +122,11 @@
         <!-- ===== 隊員表格（共用雲端，可折疊） ===== -->
         <div class="calc-card settings-card" style="margin-top:20px;">
             <h4 class="title-blue" id="btn-toggle-member" style="cursor:pointer;display:flex;justify-content:space-between;margin:0;">
-                👥 隊員表格 (共用雲端) <span>▼</span>
+                👥 隊員表格 (共用雲端) <span>▲</span>
             </h4>
             <div id="member-section" style="overflow:hidden;transition:max-height 0.3s ease-out;max-height:1000px;">
                 <div class="inner-narrow">
-                    <p class="card-desc" style="margin-top:12px;">勾選本次有參加的隊員，比例為分紅比例（預設 1 為平均分配）。新增隊員後才需點「💾 新增至雲端」，勾選與比例會自動儲存至個人雲端。</p>
+                    <p class="card-desc" style="margin-top:12px;">勾選本次有參加的隊員，比例為分紅比例（預設 1 為平均分配）。新增隊員後才需點「💾 儲存隊員名單」，勾選與比例會自動儲存至個人雲端。已經在名單上的名字只有管理員可以改。</p>
                     <!-- 表格標題列（兩欄對應 member-grid） -->
                     <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:4px;">
                         <div style="display:flex;gap:6px;padding:0 8px;font-size:12px;color:#aaa;align-items:center;">
@@ -140,7 +145,7 @@
                     <div id="member-grid" style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:15px;"></div>
                     <div style="display:flex;gap:10px;">
                         <button id="btn-add-member" class="calc-btn btn-green">+ 新增隊員</button>
-                        <button id="btn-save-members" class="calc-btn btn-blue">💾 新增至雲端</button>
+                        <button id="btn-save-members" class="calc-btn btn-blue">💾 儲存隊員名單</button>
                     </div>
                 </div>
             </div>
@@ -149,7 +154,7 @@
         <!-- ===== 掉落物登記（可折疊） ===== -->
         <div class="calc-card settings-card" style="margin-top:20px;">
             <h4 class="title-orange" id="btn-toggle-drops" style="cursor:pointer;display:flex;justify-content:space-between;margin:0;align-items:center;">
-                <span>👑 掉落物登記 <span id="drops-toggle-arrow">▼</span></span>
+                <span>👑 掉落物登記 <span id="drops-toggle-arrow">▲</span></span>
                 <div style="display:flex;align-items:center;gap:8px;" onclick="event.stopPropagation()">
                     <span style="font-size:12px;color:#aaa;font-weight:normal;white-space:nowrap;">里程匯率</span>
                     <input type="number" id="moneyToMileage2" class="cloud-input" style="width:80px;padding:5px 8px;font-size:13px;margin:0;" placeholder="300">
@@ -262,7 +267,7 @@
         <!-- ===== 物品結算（可折疊） ===== -->
         <div class="calc-card settings-card" style="margin-top:20px;">
             <h4 class="title-green" id="btn-toggle-settlement" style="cursor:pointer;display:flex;justify-content:space-between;margin:0;">
-                💹 物品結算 <span>▼</span>
+                💹 物品結算 <span>▲</span>
             </h4>
             <div id="settlement-section" style="overflow:hidden;transition:max-height 0.5s ease-out;max-height:4000px;">
                 <div class="inner-narrow">
@@ -282,6 +287,8 @@
                             <div style="font-size:11px;color:#666;margin-top:4px;">最多保留100筆，超過時自動刪除最舊的紀錄</div>
                         </div>
                     </div>
+                    <!-- 看歷史紀錄時，還有沒儲存的新登記才顯示 -->
+                    <button id="btn-back-draft" class="calc-btn btn-orange" style="margin:0 0 20px;display:none;"></button>
 
                     <!-- 結算結果區（執行結算後顯示） -->
                     <div id="settlement-detail" style="display:none;">
@@ -337,7 +344,7 @@
         <!-- ===== 共用結算紀錄（僅管理員可見） ===== -->
         <div id="shared-history-section" class="calc-card settings-card" style="margin-top:20px;display:none;">
             <h4 class="title-blue" id="btn-toggle-shared-history" style="cursor:pointer;display:flex;justify-content:space-between;margin:0;">
-                📋 共用結算紀錄 <span>▼</span>
+                📋 共用結算紀錄 <span>▲</span>
             </h4>
             <div id="shared-history-content" style="overflow:hidden;transition:max-height 0.5s ease-out;max-height:3000px;">
                 <p class="card-desc" style="margin-top:12px;">勾選多筆紀錄後按「合併付款指示」，確認後按「已結清」刪除已勾選的紀錄。</p>
@@ -643,7 +650,7 @@
         <!-- 休息經驗計算（可折疊） -->
         <div class="calc-card settings-card">
             <h4 class="title-orange" id="btn-toggle-rest" style="cursor:pointer;display:flex;justify-content:space-between;margin:0;">
-                ⏰ 休息經驗計算 <span>▼</span>
+                ⏰ 休息經驗計算 <span>▲</span>
             </h4>
             <div id="rest-section" style="overflow:hidden;transition:max-height 0.3s ease-out;max-height:500px;">
                 <div class="inner-narrow" style="margin-top:14px;">
@@ -679,7 +686,7 @@
         <!-- 獲得經驗計算（可折疊） -->
         <div class="calc-card settings-card" style="margin-top:20px;">
             <h4 class="title-blue" id="btn-toggle-exp" style="cursor:pointer;display:flex;justify-content:space-between;margin:0;">
-                🎯 獲得經驗計算 <span>▼</span>
+                🎯 獲得經驗計算 <span>▲</span>
             </h4>
             <div id="exp-section" style="overflow:hidden;transition:max-height 0.5s ease-out;max-height:3000px;">
                 <div style="margin-top:14px;">
@@ -972,7 +979,7 @@
         <!-- 傳說硬幣（可折疊，卡片加寬讓一排兩個品項放得下） -->
         <div class="calc-card settings-card ratio-wide-card">
             <h4 class="title-orange" id="btn-toggle-ratio-coin" style="cursor:pointer;display:flex;justify-content:space-between;margin:0;">
-                🪙 傳說硬幣 <span>▼</span>
+                🪙 傳說硬幣 <span>▲</span>
             </h4>
             <div id="ratio-coin-section" style="overflow:hidden;transition:max-height 0.3s ease-out;max-height:3000px;">
                 <div style="font-size:12px;color:#888;margin:12px 0 10px;">每格由左到右：品項 ｜ 🪙硬幣數 ｜ 拍賣價(萬) ｜ 1硬幣＝(萬)（拍賣價 ÷ 硬幣數，不扣手續費）。填了價格的品項中，1硬幣價值最高的會用顏色標出。</div>
@@ -1170,6 +1177,6 @@
 </div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
-<script type="module" src="main.js?v=20270101-2"></script>
+<script type="module" src="main.js?v=20270102-1"></script>
 </body>
 </html>

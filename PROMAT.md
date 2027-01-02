@@ -19,6 +19,7 @@
 - 可能多人同時使用：共用文件不要直接用 `setDoc` 寫入，要用 `createSharedStore`（合併各自的變更）或 `runTransaction`，否則會蓋掉別人的資料
 - 使用者輸入的文字放進 `innerHTML` 前，一律用 `escapeHtml()` 轉換
 - 個人代碼要先成功載入（`loadedKeycode`）才會自動存檔
+- Firestore 規則不放進專案（GitHub 是公開的，使用者決定不放），要改規則時請使用者從 Firebase 貼過來
 - Firestore 規則會檢查欄位名稱、型別和數量，而且清單一次最多少 5 筆（結算紀錄除外）。**共用文件要加新欄位，或要一次刪很多筆時，先請使用者到 Firebase 改規則**，否則會存不進去；`player_data` 每次存都要有 `lastUpdated`
 - 辨識服務（Cloudflare Worker `paddle-ocr`）只接受從正式網站送來的 PNG，並用 D1 限制次數，超過時回傳 `quota exceeded`。網站換網址時要一起改 Worker 的 `SITE`
 
@@ -40,6 +41,12 @@
 - 再次截圖時，名稱和價格都相同的視為已在清單內，直接略過並在按鈕下方列出（`splitDuplicateSales`）。按筆數比；價格沒讀出來的照樣加入。同物品同價格分在兩張截圖時分不出來，由使用者看提醒手動新增
 - 本次賣家存在個人設定（`defaultSeller`），只帶入賣出的列；更換時只動自動帶入的列（`sellerAuto`），個別改過的人和舊紀錄不動
 - 不自動選王：很多王有相同的掉落物。執行結算和儲存紀錄維持兩個按鈕
+
+## 團隊分紅：登記草稿
+- 還沒儲存的新登記存在 localStorage（`maple_drops_draft`），重新整理後自動還原；儲存紀錄或「清空本次」後刪除
+- 只存新登記（`draftActive`）：看或改歷史紀錄時不存，也不會蓋掉草稿，可以按「回到未完成的登記」。改了歷史紀錄沒儲存，重新整理後不保留
+- 會改到登記內容的地方都要經過 `invalidateSettlement` 或 `scheduleDraft`，否則草稿會漏存
+- 已經在名單上的隊員只有管理員能改名（`updateMemberNameLock`），一般人只能新增；這只是網頁上的限制，Firestore 規則還沒擋
 
 ## 經驗計算：狩獵測量器
 - 主要做法是貼上遊戲內建「狩獵測量器」的截圖（`parseMeterText`），要按「＋」展開後的版本，收合時經驗只顯示到萬。原本的計時截圖預設收起，算桑拿時用

@@ -112,6 +112,11 @@ h1 {
     box-sizing: border-box;
 }
 
+/* 首頁的桌面版下載 */
+#desktop-download { margin-top: 20px; line-height: 1.6; }
+#desktop-download a { display: block; color: #ff9f43; font-size: 16px; font-weight: bold; }
+#desktop-download span { color: #aaa; font-size: 13px; }
+
 /* 通用輸入框 */
 .cloud-input {
     width: 100%;
@@ -573,6 +578,14 @@ h1 {
     min-width: 0;
     font-size: 13px;
     padding: 6px 8px;
+}
+
+/* 不是管理員時，已經在名單上的名字不能改 */
+.member-cell .mem-name[readonly] {
+    background-color: transparent;
+    border-color: transparent;
+    cursor: default;
+    outline: none;
 }
 
 /* 比例輸入框：固定寬度 56px */
